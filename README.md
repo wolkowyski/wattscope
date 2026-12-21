@@ -30,6 +30,14 @@ cargo run -p sensor-probe --release -- 30
 
 Imprime una lectura por segundo durante 30 segundos. Las fuentes que no estén disponibles se marcan como `n/d`.
 
+Para ver los datos en vivo en el navegador (prototipo visual descartable, solo en `127.0.0.1`):
+
+```powershell
+cargo run -p sensor-probe --release -- serve
+```
+
+Y abrí <http://127.0.0.1:8787>.
+
 ## Licencia
 
 [MIT](LICENSE).
