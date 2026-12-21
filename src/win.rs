@@ -7,7 +7,7 @@ use windows_sys::Win32::System::Performance::{
     PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW, PdhGetRawCounterArrayW,
     PdhOpenQueryW,
 };
-use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+use windows_sys::Win32::System::Registry::{HKEY, RRF_RT_REG_SZ, RegGetValueW};
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -25,14 +25,14 @@ pub fn from_bytes(buf: &[u8]) -> String {
     String::from_utf8_lossy(&buf[..len]).trim().to_owned()
 }
 
-/// Reads a string value under HKEY_LOCAL_MACHINE.
-pub fn registry_string(key: &str, value: &str) -> Option<String> {
+/// Reads a string value from the registry.
+pub fn registry_string(root: HKEY, key: &str, value: &str) -> Option<String> {
     let (key, value) = (wide(key), wide(value));
-    let mut buf = [0u16; 256];
+    let mut buf = [0u16; 1024];
     let mut size = std::mem::size_of_val(&buf) as u32;
     let rc = unsafe {
         RegGetValueW(
-            HKEY_LOCAL_MACHINE,
+            root,
             key.as_ptr(),
             value.as_ptr(),
             RRF_RT_REG_SZ,

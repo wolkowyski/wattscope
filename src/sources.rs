@@ -4,7 +4,9 @@ use std::ffi::c_void;
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows_sys::Win32::System::LibraryLoader::{
+    GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+};
 use windows_sys::Win32::System::Memory::{
     FILE_MAP_READ, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, OpenFileMappingW, UnmapViewOfFile,
 };
@@ -108,7 +110,12 @@ pub struct Nvml {
 impl Nvml {
     pub fn open() -> Result<Self, String> {
         unsafe {
-            let lib = LoadLibraryW(wide("nvml.dll").as_ptr());
+            // System32 only: a file with this name next to the .exe must never be loaded.
+            let lib = LoadLibraryExW(
+                wide("nvml.dll").as_ptr(),
+                std::ptr::null_mut(),
+                LOAD_LIBRARY_SEARCH_SYSTEM32,
+            );
             if lib.is_null() {
                 return Err("nvml.dll not found (no NVIDIA driver?)".into());
             }
@@ -156,15 +163,15 @@ impl Nvml {
         }
     }
 
-    /// Sum of every card, or None if any of them stopped answering.
-    pub fn watts(&self) -> Option<f64> {
+    /// One value per card, in the order of `names`; None if it stopped answering.
+    pub fn watts(&self) -> Vec<Option<f64>> {
         self.devices
             .iter()
             .map(|&device| {
                 let mut mw = 0u32;
                 (unsafe { (self.get_power)(device, &mut mw) } == 0).then(|| f64::from(mw) / 1000.0)
             })
-            .sum()
+            .collect()
     }
 }
 
@@ -194,8 +201,8 @@ impl DiskActivity {
 
 // ---------- HWiNFO ----------
 
-/// Optional extras from HWiNFO's shared memory: DDR5 module power and fan speeds. The free version
-/// switches it off every 12 hours, so it can come and go while wattscope runs.
+/// Optional extras from HWiNFO's shared memory: DDR5 module power, fan speeds, and the CPU on PCs
+/// without Energy Meter. The free version switches it off every 12 hours, so it can come and go.
 pub struct Hwinfo {
     map: Option<Mapping>,
     last_poll: i64,
@@ -205,9 +212,10 @@ pub struct Hwinfo {
 
 #[derive(Default)]
 pub struct HwinfoReading {
+    pub cpu: Option<f64>,
     pub dimms: Option<f64>,
-    /// Average of the case and CPU fans that are spinning.
-    pub fan_rpm: Option<f64>,
+    /// Name and RPM of every fan that is spinning, except the ones on the video card.
+    pub fans: Vec<(String, f64)>,
 }
 
 impl Hwinfo {
@@ -296,8 +304,7 @@ impl Mapping {
         // Header (packed): sig, ver, rev: u32; poll_time: i64; then 6 x u32 offsets/sizes/counts.
         let (sensors, sensor_size) = (self.usize_at(20), self.usize_at(24));
         let (readings, reading_size) = (self.usize_at(32), self.usize_at(36));
-        let mut dimms = None;
-        let mut fans = Vec::new();
+        let mut out = HwinfoReading::default();
         for i in 0..self.usize_at(40) {
             let r = readings + i * reading_size;
             let kind: u32 = self.at(r);
@@ -306,18 +313,18 @@ impl Mapping {
             }
             let sensor = self.text_at(sensors + self.usize_at(r + 4) * sensor_size + 8);
             let value: f64 = self.at(r + 284);
-            if kind == Self::TYPE_POWER {
-                if sensor.contains("DIMM") && self.text_at(r + 12) == "Total Power" {
-                    *dimms.get_or_insert(0.0) += value;
+            let label = self.text_at(r + 12);
+            if kind == Self::TYPE_FAN {
+                if value > 0.0 && !sensor.contains("GPU") {
+                    out.fans.push((label, value));
                 }
-            } else if value > 0.0 && !sensor.contains("GPU") {
-                fans.push(value); // the video card already counts its own fans
+            } else if sensor.contains("DIMM") && label == "Total Power" {
+                *out.dimms.get_or_insert(0.0) += value;
+            } else if sensor.starts_with("CPU [") && label == "CPU Package Power" {
+                *out.cpu.get_or_insert(0.0) += value;
             }
         }
-        HwinfoReading {
-            dimms,
-            fan_rpm: (!fans.is_empty()).then(|| fans.iter().sum::<f64>() / fans.len() as f64),
-        }
+        out
     }
 }
 

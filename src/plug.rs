@@ -1,4 +1,4 @@
-//! Optional smart plug on the local network: turns the outlet figure from estimated to measured.
+//! Optional smart plug on the local network: the only way to measure the real total.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -15,11 +15,17 @@ pub fn read_watts(kind: PlugKind, addr: SocketAddr) -> Result<f64, String> {
         PlugKind::Shelly1 => ("/meter/0", "power"),
         PlugKind::Tasmota => ("/cm?cmnd=Status%2010", "Power"),
     };
-    let body = get(addr, path).map_err(|e| format!("no response from {addr}: {e}"))?;
-    json_number(&body, field).ok_or_else(|| format!("no \"{field}\" in the response from {addr}"))
+    let body = get(addr, path).map_err(|_| format!("no responde en {}", addr.ip()))?;
+    json_number(&body, field).ok_or_else(|| {
+        format!(
+            "{} responde, pero no informa potencia: revisá el modelo elegido",
+            addr.ip()
+        )
+    })
 }
 
-fn get(addr: SocketAddr, path: &str) -> std::io::Result<String> {
+/// Minimal HTTP client, also used to recognise another wattscope already running.
+pub fn get(addr: SocketAddr, path: &str) -> std::io::Result<String> {
     let mut stream = TcpStream::connect_timeout(&addr, TIMEOUT)?;
     stream.set_read_timeout(Some(TIMEOUT))?;
     stream.set_write_timeout(Some(TIMEOUT))?;

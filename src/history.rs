@@ -5,13 +5,13 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::PathBuf;
 
-const FILE: &str = "energy.csv";
+const FILE: &str = "history.csv";
 /// A crash loses at most this much; more often would only add disk activity.
 const FLUSH_SECONDS: u64 = 300;
 
 pub struct History {
     path: PathBuf,
-    /// Watt-hours at the outlet by hour (Unix time of its start), including what is not on disk yet.
+    /// Measured watt-hours by hour (Unix time of its start), including what is not on disk yet.
     hours: BTreeMap<u64, f64>,
     pending_wh: f64,
     last_flush: u64,
@@ -67,9 +67,8 @@ impl History {
                 // The line break goes first so a line cut short never swallows the next one.
                 write!(file, "\n{now},{:.4}", self.pending_wh)
             });
-        match saved {
-            Ok(()) => self.pending_wh = 0.0,
-            Err(e) => eprintln!("cannot save history, will retry: {e}"),
+        if saved.is_ok() {
+            self.pending_wh = 0.0; // otherwise it is retried on the next flush
         }
     }
 

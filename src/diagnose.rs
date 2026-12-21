@@ -1,0 +1,113 @@
+//! A report about what this PC exposes, meant to be shared to learn how other hardware behaves.
+//! It never includes serial numbers, user names or network data.
+
+use std::fmt::{Display, Write};
+use std::time::Duration;
+
+use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
+
+use crate::inventory::{cpu_name, dedicated_gpus, disks, smbios};
+use crate::sources::{CpuEnergyMeter, DiskActivity, Hwinfo, Nvml};
+use crate::win::registry_string;
+
+const WINDOWS_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+const CPU_KEY: &str = r"HARDWARE\DESCRIPTION\System\CentralProcessor\0";
+
+fn or_none(value: Option<impl Display>) -> String {
+    value.map_or("no data".into(), |v| v.to_string())
+}
+
+fn watts(value: Option<f64>) -> String {
+    or_none(value.map(|w| format!("{w:.2} W")))
+}
+
+/// Takes two seconds: rates need an interval.
+pub fn report() -> String {
+    let cpu = CpuEnergyMeter::open();
+    let nvml = Nvml::open();
+    let activity = DiskActivity::open();
+    let mut hwinfo = Hwinfo::new();
+    hwinfo.read();
+    std::thread::sleep(Duration::from_secs(2));
+
+    let registry = |key, value| or_none(registry_string(HKEY_LOCAL_MACHINE, key, value));
+    let mut lines = vec![
+        format!("# wattscope diagnose {}\n", env!("CARGO_PKG_VERSION")),
+        format!(
+            "- Windows build: {}",
+            registry(WINDOWS_KEY, "CurrentBuildNumber")
+        ),
+        format!("- CPU: {}", or_none(cpu_name())),
+        format!("- CPU family: {}", registry(CPU_KEY, "Identifier")),
+        "\n## Energy Meter\n".into(),
+    ];
+    match &cpu {
+        Ok(cpu) => {
+            let reading = cpu.read();
+            let cores = reading.as_ref().map_or(0, |r| r.cores.len());
+            lines.push(format!(
+                "- Package: {}",
+                watts(reading.as_ref().map(|r| r.package))
+            ));
+            lines.push(format!("- Cores reported: {cores}"));
+            lines.push(format!("- Memory: {}", watts(reading.and_then(|r| r.dram))));
+            for (name, energy) in cpu.channels() {
+                lines.push(format!("- `{name}`: {:.3} Wh accumulated", energy / 1e12));
+            }
+        }
+        Err(e) => lines.push(format!("- Not available: {e}")),
+    }
+
+    lines.push("\n## Video cards\n".into());
+    match &nvml {
+        Ok(nvml) => {
+            for (name, w) in nvml.names.iter().zip(nvml.watts()) {
+                lines.push(format!("- NVML, {name}: {}", watts(w)));
+            }
+        }
+        Err(e) => lines.push(format!("- NVML not available: {e}")),
+    }
+    for a in dedicated_gpus() {
+        let share = a
+            .power_fraction()
+            .map(|f| format!("{:.1} % of its limit", f * 100.0));
+        lines.push(format!("- Windows, {}: {}", a.name, or_none(share)));
+    }
+
+    let smbios = smbios();
+    lines.push("\n## Motherboard and RAM\n".into());
+    lines.push(format!("- {}", or_none(smbios.board)));
+    for m in &smbios.modules {
+        lines.push(format!(
+            "- {} {} GB, {} MT/s, {}",
+            m.kind, m.size_gb, m.speed, m.part
+        ));
+    }
+
+    lines.push("\n## Disks\n".into());
+    let busy = activity
+        .as_ref()
+        .map(DiskActivity::busy)
+        .unwrap_or_default();
+    for d in disks() {
+        let busy = busy.iter().find(|(i, _)| *i == d.index);
+        lines.push(format!(
+            "- {} ({}): declared maximum {}, busy {}",
+            d.name,
+            d.kind.label(),
+            watts(d.max_w),
+            or_none(busy.map(|b| format!("{:.1} %", b.1 * 100.0)))
+        ));
+    }
+
+    let extras = hwinfo.read();
+    let mut out = lines.join("\n");
+    let _ = write!(
+        out,
+        "\n\n## HWiNFO (optional)\n\n- CPU: {}\n- RAM: {}\n- Fans: {:?}\n",
+        watts(extras.cpu),
+        watts(extras.dimms),
+        extras.fans
+    );
+    out
+}

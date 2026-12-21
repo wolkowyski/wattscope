@@ -19,6 +19,7 @@ use windows_sys::Win32::System::Ioctl::{
     StorageAdapterProtocolSpecificProperty, StorageDeviceProperty,
     StorageDeviceSeekPenaltyProperty,
 };
+use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 use windows_sys::Win32::System::SystemInformation::GetSystemFirmwareTable;
 
 use crate::win::{from_bytes, from_wide, registry_string, wide};
@@ -26,6 +27,7 @@ use crate::win::{from_bytes, from_wide, registry_string, wide};
 /// CPU model as Windows reports it, e.g. "AMD Ryzen 5 7600 6-Core Processor".
 pub fn cpu_name() -> Option<String> {
     registry_string(
+        HKEY_LOCAL_MACHINE,
         r"HARDWARE\DESCRIPTION\System\CentralProcessor\0",
         "ProcessorNameString",
     )
@@ -154,7 +156,7 @@ pub struct Disk {
     pub index: u32,
     pub name: String,
     pub kind: DiskKind,
-    /// Maximum power of the first power state, declared by the NVMe drive itself.
+    /// Maximum power, declared by the NVMe drive itself. It is a ceiling, not a reading.
     pub max_w: Option<f64>,
 }
 
