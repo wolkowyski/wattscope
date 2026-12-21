@@ -1,0 +1,5 @@
+# Rust build output
+/target/
+
+# Third-party reference tools downloaded locally (not part of the project)
+/tools/
