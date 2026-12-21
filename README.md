@@ -10,16 +10,9 @@ Muestra cuánta electricidad usa tu PC con Windows ahora mismo: qué consume cad
 
 Hace falta Windows 11 de 64 bits. No pide permisos de administrador ni instala drivers.
 
-1. Instalá [Rust](https://rustup.rs) y compilalo:
-
-   ```powershell
-   cargo build --release
-   ```
-
-2. Abrí `target\release\wattscope.exe`. Es un solo archivo: lo podés copiar a donde quieras, también a otra PC.
+1. Descargá `wattscope.exe` de la [última versión](https://github.com/wolkowyski/wattscope/releases/latest) y guardalo donde quieras. Es un solo archivo, sin instalador.
+2. Abrilo. Como no está firmado, Windows puede mostrar un aviso de SmartScreen la primera vez.
 3. Se abre la página en el navegador y queda un ícono al lado del reloj. Desde ahí se vuelve a abrir, se elige si arranca con Windows y se cierra.
-
-El ejecutable no está firmado. Si lo pasás a otra PC, Windows puede mostrar un aviso de SmartScreen la primera vez.
 
 ## Qué se puede medir
 
@@ -54,9 +47,17 @@ En **Tu PC**, el botón *Copiar informe técnico* junta lo que expone tu equipo,
 
 ## Desarrollo
 
+Con [Rust](https://rustup.rs) instalado:
+
+```powershell
+cargo run --release
+```
+
 ```powershell
 cargo test
 ```
+
+Al subir una etiqueta `v*`, GitHub compila el ejecutable, comprueba que arranque y publica la versión.
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): cómo está hecho y por qué.
 - [docs/RESEARCH.md](docs/RESEARCH.md): fuentes evaluadas, mediciones y validaciones pendientes.

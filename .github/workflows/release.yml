@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - name: Check that it starts and matches the tag
+        run: |
+          Start-Process target/release/wattscope.exe --background
+          Start-Sleep 5
+          $version = Invoke-RestMethod http://127.0.0.1:8787/version
+          if ($version.Trim() -ne "wattscope $($env:GITHUB_REF_NAME.TrimStart('v'))") { throw "Unexpected version: $version" }
+          Stop-Process -Name wattscope
+      - name: Publish
+        run: |
+          $hash = (Get-FileHash target/release/wattscope.exe).Hash.ToLower()
+          @"
+          Descargá ``wattscope.exe`` y abrilo. Hace falta Windows 11 de 64 bits; no pide permisos de administrador ni instala nada.
+
+          El archivo no está firmado, así que Windows puede mostrar un aviso de SmartScreen la primera vez. Lo compiló GitHub a partir del código de esta etiqueta.
+
+          SHA-256: ``$hash``
+          "@ | Set-Content notes.md
+          gh release create $env:GITHUB_REF_NAME target/release/wattscope.exe --verify-tag --title "wattscope $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file notes.md
