@@ -65,10 +65,8 @@
     --radius-m: 6px;
     --shade: rgba(0, 0, 0, .4);
 
-    --period: 20px; /* distance between two dots or dashes on a wire */
     --rim: 960px; /* one disc revolution, mirrored by RIM_PX in the script */
-    --row: 28px;  /* branch heading line; wires attach to its middle */
-    --spine: 20px; /* x of the vertical wires in the narrow layout */
+    --row: 28px;  /* branch heading line; cables point at its middle */
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
@@ -155,11 +153,12 @@
     display: grid;
     grid-template-columns: auto minmax(170px, 1fr) minmax(200px, 240px) minmax(90px, .55fr) minmax(300px, 1.5fr);
     align-items: center;
+    position: relative; /* the cables are laid out over it */
     margin-top: var(--s5);
   }
   /* The measured total is the big figure: at the outlet with a smart plug, after the supply without. */
   .diagram[data-hero="parts"] {
-    grid-template-columns: auto minmax(120px, .6fr) minmax(200px, 240px) minmax(170px, 1fr) minmax(300px, 1.5fr);
+    grid-template-columns: auto minmax(172px, .7fr) minmax(200px, 230px) minmax(160px, .8fr) minmax(330px, 1.8fr);
   }
   /* Outer rows share the free space evenly, so every wire sits on the diagram's centre line. */
   .src, .seg { align-self: stretch; display: grid; grid-template-rows: 1fr auto 1fr; justify-items: center; }
@@ -173,44 +172,24 @@
   .fig { font-weight: 300; font-stretch: semi-condensed; line-height: 1; letter-spacing: -0.02em; white-space: nowrap; }
   .fig { font-size: var(--t-xl); transition: font-size .3s ease-out; }
   [data-hero="outlet"] #ac-fig, [data-hero="parts"] #dc-fig { font-size: var(--t-xxl); }
+  .fig.range { font-size: 30px; font-weight: 400; }
   .unmeasured { align-self: end; padding: 0 var(--s2); color: var(--ink-2); font-size: var(--t-md); }
   .fig .u { font-size: .45em; font-weight: 400; margin-left: .15em; letter-spacing: 0; }
 
-  .wire {
-    --w: 3px;
-    --c: var(--ink);
-    position: relative; height: 0; margin: var(--s2) 0;
-    border-top: var(--w) solid var(--c);
-  }
-  .wire[data-kind="est"] { border-top-color: transparent; } /* its dashes are the moving layer */
-  .wire[data-kind="none"] { --w: 2px; --c: var(--ink-2); border-top-style: dotted; }
   /*
-   * Moving layer: light dots on measured wires, the dashes themselves on estimated ones. The
-   * script moves it (see "motion"): an endless CSS animation redraws at the monitor's full rate,
-   * and at 240 Hz that alone added watts to the reading.
+   * Every cable is drawn by the script in one SVG over the diagram (see "cables"). The figures
+   * leave this much room for them.
    */
-  .flow { position: absolute; left: 0; right: 9px; top: calc(-1 * var(--w)); height: var(--w); overflow: hidden; }
-  .flow i {
-    position: absolute; inset: 0 0 0 calc(-1 * var(--period));
-    background: radial-gradient(circle, var(--paper) calc(var(--w) * .2), transparent calc(var(--w) * .2 + .6px)) 0 50% / var(--period) 100% repeat-x;
-  }
-  .wire[data-kind="est"] .flow i {
-    background: linear-gradient(90deg, var(--c) 60%, transparent 0) 0 0 / var(--period) 100% repeat-x;
-  }
-  .wire[data-kind="none"] .flow { display: none; }
-  .wire.join .flow { right: 0; }
-  /* Arrowhead: shows which way the energy flows. */
-  .wire.arrow::after {
-    --h: calc(var(--w) / 2 + 5px); /* always wider than its wire */
-    content: ""; position: absolute; right: -1px; top: calc(var(--w) / -2 - var(--h));
-    border-left: 10px solid var(--c); border-top: var(--h) solid transparent; border-bottom: var(--h) solid transparent;
-  }
-  .wire[data-kind="none"].arrow::after { border-left-color: var(--ink-2); }
-  /* Junction dot where the supply meets the bus. */
-  .wire.join::after {
-    content: ""; position: absolute; right: -5px; top: calc(var(--w) / -2 - 5px);
-    width: 10px; height: 10px; border-radius: 50%; background: var(--c);
-  }
+  .run { height: var(--run, 40px); margin: var(--s1) 0; }
+  .cables { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .cables path { fill: none; }
+  .cables g { stroke: var(--c); transition: opacity .2s; }
+  .cables .head, .cables .socket { fill: var(--c); stroke: none; }
+  .cables .dots { stroke: var(--paper); stroke-linecap: round; stroke-dasharray: 0 20; } /* PERIOD_PX */
+  .cables [data-kind="est"] .core { stroke-dasharray: 12 8; }
+  .cables [data-kind="none"] .core { stroke-linecap: round; stroke-dasharray: 0 5; }
+  .cables [data-kind="est"] .dots, .cables [data-kind="none"] .dots { display: none; }
+  .cables.pick g:not(.on) { opacity: .25; }
 
   .psu { border: 2px solid var(--ink); border-radius: var(--radius-m); padding: var(--s3); display: grid; gap: var(--s1); }
   .psu h3 { margin: 0; font-size: var(--t-md); font-weight: 600; }
@@ -218,15 +197,8 @@
   .psu .heat { display: flex; gap: var(--s2); align-items: center; padding-top: var(--s2); border-top: 1px solid var(--rule); margin-top: var(--s1); }
   .psu .heat svg { width: 18px; height: 18px; flex: none; color: var(--ink-2); }
 
-  .tree { list-style: none; margin: 0; padding: 0; --bus: 3px; }
-  .br { position: relative; display: grid; grid-template-columns: 56px 1fr; padding: var(--s2) 0; }
-  .br::before {
-    content: ""; position: absolute; left: 0; top: 0; bottom: 0;
-    border-left: var(--bus) solid var(--ink);
-  }
-  .br:first-child::before { top: calc(var(--s2) + var(--row) / 2); }
-  .br:last-child::before { bottom: auto; height: calc(var(--s2) + var(--row) / 2); }
-  .br .wire { align-self: start; margin: calc(var(--row) / 2 - var(--w) / 2) var(--s2) 0 var(--bus); }
+  .tree { list-style: none; margin: 0; padding: 0; }
+  .br { padding: var(--s2) 0 var(--s2) 116px; cursor: pointer; }
   .br-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); line-height: var(--row); font-size: var(--t-md); }
   .br-head b { font-weight: 600; }
   .br-head span { white-space: nowrap; }
@@ -236,7 +208,6 @@
   /* Without the collector the figures are old: they must not look live. */
   main { transition: opacity .3s; }
   [data-state="lost"] main > :not(#pc) { opacity: .45; }
-
 
   /* One bar per CPU core, from the same counters as the package. */
   .cores { display: flex; align-items: end; gap: 3px; height: 26px; margin-top: var(--s1); }
@@ -249,7 +220,85 @@
   .diagram > :nth-child(2) { animation-delay: .2s; }
   .diagram > :nth-child(3) { animation-delay: .5s; }
   .diagram > :nth-child(4) { animation-delay: .8s; }
-  .diagram > :nth-child(5) { animation-delay: 1.1s; }
+  .diagram > .tree { animation-delay: 1.1s; }
+  .diagram > .cables { animation-duration: 1.6s; animation-timing-function: linear; }
+
+  /* ---------- HWiNFO notice ---------- */
+  .alert {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--s3);
+    margin-top: var(--s4); padding: var(--s2) var(--s2) var(--s2) var(--s3); border: 2px solid var(--critical); border-radius: var(--radius-m);
+  }
+  .alert[data-state="ok"] { border-color: var(--ok); }
+
+  /* ---------- each part from the inside ---------- */
+  .bench { display: grid; grid-template-columns: 232px 1fr; margin-top: var(--s4); border-radius: var(--radius-m); background: var(--plate); color: var(--plate-ink); overflow: hidden; }
+  .tabs { display: grid; align-content: start; background: var(--window); }
+  .tabs button {
+    display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s2); padding: 12px var(--s3); text-align: left; color: var(--plate-ink-2);
+    background: none; border: 0; border-left: 4px solid transparent; border-radius: 0; transition: background .2s, color .2s;
+  }
+  .tabs button b { font-size: var(--t-base); font-weight: 600; }
+  .tabs button span { font-size: var(--t-sm); align-self: center; white-space: nowrap; }
+  .tabs button .dim { grid-column: 1 / -1; min-height: 1.4em; }
+  .tabs button:hover { color: var(--plate-ink); background: rgba(255, 255, 255, .05); }
+  .tabs button:active { background: rgba(255, 255, 255, .09); }
+  .tabs button[aria-selected="true"] { color: var(--plate-ink); background: var(--plate); border-left-color: var(--c); }
+  .tabs button:focus-visible { outline: 2px solid var(--plate-ink); outline-offset: -4px; }
+  .bench .dim { color: var(--plate-ink-2); }
+  .panel { min-width: 0; padding: var(--s4); display: grid; gap: var(--s4); align-content: start; }
+  .panel h3 { margin: 0; font-size: var(--t-md); }
+  .facts { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: 0; }
+  .facts dt { font-size: var(--t-sm); color: var(--plate-ink-2); }
+  .facts dd { margin: 0; font-size: var(--t-lg); font-weight: 300; line-height: 1.2; white-space: nowrap; }
+  .panel .note { color: var(--plate-ink-2); max-width: 78ch; }
+  .stage { min-height: 200px; display: grid; gap: var(--s3); align-content: center; }
+  .stage-label { font-size: var(--t-sm); color: var(--plate-ink-2); }
+  .stage-label:empty { display: none; }
+
+  .die { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; padding: 10px; background: var(--window); border-radius: var(--radius-m); }
+  .core { position: relative; display: flex; justify-content: space-between; min-height: 92px; overflow: hidden; border-radius: var(--radius-s); background: rgba(255, 255, 255, .06); }
+  .core .fill { position: absolute; inset: 0; background: var(--cpu); opacity: .75; transform: scaleY(0); transform-origin: bottom; transition: transform .5s ease-out; }
+  .core-text { position: relative; z-index: 1; order: -1; display: grid; align-content: space-between; padding: var(--s2); font-size: var(--t-xs); color: var(--plate-ink); }
+  .core-text b { font-size: var(--t-md); font-weight: 400; }
+  .lanes { position: relative; display: flex; gap: 3px; padding: var(--s2); }
+  .lane { width: 6px; background: rgba(0, 0, 0, .35); border-radius: 1px; }
+  .lane i { display: block; height: 100%; background: var(--plate-ink); border-radius: 1px; transform: scaleY(0); transform-origin: bottom; transition: transform .5s ease-out; }
+
+  .strip-lanes { display: flex; gap: 4px; height: 56px; }
+  .strip-lanes:empty { display: none; }
+  .strip-lanes .lane { flex: 1; max-width: 24px; }
+
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s5); align-items: center; }
+  .gauges { display: grid; gap: var(--s2); }
+  .gauge { display: grid; grid-template-columns: 148px minmax(60px, 1fr) auto; gap: var(--s3); align-items: center; font-size: var(--t-sm); }
+  .gauge > :last-child { min-width: 44px; text-align: right; }
+  .track { height: 10px; overflow: hidden; border-radius: 1px; background: rgba(0, 0, 0, .4); }
+  .track i { display: block; height: 100%; background: var(--c); transform: scaleX(0); transform-origin: left; transition: transform .5s ease-out; }
+  .vram { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin: var(--s2) 0 var(--s3); }
+  .vram i { height: 26px; overflow: hidden; border-radius: 1px; background: rgba(0, 0, 0, .4); }
+  .vram b { display: block; height: 100%; background: var(--gpu); transform: scaleY(0); transform-origin: bottom; transition: transform .5s ease-out; }
+
+  .sticks { display: grid; gap: var(--s3); }
+  .stick { display: grid; grid-template-columns: minmax(180px, 1.2fr) 1fr; gap: var(--s3); align-items: center; }
+  .chips { display: flex; justify-content: space-between; gap: 6px; padding: 8px 10px 14px; border-radius: 2px; border-bottom: 5px solid #b8964a; background: color-mix(in srgb, var(--ram) 45%, var(--window)); }
+  .chips i { flex: 1; height: 26px; max-width: 30px; border-radius: 1px; background: var(--window); }
+  .stick p { display: grid; font-size: var(--t-sm); }
+  .stick p b, .drive b { font-size: var(--t-base); font-weight: 600; }
+
+  .drives { display: grid; gap: var(--s3); }
+  .drive { display: grid; grid-template-columns: 88px minmax(120px, 1fr) minmax(200px, 1.2fr) minmax(150px, auto) 48px; gap: var(--s3); align-items: center; font-size: var(--t-sm); }
+  .drive > div:nth-child(2) { display: grid; }
+  .drive .gauge { grid-template-columns: auto minmax(50px, 1fr) auto; gap: var(--s2); }
+  .drive > :last-child { text-align: right; }
+  .drive .art { display: grid; place-items: center; }
+  .disk { width: 88px; max-height: 44px; }
+  .disk .card { fill: #3b444a; } .disk .chip { fill: var(--window); transition: fill .3s; } .disk .pins { fill: #b8964a; } .disk .arm { stroke: var(--plate-ink-2); stroke-width: 4; }
+  .working .chip { fill: var(--c); }
+
+  .rotors { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s5); }
+  .rotors > div { display: grid; justify-items: center; font-size: var(--t-sm); }
+  .rotor { width: 104px; height: 104px; margin-bottom: var(--s2); }
+  .rotor .rim { fill: var(--window); stroke: #3b444a; stroke-width: 3; } .rotor .blades { fill: var(--plate-ink-2); transform-origin: 32px 32px; } .rotor .hub { fill: #3b444a; }
 
   /* ---------- meter ---------- */
   .meter-row { display: grid; grid-template-columns: auto 1fr; gap: var(--s5); align-items: center; margin-top: var(--s4); }
@@ -320,15 +369,20 @@
   .field :is(input, select):disabled { border-color: var(--rule); color: var(--ink-2); }
 
   /* ---------- your PC ---------- */
-  .pc-row { display: grid; grid-template-columns: 1fr 1.4fr; gap: var(--s5); margin-top: var(--s4); align-items: start; }
-  .found { margin: var(--s3) 0; }
-  .found > div { padding: var(--s2) 0; border-top: 1px solid var(--rule); }
-  .found dt { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); font-weight: 600; }
-  .found dd { margin: 0; font-size: var(--t-sm); color: var(--ink-2); overflow-wrap: anywhere; }
-  .badge { font-weight: 400; font-size: var(--t-sm); white-space: nowrap; }
-  .badge[data-kind="meas"] { color: var(--ok); }
-  .badge[data-kind="none"] { color: var(--ink-2); }
+  .pc-row { display: grid; grid-template-columns: 1.6fr 1fr; gap: var(--s5); margin-top: var(--s4); align-items: start; }
+  .help-us { display: grid; gap: var(--s3); align-content: start; }
   #report-status { margin-top: var(--s2); }
+  .combo { position: relative; flex: 1 1 100%; }
+  .options {
+    position: absolute; z-index: 5; left: 0; right: 0; top: 100%; max-height: 300px; overflow: auto; margin: 2px 0 0; padding: var(--s1) 0; list-style: none;
+    background: var(--paper); border: 1px solid var(--ink); border-radius: var(--radius-s); box-shadow: 0 8px 24px var(--shade);
+  }
+  .options li { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s2) 12px; cursor: pointer; }
+  .options li .dim { color: var(--ink-2); font-size: var(--t-sm); white-space: nowrap; align-self: center; }
+  .options .say { color: var(--ink-2); font-size: var(--t-sm); cursor: default; }
+  .options li:not(.say):hover { background: var(--grid); }
+  .options li[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+  .options li[aria-selected="true"] .dim { color: inherit; }
   form { display: grid; gap: var(--s4); }
   .save { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
   .save p[data-state="error"] { color: var(--critical); }
@@ -369,48 +423,30 @@
     .src { display: flex; align-items: center; gap: var(--s2); padding: 0; }
     .src p { padding: 0; }
     .src svg { width: 40px; height: 40px; }
-    .seg { grid-template-columns: 56px 1fr; grid-template-rows: auto auto; align-items: center; text-align: left; }
+    .seg { grid-template-columns: 72px 1fr; grid-template-rows: auto auto; align-items: center; text-align: left; }
     .seg .fig, .seg .note { grid-column: 2; padding: 0; }
     .seg .fig { align-self: end; }
     .seg .note { align-self: start; }
-    .seg .wire {
-      grid-column: 1; grid-row: 1 / span 2; justify-self: start;
-      width: 0; height: 104px; margin: 0 0 0 calc(var(--spine) - var(--w) / 2);
-      border-top: 0; border-left: var(--w) solid var(--c);
-    }
-    .seg .wire[data-kind="est"] { border-left-color: transparent; }
-    .seg .wire[data-kind="none"] { border-left-style: dotted; }
-    .seg .flow { left: calc(-1 * var(--w)); right: auto; top: 0; bottom: 9px; width: var(--w); height: auto; }
-    .seg .wire.join .flow { bottom: 0; }
-    .seg .flow i { inset: calc(-1 * var(--period)) 0 0 0; }
-    .seg .wire[data-kind="est"] .flow i {
-      background: linear-gradient(var(--c) 60%, transparent 0) 0 0 / 100% var(--period) repeat-y;
-    }
-    .seg .wire[data-kind="meas"] .flow i {
-      background: radial-gradient(circle, var(--paper) calc(var(--w) * .2), transparent calc(var(--w) * .2 + .6px)) 50% 0 / 100% var(--period) repeat-y;
-    }
+    .seg .run { grid-column: 1; grid-row: 1 / span 2; height: 104px; margin: 0; }
     .diagram > * { animation-name: draw-down; }
-    .wire.arrow::after {
-      right: auto; top: auto; bottom: -1px; left: calc(var(--w) / -2 - var(--h));
-      border-left: var(--h) solid transparent; border-right: var(--h) solid transparent; border-top: 10px solid var(--c); border-bottom: 0;
-    }
-    .br .wire.arrow::after {
-      top: calc(var(--w) / -2 - var(--h)); bottom: auto; left: auto; right: -1px;
-      border-left: 10px solid var(--c); border-top: var(--h) solid transparent; border-bottom: var(--h) solid transparent; border-right: 0;
-    }
-    .br[data-kind="none"] .wire.arrow::after { border-left-color: var(--ink-2); }
-    .wire.join::after { right: auto; top: auto; bottom: -5px; left: calc(var(--w) / -2 - 5px); }
     [data-hero="outlet"] #ac-fig, [data-hero="parts"] #dc-fig { font-size: 56px; }
     .seg .unmeasured { grid-column: 2; padding: 0; }
     .tree { padding-top: 0; }
-    .br { grid-template-columns: calc(var(--spine) + 40px) 1fr; }
-    .br::before { left: calc(var(--spine) - var(--bus) / 2); }
-    .br:first-child::before { top: 0; }
-    .br .wire { margin-left: calc(var(--spine) + var(--bus) / 2); }
+    .br { padding-left: 88px; }
     .br-head { font-size: var(--t-base); }
     .meter-row { grid-template-columns: 1fr; gap: var(--s4); }
     .meter { justify-self: start; }
     .pc-row { grid-template-columns: 1fr; }
+    .bench { grid-template-columns: 1fr; }
+    .tabs { display: flex; overflow-x: auto; }
+    .tabs button { flex: none; border-left: 0; border-bottom: 4px solid transparent; }
+    .tabs button[aria-selected="true"] { border-bottom-color: var(--c); }
+    .panel { padding: var(--s3); }
+    .split { grid-template-columns: 1fr; gap: var(--s4); }
+    .drive { grid-template-columns: 64px 1fr 48px; }
+    .drive .disk { width: 64px; }
+    .drive .gauge, .drive > :nth-child(4) { grid-column: 1 / -1; }
+    .drive > :last-child { grid-column: 3; grid-row: 1; }
   }
   @media (max-width: 480px) {
     .wrap { padding: var(--s3) var(--s3) var(--s5); }
@@ -419,6 +455,9 @@
     .meter { justify-self: stretch; }
     .drum { width: 28px; }
     .chart { height: 220px; }
+    .gauge { grid-template-columns: 118px 1fr auto; gap: var(--s2); }
+    .stick { grid-template-columns: 1fr; gap: var(--s2); }
+    .facts { gap: var(--s2) var(--s4); }
     .status { order: 3; margin-left: 0; width: 100%; }
     /* A week fits, and so do 24 thin bars with a label every six hours. */
     .bars[data-span="days"] li:nth-child(-n+7) { display: none; }
@@ -426,11 +465,16 @@
     .bars[data-span="hours"] li > span { visibility: hidden; }
     .bars[data-span="hours"] li:nth-child(6n) > span { visibility: visible; margin: 0 -14px; }
   }
+  /* The new colours open as a circle from the button that was pressed. */
+  @keyframes unveil { from { clip-path: circle(0 at var(--x, 100%) var(--y, 0)); } }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+  ::view-transition-new(root) { animation: unveil .5s ease-out; }
   /* Reduced, not removed: the disc steps once per second and the drums still turn briefly, but
      nothing loops or draws itself. Wire thickness keeps telling how much power flows. */
   @media (prefers-reduced-motion: reduce) {
-    .strip, .bars i { transition-duration: .15s; transition-timing-function: linear; }
+    .strip, .bars i, .core .fill, .lane i, .track i, .vram b { transition-duration: .15s; transition-timing-function: linear; }
     .diagram > * { animation: none; }
+    ::view-transition-new(root) { animation: none; }
     html { scroll-behavior: auto; }
     .fig, main { transition: none; }
   }
@@ -459,6 +503,11 @@
   </header>
 
   <main>
+  <div class="alert" id="hwinfo-alert" role="status" hidden>
+    <p id="hwinfo-text"></p>
+    <button type="button" id="hwinfo-close">Entendido</button>
+  </div>
+
   <section aria-labelledby="flow-title">
     <div class="flow-head">
       <h2 id="flow-title">Por dónde pasa la energía ahora</h2>
@@ -471,13 +520,13 @@
 
     <div class="notice" id="no-sensors" hidden>
       <h3>Esta PC no informa su consumo</h3>
-      <p>Ni Windows ni el driver de la placa de video dan un dato en watts, así que no hay nada para mostrar.
-        Podés abrir HWiNFO con la memoria compartida activada, o medir el total con un
+      <p>Ni Windows ni el driver de la placa de video dan los watts de las partes que más usan, así que no se puede
+        saber el total. Podés abrir HWiNFO con «Shared Memory Support» activado, o medirlo con un
         <a href="#pc">enchufe inteligente</a>.</p>
     </div>
 
     <div class="diagram" id="diagram">
-      <div class="src">
+      <div class="src" id="src">
         <!-- Argentine IRAM 2073 outlet face: two slanted slots and the earth pin. -->
         <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round">
           <rect x="5" y="5" width="38" height="38" rx="9" stroke-width="2.5"/>
@@ -488,12 +537,13 @@
 
       <div class="seg">
         <p class="fig" id="ac-fig" hidden><output id="ac"></output><span class="u">W</span></p>
+        <p class="fig range" id="ac-range" hidden></p>
         <p class="unmeasured" id="ac-none">Sin medir</p>
-        <div class="wire arrow" id="feed-wire" data-kind="none"><span class="flow"><i></i></span></div>
+        <div class="run" id="feed-run"></div>
         <p class="note" id="ac-note"></p>
       </div>
 
-      <div class="psu">
+      <div class="psu" id="psu-box">
         <h3>Fuente</h3>
         <p class="model" id="psu-model">—</p>
         <div id="psu-loss" hidden>
@@ -509,13 +559,27 @@
       </div>
 
       <div class="seg">
-        <p class="fig" id="dc-fig"><span id="dc-approx" hidden>≈ </span><output id="dc">—</output><span class="u">W</span></p>
+        <p class="fig" id="dc-fig"><output id="dc">—</output><span class="u">W</span></p>
         <p class="unmeasured" id="dc-none" hidden>Sin medir</p>
-        <div class="wire join" id="out-wire" data-kind="none"><span class="flow"><i></i></span></div>
+        <div class="run" id="out-run"></div>
         <p class="note" id="dc-note">esperando la primera lectura</p>
       </div>
 
       <ul class="tree" id="tree" aria-label="Componentes"></ul>
+      <svg class="cables" id="cables" aria-hidden="true"></svg>
+    </div>
+  </section>
+
+  <section aria-labelledby="parts-title">
+    <h2 id="parts-title">Cada parte por dentro</h2>
+    <div class="bench">
+      <div class="tabs" id="tabs" role="tablist" aria-label="Partes de la PC"></div>
+      <div class="panel" id="panel" role="tabpanel">
+        <h3 id="panel-title">Esperando la primera lectura</h3>
+        <dl class="facts" id="facts"></dl>
+        <div class="stage" id="stage"></div>
+        <p class="note" id="panel-note"></p>
+      </div>
     </div>
   </section>
 
@@ -575,23 +639,23 @@
   <section id="pc" aria-labelledby="pc-title">
     <h2 id="pc-title">Tu PC</h2>
     <div class="pc-row">
-      <div>
-        <h3>Qué se puede medir acá</h3>
-        <dl class="found" id="found"></dl>
-        <button type="button" id="report">Copiar informe técnico</button>
-        <p class="note" id="report-status" role="status">Sirve para reportar un problema. No incluye números de serie ni datos personales.</p>
-      </div>
       <form id="settings" novalidate>
         <h3>Lo que podés completar vos</h3>
         <div class="fields">
-          <label class="field wide">Fuente de alimentación
-            <select name="psu" id="psu"></select>
-          </label>
-          <label class="field">Potencia de la fuente (W)
+          <div class="combo">
+            <label class="field">Fuente de alimentación
+              <input id="psu-search" role="combobox" aria-expanded="false" aria-controls="psu-list" aria-autocomplete="list"
+                autocomplete="off" spellcheck="false" placeholder="Buscá la marca, el modelo o la potencia">
+            </label>
+            <ul class="options" id="psu-list" role="listbox" aria-label="Fuentes de alimentación" hidden></ul>
+            <input type="hidden" name="psu" id="psu">
+          </div>
+          <p class="sr" id="psu-count" role="status"></p>
+          <label class="field" id="psu-w-field" hidden>Potencia de la fuente (W)
             <input name="psu_w" id="psu-w" type="number" min="100" max="3000" inputmode="numeric">
           </label>
         </div>
-        <p class="note">Permite calcular cuánto se pierde en calor, con los datos que publica el fabricante o los que exige la certificación.</p>
+        <p class="note">Con tu modelo se achica el margen del total. La lista tiene más de 11.000 fuentes con la eficiencia que midió el laboratorio de 80 PLUS.</p>
         <div class="fields" id="gpu-w-field" hidden>
           <label class="field wide">Límite de tu placa de video (W)
             <input name="gpu_w" type="number" min="10" max="1000" step="any" inputmode="decimal">
@@ -617,6 +681,12 @@
           <p id="save-status" role="status"></p>
         </div>
       </form>
+      <div class="help-us">
+        <h3>Ayudá a que ande en más equipos</h3>
+        <p>wattscope se probó en pocas PCs. El informe junta lo que expone la tuya, sin números de serie ni datos personales.</p>
+        <p class="save"><button type="button" id="report">Copiar informe técnico</button></p>
+        <p class="note" id="report-status" role="status">Pegalo en un <a href="https://github.com/wolkowyski/wattscope/issues" target="_blank" rel="noopener noreferrer">reporte en GitHub</a>, aunque ande todo bien.</p>
+      </div>
     </div>
   </section>
 
@@ -624,12 +694,12 @@
     <h2 id="help-title">Cómo leer estos números</h2>
     <div class="help">
       <details>
-        <summary>¿Por qué hay componentes sin consumo?</summary>
-        <p>Porque no tienen un sensor que lo informe. Los discos, los ventiladores, la placa madre y las luces no dicen cuántos watts usan. En lugar de poner un valor típico, wattscope muestra lo que sí se sabe de ellos y los deja afuera de la suma.</p>
+        <summary>¿Qué es medido y qué es estimado?</summary>
+        <p>Medido es lo que informa un sensor: el procesador, la placa de video NVIDIA y la memoria DDR5. El resto no tiene sensor, así que se muestra un rango con ≈ que sale de datos publicados o de lo que declara cada parte. Cuando el rango es ancho, es porque de verdad no se sabe más. El historial y la energía acumulada suman solo lo medido.</p>
       </details>
       <details>
         <summary>¿El total es lo que voy a pagar?</summary>
-        <p>Sin un enchufe inteligente, es un piso. La PC saca del enchufe más de lo que suman los sensores: faltan las partes sin medir y lo que la fuente pierde en calor. Tampoco cuenta el monitor ni los parlantes.</p>
+        <p>El rango del enchufe es una buena aproximación de lo que usa la PC, y se achica si elegís tu fuente. No cuenta el monitor ni los parlantes. Para saber el número real hace falta un enchufe inteligente.</p>
       </details>
       <details>
         <summary>¿Cómo mido la memoria RAM?</summary>
@@ -655,7 +725,7 @@ const SERIES = [
   { key: "cpu", name: "CPU", color: "--cpu" },
   { key: "gpu", name: "GPU", color: "--gpu" },
   { key: "ram", name: "RAM", color: "--ram" },
-  { key: "others", name: "Sin sensor", color: "--others" }, // only a smart plug can see it
+  { key: "others", name: "Resto", color: "--others" }, // estimated, unless a smart plug sees it
 ];
 const WINDOW_S = 300;
 const REV_PER_KWH = 600; // a typical household meter constant, for the disc
@@ -666,6 +736,11 @@ const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const $ = (id) => document.getElementById(id);
 const fmtW = (v) => v == null ? "—" : `${nf1.format(v)} W`;
+/** "0,8 a 6,0 W": decimals only where they mean something. */
+function fmtRange([lo, hi], unit = "W") {
+  const f = hi < 10 ? nf1 : nf0, from = f.format(lo), to = f.format(hi);
+  return `${from === to ? to : `${from} a ${to}`} ${unit}`;
+}
 const fmtWh = (wh) => wh < 1000 ? `${nf1.format(wh)} Wh` : `${nf2.format(wh / 1000)} kWh`;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -689,12 +764,16 @@ const savedTheme = localStorage.getItem("wattscope.theme") ?? "auto";
 for (const input of $("theme").querySelectorAll("input")) input.checked = input.value === savedTheme;
 $("theme").addEventListener("change", (e) => {
   localStorage.setItem("wattscope.theme", e.target.value);
-  applyTheme();
-  drawChart();
+  const change = () => { applyTheme(); drawChart(); };
+  const button = e.target.closest("label").getBoundingClientRect();
+  document.documentElement.style.setProperty("--x", `${button.left + button.width / 2}px`);
+  document.documentElement.style.setProperty("--y", `${button.top + button.height / 2}px`);
+  if (document.startViewTransition) document.startViewTransition(change);
+  else change();
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { applyTheme(); drawChart(); });
 
-/* ---------- moving figures and wires ---------- */
+/* ---------- moving figures ---------- */
 const shown = new Map();
 function rollTo(id, value) {
   const node = $(id), from = shown.get(id);
@@ -711,24 +790,13 @@ function rollTo(id, value) {
     if (k < 1) setTimeout(step, FRAME_MS);
   })();
 }
-// Thicker and faster wire, more power; square root keeps a 30 W CPU visible next to a 350 W GPU.
-const wireWidth = (w) => `${Math.min(16, 3 + Math.sqrt(Math.max(w ?? 0, 0)) * 0.75).toFixed(1)}px`;
-function setWire(wire, kind, watts) {
-  wire.dataset.kind = kind;
-  if (kind === "none") wire.style.removeProperty("--w");
-  else wire.style.setProperty("--w", wireWidth(watts));
-  speeds.set(wire.querySelector(".flow i"), kind === "none" ? 0 : 6 + Math.sqrt(Math.max(watts, 0)) * 3);
-}
-
 /* ---------- motion ---------- */
 // Dots, disc and heat share one slow clock, which stops when nobody is looking at the page: what
 // measures the consumption should not add to it.
-const FRAME_MS = 40;
-const PERIOD_PX = 20;     // must match --period
-const speeds = new Map(); // moving layer of each wire -> px per second
-const narrow = matchMedia("(max-width: 860px)"); // the main wires turn vertical
+const FRAME_MS = 80;
+const PERIOD_PX = 20; // distance between two dots or dashes on a cable
 const rim = $("rim"), heat = document.querySelector(".heat svg");
-let rimSpeed = 0, rimPos = 0, travel = new Map(), lastFrame = 0;
+let rimSpeed = 0, rimPos = 0, lastFrame = 0;
 function moveDisc(seconds) {
   rimPos = (rimPos + rimSpeed * seconds) % RIM_PX; // the pattern repeats on every turn
   rim.style.transform = `translateX(${-rimPos.toFixed(1)}px)`;
@@ -741,15 +809,109 @@ setInterval(() => {
   lastFrame = now;
   moveDisc(seconds);
   if (!smooth) return;
-  for (const [layer, speed] of speeds) {
-    if (!speed) continue;
-    const at = ((travel.get(layer) ?? 0) + speed * seconds) % PERIOD_PX;
-    travel.set(layer, at);
-    const axis = narrow.matches && layer.closest(".seg") ? "Y" : "X";
-    layer.style.transform = `translate${axis}(${at.toFixed(1)}px)`;
+  for (const c of cables.values()) {
+    if (c.kind === "none") continue;
+    c.at = (c.at + c.speed * seconds) % PERIOD_PX;
+    (c.kind === "est" ? c.core : c.dots).style.strokeDashoffset = -c.at.toFixed(1);
+  }
+  for (const r of spinning) {
+    r.at = (r.at + (r.turns ?? 0) * seconds * 360) % 360;
+    r.blades.style.transform = `rotate(${r.at.toFixed(1)}deg)`;
   }
   heat.style.transform = `translateY(${(Math.sin(now / 400) * 2).toFixed(1)}px)`;
 }, FRAME_MS);
+
+/* ---------- cables ---------- */
+// One strand per part leaves the supply, side by side, and each one turns towards its part.
+// Thicker and faster means more power; the square root keeps a 2 W RAM visible next to a 350 W GPU.
+const SVG = "http://www.w3.org/2000/svg";
+const STRAND_GAP = 3, TIP = 9;
+const narrow = matchMedia("(max-width: 860px)"); // the diagram turns vertical
+const cables = new Map();
+let wiring = null; // what drawCables has to draw: { feed, parts }
+const cableWidth = (c) => c.kind === "none" ? 2 : Math.min(12, 2.5 + Math.sqrt(Math.max(c.watts, 0)) * 0.55);
+
+function cable(key) {
+  let c = cables.get(key);
+  if (!c) {
+    const path = (name) => {
+      const node = document.createElementNS(SVG, "path");
+      node.setAttribute("class", name);
+      return node;
+    };
+    c = { group: document.createElementNS(SVG, "g"), core: path("core"), dots: path("dots"), head: path("head"), at: cables.size * 7 }; // out of step with its neighbour
+    c.group.append(c.core, c.dots, c.head);
+    $("cables").append(c.group);
+    cables.set(key, c);
+  }
+  return c;
+}
+/** `line` is the path without its arrowhead, whose point is at `x`, `y`. */
+function layCable(key, part, line, x, y, down = false) {
+  const c = cable(key), w = cableWidth(part), h = w / 2 + 3.5;
+  c.kind = part.kind;
+  c.speed = 6 + Math.sqrt(Math.max(part.watts ?? 0, 0)) * 3;
+  c.group.dataset.kind = part.kind;
+  c.group.style.setProperty("--c", `var(${part.kind === "none" ? "--ink-2" : part.color})`);
+  c.core.setAttribute("d", line);
+  c.dots.setAttribute("d", line);
+  c.core.style.strokeWidth = w;
+  c.core.style.strokeDashoffset = "";
+  c.dots.style.strokeWidth = w * 0.4;
+  c.head.setAttribute("d", down ? `M${x} ${y}l${-h} ${-TIP}h${2 * h}z` : `M${x} ${y}l${-TIP} ${-h}v${2 * h}z`);
+}
+function drawCables() {
+  if (!wiring) return;
+  const { feed, parts } = wiring, diagram = $("diagram"), vertical = narrow.matches;
+  const widths = parts.map(cableWidth);
+  const total = widths.reduce((a, b) => a + b, 0) + STRAND_GAP * (parts.length - 1);
+  $("out-run").style.setProperty("--run", `${Math.max(40, Math.ceil(total / 8) * 8 + 8)}px`); // in steps, to keep it still
+
+  const origin = diagram.getBoundingClientRect();
+  const box = (node) => {
+    const b = node.getBoundingClientRect();
+    return { l: b.left - origin.left, r: b.right - origin.left, t: b.top - origin.top, b: b.bottom - origin.top };
+  };
+  const outlet = box($("src").querySelector("svg")), psu = box($("psu-box")), run = box($("out-run"));
+  const spine = (outlet.l + outlet.r) / 2;
+  // Where the bundle leaves the supply: its middle, across the direction of travel.
+  const middle = vertical ? Math.max(spine, psu.l + total / 2 + 8) : (run.t + run.b) / 2;
+  if (vertical) layCable("feed", feed, `M${spine} ${outlet.b + 2}V${psu.t - TIP}`, spine, psu.t, true);
+  else layCable("feed", feed, `M${outlet.r + 2} ${middle}H${psu.l - TIP}`, psu.l, middle);
+
+  // Going down, the first part takes the outer strand on the right, so none cross.
+  let edge = vertical ? middle + total / 2 : middle - total / 2;
+  const strands = parts.map((part, i) => {
+    const at = vertical ? edge - widths[i] / 2 : edge + widths[i] / 2;
+    edge += (widths[i] + STRAND_GAP) * (vertical ? -1 : 1);
+    const head = box(branch(part).head);
+    return { part, at, w: widths[i], x: head.l - 8, y: head.t + parseFloat(css("--row")) / 2 };
+  });
+  // The outer strands turn first, so neighbours do not touch where they run steep.
+  const turn = (list) => list.reduce((from, k) => (k.from = from, from + k.w + STRAND_GAP), run.r);
+  turn(strands.filter((k) => k.y < k.at));
+  turn(strands.filter((k) => k.y >= k.at).reverse());
+  for (const { part, at, x, y, from } of strands) {
+    const end = x - TIP, bend = (end - from) / 2;
+    layCable(part.key, part, vertical
+      ? `M${at} ${psu.b}V${y - 10}Q${at} ${y} ${at + 10} ${y}H${end}`
+      : `M${psu.r} ${at}H${from}C${from + bend} ${at} ${from + bend} ${y} ${end} ${y}`, x, y);
+  }
+  const socket = cable("socket");
+  socket.kind = "none";
+  socket.group.style.setProperty("--c", "var(--ink)");
+  socket.head.setAttribute("class", "socket");
+  const half = total / 2 + 4;
+  socket.head.setAttribute("d", vertical
+    ? `M${middle - half} ${psu.b - 1}h${2 * half}v6h${-2 * half}z`
+    : `M${psu.r - 1} ${middle - half}h6v${2 * half}h-6z`);
+  for (const [key, c] of cables) {
+    if (key === "feed" || key === "socket" || parts.some((p) => p.key === key)) continue;
+    c.group.remove();
+    cables.delete(key);
+  }
+}
+new ResizeObserver(drawCables).observe($("diagram"));
 
 /* ---------- diagram ---------- */
 /** Groups equal names: "SSD NVMe x3, USB". */
@@ -761,48 +923,37 @@ function grouped(names) {
 const cores = el("div", { className: "cores" });
 cores.setAttribute("role", "img");
 
-/** One entry per wire of the tree, with the reading and what can be said about it. */
+/** One entry per cable of the tree, with the figure and what can be said about it. */
 function parts(s) {
   const none = [null, "none", null];
-  const measured = (part) => `Medido con ${part[2]}.`;
   const list = [];
-  const add = (key, name, color, part, model, note) =>
-    list.push({ key, name, color, watts: part[0], kind: part[1], model, note });
+  const add = (key, name, color, part = none, model, note) =>
+    list.push({ key, name, color, watts: part[0], kind: part[1], range: part.slice(3), model, note: part[1] === "meas" ? `Medido con ${part[2]}.` : note });
 
-  const cpu = s?.cpu ?? none;
-  add("cpu", "CPU", "--cpu", cpu, meta.cpu,
-    cpu[1] === "meas" ? measured(cpu) : "Windows no informa su consumo en esta PC.");
+  add("cpu", "CPU", "--cpu", s?.cpu, meta.cpu, "Windows no informa su consumo en esta PC.");
   meta.gpus.forEach((name, i) => {
-    const gpu = s?.gpus[i] ?? none;
+    const gpu = s?.gpus[i];
     add(`gpu${i}`, meta.gpus.length > 1 ? `GPU ${i + 1}` : "GPU", "--gpu", gpu, name,
-      gpu[1] === "meas" ? measured(gpu)
-      : gpu[1] === "est" ? "Estimado con el porcentaje que informa Windows y el límite que cargaste."
+      gpu?.[1] === "est" ? "Estimado con el porcentaje que informa Windows y el límite que cargaste."
       : meta.gpu_needs_limit && !meta.config.gpu_w ? "Solo informa un porcentaje: cargá su límite en Tu PC."
       : "Su driver no informa el consumo.");
   });
-  const ram = s?.ram ?? none;
-  add("ram", "Memoria RAM", "--ram", ram, grouped(meta.ram.map((m) => `${m.kind} de ${m.gb} GB`)),
-    ram[1] === "meas" ? measured(ram)
-    : meta.ram.some((m) => m.kind === "DDR5") ? "Con HWiNFO abierto se puede medir."
-    : "Este tipo de memoria no trae medidor.");
-
+  const ddr5 = meta.ram.some((m) => m.kind === "DDR5");
+  add("ram", "Memoria RAM", "--ram", s?.ram, grouped(meta.ram.map((m) => `${m.kind} de ${m.gb} GB`)), `Estimado por tipo y tamaño. ${
+    !ddr5 ? "Esta memoria no trae medidor."
+    : s?.hwinfo === "on" ? "HWiNFO no informa el consumo de estos módulos."
+    : s?.hwinfo === "silent" ? "HWiNFO está abierto, pero no comparte los datos: activá «Shared Memory Support» en su configuración."
+    : "Trae medidor propio: abrí HWiNFO con «Shared Memory Support» activado y se mide."}`);
   if (meta.disks.length) {
-    const max = meta.disks.map((d) => d.max_w).filter((w) => w != null);
-    const busy = (s?.busy ?? []).filter((b) => b != null);
-    add("disks", "Discos", "--others", none, grouped(meta.disks.map((d) => d.kind)), [
-      busy.length && `Ahora trabajan al ${nf0.format((busy.reduce((a, b) => a + b, 0) / busy.length) * 100)} %.`,
-      max.length && `Los NVMe declaran un máximo de ${nf1.format(max.reduce((a, b) => a + b, 0))} W en total.`,
-    ].filter(Boolean).join(" "));
+    add("disks", "Discos", "--others", s?.disks, grouped(meta.disks.map((d) => d.kind)), "Estimado por su actividad y lo que declaran.");
   }
-  add("fans", "Ventiladores", "--others", none, null, s?.fans.length
-    ? `Giran a ${s.fans.map(([name, rpm]) => `${nf0.format(rpm)} RPM (${name})`).join(", ")}.`
-    : "Con HWiNFO abierto se ve a cuánto giran.");
-  add("board", "Placa madre", "--others", none, meta.board, "");
-  if (s?.rest != null) {
-    add("rest", "Todo lo demás", "--others", [s.rest, s.loss == null ? "meas" : "est"], null,
-      s.loss == null ? "Lo que ve el enchufe y ningún sensor explica, incluida la fuente."
-        : "Lo que ve el enchufe, menos los sensores y las pérdidas de la fuente.");
-  }
+  add("fans", "Ventiladores", "--others", s?.fans, null,
+    s?.fans[1] === "none" ? "Con HWiNFO abierto se ve a cuánto giran."
+    : s?.rpm.length ? `Estimado por su velocidad: ${s.rpm.map(([name, rpm]) => `${nf0.format(rpm)} RPM (${name})`).join(", ")}.`
+    : s?.hwinfo === "silent" ? "Rango para 1 a 6 ventiladores. HWiNFO está abierto, pero no comparte los datos."
+    : "Rango para 1 a 6 ventiladores. Con HWiNFO abierto se ajusta a los tuyos.");
+  add("board", "Placa madre", "--others", s?.board, meta.board,
+    meta.portable ? "En una notebook no hay datos para estimarla." : "Estimado con mediciones publicadas.");
   return list;
 }
 
@@ -810,15 +961,22 @@ const branches = new Map();
 function branch(p) {
   let b = branches.get(p.key);
   if (!b) {
-    b = {
-      wire: el("div", { className: "wire arrow" }, el("span", { className: "flow" }, el("i"))),
-      name: el("b"), watts: el("span"), note: el("p", { className: "note" }),
+    b = { name: el("b"), watts: el("span"), note: el("p", { className: "note" }) };
+    b.head = el("p", { className: "br-head" }, b.name, b.watts);
+    b.node = el("li", { className: "br" }, b.head, b.note);
+    // Pointing at a part singles out its cable.
+    const pick = (on) => () => {
+      $("cables").classList.toggle("pick", on);
+      cables.get(p.key)?.group.classList.toggle("on", on);
     };
-    b.wire.style.setProperty("--c", `var(${p.color})`);
-    b.body = el("div", {}, el("p", { className: "br-head" }, b.name, b.watts), b.note);
-    b.node = el("li", { className: "br" }, b.wire, b.body);
+    b.node.addEventListener("pointerenter", pick(true));
+    b.node.addEventListener("pointerleave", pick(false));
+    b.node.addEventListener("click", () => {
+      openPanel(p.key);
+      $("parts-title").scrollIntoView();
+    });
     b.node.dataset.key = p.key;
-    if (p.key === "cpu") b.body.append(cores);
+    if (p.key === "cpu") b.node.append(cores);
     branches.set(p.key, b);
   }
   return b;
@@ -831,13 +989,12 @@ function renderTree(s) {
   for (const p of list) {
     const b = branch(p);
     b.node.dataset.kind = p.kind;
-    setWire(b.wire, p.kind, p.watts);
     setText(b.name, p.name);
-    setText(b.watts, !s ? "" : p.kind === "none" ? "Sin sensor" : (p.kind === "est" ? "≈ " : "") + fmtW(p.watts));
+    setText(b.watts, s ? partWatts(p) : "");
     setText(b.note, [p.model && `${p.model}.`, s && p.note].filter(Boolean).join(" "));
   }
-  tree.style.setProperty("--bus", wireWidth(s?.known));
   renderCores(s?.cores ?? []);
+  return list;
 }
 function renderCores(watts) {
   cores.hidden = !watts.length;
@@ -851,50 +1008,52 @@ function renderCores(watts) {
   cores.setAttribute("aria-label", `Consumo de cada uno de los ${watts.length} núcleos. El que más gasta: ${fmtW(max)}.`);
 }
 function renderPsu(s) {
-  const model = meta.psus.find((p) => p.id === meta.config.psu);
-  if (model) {
-    setText($("psu-model"), model.rated_w ? model.name : `${model.name} de ${meta.config.psu_w} W`);
-  } else {
-    $("psu-model").replaceChildren(el("a", { href: "#pc" }, "Elegila en Tu PC"));
-  }
+  if (meta.psu) setText($("psu-model"), meta.psu.name);
+  else if (meta.portable) setText($("psu-model"), "Cargador externo");
+  else if (!$("psu-model").firstElementChild) $("psu-model").replaceChildren(el("a", { href: "#pc" }, "Decime cuál es"));
   const loss = s?.loss;
-  $("psu-loss").hidden = loss == null;
-  setText($("psu-note"), !model ? "Sin saber cuál es, no se calcula cuánto pierde."
-    : !s ? ""
-    : loss == null ? "No hay datos publicados de su eficiencia para una carga tan baja o tan alta."
-    : model.rated_w ? "Según la ficha del fabricante a 230\u00a0V."
-    : "Según el mínimo que exige su certificación.");
-  if (loss == null) return;
-  const dc = s.outlet == null ? s.known : s.outlet - loss;
-  setText($("eff"), nf0.format((dc / (dc + loss)) * 100));
-  setText($("loss"), nf0.format(loss));
+  $("psu-loss").hidden = !loss;
+  setText($("psu-note"), !s || !loss ? ""
+    : !meta.psu ? "Rango para cualquier fuente: con la tuya se achica."
+    : { tier: "Según las fuentes medidas con tu certificación.", lab115: "Medida por 80 PLUS a 115\u00a0V.",
+      lab230: "Medida por 80 PLUS a 230\u00a0V.", datasheet: "Según la ficha del fabricante a 230\u00a0V." }[meta.psu.source]);
+  if (!loss) return;
+  // Efficiency with the least and the most it can be losing.
+  const ends = s.plug != null ? loss.map((w) => 1 - w / s.plug) : s.total.map((dc, i) => dc / (dc + loss[i]));
+  setText($("eff"), fmtRange(ends.map((e) => e * 100).sort((a, b) => a - b), "").trim());
+  setText($("loss"), fmtRange(loss, "").trim());
 }
 function renderDiagram(s) {
-  renderTree(s);
+  const list = renderTree(s);
   renderPsu(s);
-  if (!s) return;
-  const plugged = s.outlet != null;
-  const estimated = s.gpus.some((g) => g[1] === "est");
-  const anything = s.known > 0;
+  const plugged = s?.plug != null, estimate = s?.outlet;
+  wiring = { parts: list, feed: {
+    kind: plugged ? "meas" : estimate ? "est" : "none", color: "--ink",
+    watts: s?.plug ?? (estimate && (estimate[0] + estimate[1]) / 2),
+  } };
+  if (!s) return drawCables();
+  const anything = s.sum > 0;
   $("no-sensors").hidden = plugged || anything;
   $("diagram").dataset.hero = plugged ? "outlet" : "parts";
 
   $("ac-fig").hidden = !plugged;
-  $("ac-none").hidden = plugged;
-  if (plugged) rollTo("ac", s.outlet);
-  setWire($("feed-wire"), plugged ? "meas" : "none", s.outlet);
+  $("ac-range").hidden = plugged || !estimate;
+  $("ac-none").hidden = plugged || !!estimate;
+  if (plugged) rollTo("ac", s.plug);
+  if (estimate) setText($("ac-range"), `≈ ${fmtRange(estimate)}`);
   setText($("ac-note"), plugged
-    ? (s.outlet < s.known * 0.9 ? "menos que los sensores: ¿la PC está conectada a ese enchufe?" : "medidos en el enchufe")
+    ? (s.plug < s.sum * 0.9 ? "menos que los sensores: ¿la PC está conectada a ese enchufe?" : "medidos en el enchufe")
     : s.plug_error ? `el enchufe inteligente ${s.plug_error}`
+    : estimate ? "estimados, con la fuente incluida"
     : anything ? "es más que lo que ven los sensores" : "");
 
   $("dc-fig").hidden = !anything;
-  $("dc-approx").hidden = !estimated;
-  if (anything) rollTo("dc", s.known);
-  setWire($("out-wire"), anything ? (estimated ? "est" : "meas") : "none", s.known);
+  if (anything) rollTo("dc", s.sum);
   $("dc-none").hidden = anything;
+  const extra = s.rest ?? (s.total && s.total.map((w) => w - s.sum));
   setText($("dc-note"), !anything ? "ningún sensor informa watts"
-    : estimated ? "con una parte estimada" : "medidos por los sensores");
+    : `medidos por los sensores${extra ? `, más ${plugged ? "" : "≈ "}${fmtRange(extra)} ${plugged ? "del resto" : "estimados"}` : ""}`);
+  drawCables(); // last: it reads where everything ended up
 }
 
 /* ---------- meter register ---------- */
@@ -960,12 +1119,14 @@ function renderMeter(s) {
   const month = whBetween(unix(new Date(now.getFullYear(), now.getMonth(), 1))) + live;
   setText($("energy"), `Hoy lleva ${fmtWh(today)} y este mes ${fmtWh(month)}.`);
 
-  const floor = s.outlet == null ? "por lo menos " : ""; // the parts without a sensor also cost
-  const dayWh = s.measured * 24;
-  const pace = `Prendida 24 horas a este ritmo serían ${floor}${fmtWh(dayWh)}`;
+  const floor = s.plug == null ? "por lo menos " : ""; // the parts without a sensor also cost
+  const dayWh = (s.outlet ?? [s.measured, s.measured]).map((w) => w * 24);
+  const pace = s.outlet
+    ? `Prendida 24 horas a este ritmo serían ≈ ${nf1.format(dayWh[0] / 1000)} a ${nf1.format(dayWh[1] / 1000)} kWh`
+    : `Prendida 24 horas a este ritmo serían ${floor}${fmtWh(dayWh[0])}`;
   setText($("cost"), !s.measured ? "Ahora no hay ningún dato en watts para sumar."
     : tariff() > 0
-    ? `Este mes van ${floor}${costOf(month)}. ${pace}, ${costOf(dayWh)}.`
+    ? `Este mes van ${floor}${costOf(month)}. ${pace}, ${s.outlet ? `entre ${costOf(dayWh[0])} y ` : ""}${costOf(dayWh[1])}.`
     : `${pace}. Cargá tu tarifa para ver cuánto cuesta.`);
   const perRev = s.measured > 0 ? 3600 / ((s.measured / 1000) * REV_PER_KWH) : Infinity;
   setText($("disc"), !isFinite(perRev) ? "Sin lecturas, el disco se queda quieto."
@@ -1055,7 +1216,8 @@ function hatch(color) {
   t.stroke();
   return ctx.createPattern(tile, "repeat");
 }
-const isEstimated = (ser, s) => ser.key === "gpu" && s?.gpus.some((g) => g[1] === "est");
+const isEstimated = (ser, s) => ser.key === "others" ? s?.plug == null
+  : ser.key === "gpu" ? !!s?.gpus.some((g) => g[1] === "est") : s?.[ser.key][1] === "est";
 function drawChart() {
   const box = canvas.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
@@ -1155,7 +1317,7 @@ function drawChart() {
     el("div", {}, ago ? `hace ${ago} s` : "ahora"),
     ...bands.toReversed().map(({ ser }) =>
       el("div", {}, el("span", {}, swatch(ser), ser.name), el("span", {}, fmtW(s.series[ser.key])))),
-    el("div", { className: "total" }, el("span", {}, "Total"), el("span", {}, fmtW(s.stack))),
+    el("div", { className: "total" }, el("span", {}, s.plug == null && s.total ? "Total sin la fuente" : "Total"), el("span", {}, `${s.stack > s.measured ? "≈ " : ""}${fmtW(s.stack)}`)),
   );
   tip.style.display = "block";
   const tw = tip.offsetWidth;
@@ -1186,51 +1348,440 @@ function renderStats(s) {
   const watts = samples.map((x) => x.stack);
   const average = watts.reduce((a, b) => a + b, 0) / watts.length;
   if (!Math.max(...watts)) { setText($("stats"), ""); return; }
-  const text = `Promedio de ${fmtW(average)}, mínimo de ${fmtW(Math.min(...watts))} y máximo de ${fmtW(Math.max(...watts))}.`;
+  const about = s.stack > s.measured ? "≈ " : "";
+  const text = `Promedio de ${about}${fmtW(average)}, mínimo de ${fmtW(Math.min(...watts))} y máximo de ${fmtW(Math.max(...watts))}.`;
   setText($("stats"), text);
   canvas.setAttribute("aria-label", `Potencia de cada componente en los últimos 5 minutos. ${text}`);
 }
 
+/* ---------- each part from the inside ---------- */
+let detail = null; // latest usage and temperatures from the collector
+const PART_NAMES = { cpu: "Procesador", ram: "Memoria RAM", disks: "Discos", fans: "Ventiladores", board: "Placa madre" };
+const tabs = new Map();
+let openPart = localStorage.getItem("wattscope.part") ?? "cpu", panel = null;
+
+const pct = (v) => v == null ? "—" : `${nf0.format(v)} %`;
+const celsius = (v) => v == null ? "—" : `${nf0.format(v)} °C`;
+const ghz = (mhz) => mhz == null ? "—" : `${nf2.format(mhz / 1000)} GHz`;
+const gb = (mb) => mb < 1024 ? `${nf0.format(mb)} MB` : `${nf1.format(mb / 1024)} GB`;
+const partWatts = (p) => p.kind === "none" ? "Sin sensor" : p.kind === "est" ? `≈ ${fmtRange(p.range)}` : fmtW(p.watts);
+
+/** A labelled bar. `set` takes the filled fraction and the text of the value. */
+function gauge(label) {
+  const bar = el("i"), value = el("span"), name = el("span", {}, label);
+  const node = el("div", { className: "gauge" }, name, el("div", { className: "track" }, bar), value);
+  return { node, set(fraction, text, title = label) {
+    bar.style.transform = `scaleX(${Math.min(Math.max(fraction || 0, 0), 1).toFixed(3)})`;
+    setText(value, text);
+    setText(name, title);
+  } };
+}
+/** Keeps as many children as items, reusing the ones that are there. */
+function sync(list, count, make) {
+  while (list.length > count) list.pop().node.remove();
+  while (list.length < count) list.push(make(list.length));
+}
+function shape(viewBox, markup, name) {
+  // `markup` is always one of the constants below, never text from a device.
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", viewBox);
+  svg.setAttribute("class", name);
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = markup;
+  return svg;
+}
+const BLADE = "M32 27C30 16 35 7 45 6c3 6-1 15-9 22z";
+const ROTOR = `<circle cx="32" cy="32" r="30" class="rim"/><g class="blades">${
+  Array.from({ length: 7 }, (_, i) => `<path d="${BLADE}" transform="rotate(${i * 360 / 7} 32 32)"/>`).join("")
+}</g><circle cx="32" cy="32" r="7" class="hub"/>`;
+const DISK_SHAPES = {
+  "SSD NVMe": ["0 0 88 24", `<path class="card" d="M8 2h76a2 2 0 0 1 2 2v7a2.5 2.5 0 0 0 0 5v4a2 2 0 0 1-2 2H8z"/><path class="pins" d="M2 4h6v16H2z"/><path class="chip" d="M14 6h14v12H14zM33 6h20v12H33zM57 6h20v12H57z"/>`],
+  "SSD SATA": ["0 0 88 58", `<rect class="card" x="2" y="2" width="84" height="54" rx="4"/><path class="chip" d="M12 12h40v18H12z"/><path class="pins" d="M58 50h20v6H58z"/>`],
+  HDD: ["0 0 88 62", `<rect class="card" x="2" y="2" width="84" height="58" rx="4"/><circle class="chip" cx="36" cy="31" r="22"/><circle class="card" cx="36" cy="31" r="6"/><path class="arm" d="M76 50 46 34"/>`],
+  USB: ["0 0 88 28", `<rect class="card" x="24" y="2" width="62" height="24" rx="5"/><path class="pins" d="M2 7h22v14H2z"/><path class="chip" d="M34 9h24v10H34z"/>`],
+};
+
+/* Each builder draws its part once and returns the function that puts the readings in it. */
+const PANELS = {
+  cpu(stage) {
+    const die = el("div", { className: "die" }), cells = [], strip = el("div", { className: "strip-lanes" }), loose = [];
+    stage.append(die, strip);
+    const lane = (parent) => () => {
+      const t = { bar: el("i") };
+      t.node = el("div", { className: "lane" }, t.bar);
+      parent.append(t.node);
+      return t;
+    };
+    const fill = (lanes, own) => lanes.forEach((t, k) => { t.bar.style.transform = `scaleY(${Math.min(own[k][0] / 100, 1).toFixed(2)})`; });
+    return (s) => {
+      const cpu = detail?.cpu, watts = s.cores, threads = cpu?.threads ?? [];
+      const count = watts.length || threads.length;
+      // Two threads per core, or one; some Intel mix both kinds and then nobody says which is whose.
+      const each = !watts.length ? 1 : threads.length % watts.length ? 0 : threads.length / watts.length;
+      const top = Math.max(5, ...watts);
+      sync(cells, count, (i) => {
+        const c = { fill: el("i", { className: "fill" }), watts: el("b"), temp: el("span"), lanes: el("div", { className: "lanes" }), threads: [] };
+        c.node = el("div", { className: "core" }, c.fill, c.lanes,
+          el("div", { className: "core-text" }, el("span", {}, watts.length ? `Núcleo ${i + 1}` : `Hilo ${i + 1}`), c.watts, c.temp));
+        die.append(c.node);
+        return c;
+      });
+      cells.forEach((c, i) => {
+        const own = threads.slice(i * each, (i + 1) * each);
+        c.fill.style.transform = `scaleY(${(watts.length ? watts[i] / top : 0).toFixed(3)})`;
+        setText(c.watts, watts.length ? fmtW(watts[i]) : pct(own[0]?.[0]));
+        setText(c.temp, cpu?.core_temps.length === count ? celsius(cpu.core_temps[i]) : "");
+        sync(c.threads, own.length, lane(c.lanes));
+        fill(c.threads, own);
+        c.node.title = own.map(([use, mhz], k) => `Hilo ${i * each + k + 1}: ${pct(use)}${mhz ? ` a ${ghz(mhz)}` : ""}`).join("\n");
+      });
+      const apart = each ? [] : threads;
+      sync(loose, apart.length, lane(strip));
+      fill(loose, apart);
+      return {
+        title: meta.cpu,
+        facts: [["Uso", pct(cpu?.use)], ["Frecuencia", ghz(cpu?.mhz)], ["Temperatura", celsius(cpu?.temp)]],
+        note: [
+          watts.length ? `Cada bloque es un núcleo: se llena según los watts que usa. Las barras finas son el uso de ${each ? "sus hilos" : "cada hilo"}.`
+            : "Este procesador no informa los watts de cada núcleo: se ve el uso de cada hilo.",
+          cpu && cpu.temp == null && "La temperatura aparece con HWiNFO abierto: Windows no da la del procesador.",
+        ],
+      };
+    };
+  },
+
+  gpu(stage, index) {
+    const names = { "3d": "Gráficos 3D", compute: "Cómputo e IA", copy: "Copia de datos", decode: "Reproducir video", encode: "Grabar o transmitir", codec: "Video" };
+    const engines = el("div", { className: "gauges" }), gauges = [], memory = el("div", { className: "vram" }), blocks = [];
+    const vram = el("p", { className: "stage-label" }), shared = gauge("Memoria compartida");
+    stage.append(el("div", { className: "split" }, engines, el("div", {}, vram, memory, shared.node)));
+    return () => {
+      const g = detail?.gpus[index];
+      const list = g?.engines ?? [];
+      sync(gauges, list.length, () => { const one = gauge(""); engines.append(one.node); return one; });
+      list.forEach(([kind, use], i) => gauges[i].set(use / 100, pct(use), names[kind] ?? kind));
+      const total = g ? Math.max(1, Math.round(g.vram[1] / 1024)) : 0;
+      const step = Math.max(1, Math.ceil(total / 24)); // GB per block
+      sync(blocks, Math.ceil(total / step), () => { const b = { node: el("i") }; b.fill = el("b"); b.node.append(b.fill); memory.append(b.node); return b; });
+      blocks.forEach((b, i) => {
+        const filled = Math.min(Math.max(g.vram[0] / 1024 / step - i, 0), 1);
+        b.fill.style.transform = `scaleY(${filled.toFixed(2)})`;
+      });
+      setText(vram, g ? `Memoria de video: ${gb(g.vram[0])} de ${gb(g.vram[1])}` : "");
+      shared.node.hidden = !g;
+      if (g) shared.set(g.shared[0] / g.shared[1], gb(g.shared[0]));
+      return {
+        title: meta.gpus[index],
+        facts: [["Temperatura", celsius(g?.temp)], ["Frecuencia", g?.mhz ? `${nf0.format(g.mhz)} MHz` : "—"],
+          g?.rpm && ["Ventiladores", `${nf0.format(g.rpm)} RPM`],
+          g?.hot && ["Punto más caliente", celsius(g.hot)], g?.mem_temp && ["Memoria de video", celsius(g.mem_temp)]],
+        note: [
+          `Cada bloque es ${step === 1 ? "1 GB" : `${step} GB`} de memoria. La compartida es RAM común que la placa toma prestada.`,
+          "Las placas no informan el uso de cada núcleo, sino el de cada motor.",
+        ],
+      };
+    };
+  },
+
+  ram(stage) {
+    const use = gauge("En uso"), sticks = el("div", { className: "sticks" }), modules = [];
+    stage.append(use.node, sticks);
+    return (s, part) => {
+      const ram = detail?.ram;
+      if (ram) use.set(ram.used / ram.total, `${gb(ram.used)} de ${gb(ram.total)}`);
+      sync(modules, meta.ram.length, (i) => {
+        const m = { text: el("span"), node: null }, info = meta.ram[i];
+        const chips = el("div", { className: "chips" }, ...Array.from({ length: 8 }, () => el("i")));
+        const slot = info.slot.match(/CHANNEL (\w+)\/DIMM (\w+)/i);
+        m.node = el("div", { className: "stick" }, chips,
+          el("p", {}, el("b", {}, slot ? `Canal ${slot[1]}, ranura ${slot[2]}` : info.slot || `Módulo ${i + 1}`), m.text,
+            el("span", { className: "dim" }, [`${info.kind} de ${info.gb} GB`, info.speed && `${info.speed} MT/s`, info.part].filter(Boolean).join(", "))));
+        sticks.append(m.node);
+        return m;
+      });
+      modules.forEach((m, i) => {
+        const [watts, temp] = ram?.modules[i] ?? [];
+        setText(m.text, [watts != null && fmtW(watts), temp != null && celsius(temp)].filter(Boolean).join(", "));
+      });
+      return {
+        title: grouped(meta.ram.map((m) => `${m.kind} de ${m.gb} GB`)),
+        facts: [["Uso", ram ? pct((ram.used / ram.total) * 100) : "—"]],
+        note: [part.kind === "meas" ? "Cada módulo DDR5 mide lo que usa. El porcentaje es de toda la memoria: Windows reparte los datos entre los módulos." : part.note],
+      };
+    };
+  },
+
+  disks(stage) {
+    const rows = [];
+    const list = el("div", { className: "drives" });
+    stage.append(list);
+    return (s) => {
+      sync(rows, meta.disks.length, () => {
+        const r = { art: el("div", { className: "art" }), name: el("b"), kind: el("span", { className: "dim" }), busy: gauge("Actividad"), rate: el("span"), temp: el("span"), drawn: null };
+        r.node = el("div", { className: "drive" }, r.art, el("div", {}, r.name, r.kind), r.busy.node, r.rate, r.temp);
+        list.append(r.node);
+        return r;
+      });
+      rows.forEach((r, i) => {
+        const disk = meta.disks[i], d = detail?.disks[i];
+        if (r.drawn !== disk.kind) {
+          r.drawn = disk.kind;
+          r.art.replaceChildren(shape(...DISK_SHAPES[disk.kind], "disk"));
+        }
+        setText(r.name, disk.name || "Disco");
+        setText(r.kind, [disk.kind, d?.letters].filter(Boolean).join(" "));
+        r.busy.set(s.busy[i], pct(s.busy[i] == null ? null : s.busy[i] * 100));
+        setText(r.rate, d?.read == null ? "" : d.read + d.write < 0.05 ? "Sin mover datos" : `Lee ${nf1.format(d.read)} MB/s y escribe ${nf1.format(d.write)} MB/s`);
+        setText(r.temp, d?.temp == null ? "" : celsius(d.temp));
+        r.node.classList.toggle("working", s.busy[i] > 0.02);
+      });
+      return {
+        title: grouped(meta.disks.map((d) => d.kind)),
+        facts: [],
+        note: ["Ningún disco mide lo que usa. El rango sale de lo que cada NVMe declara para dormir y para trabajar a pleno, según cuánto trabaja ahora; para el resto, de fichas y mediciones publicadas."],
+      };
+    };
+  },
+
+  fans(stage) {
+    const list = el("div", { className: "rotors" }), rotors = [], empty = el("p", { className: "stage-label" });
+    stage.append(empty, list);
+    return (s, part) => {
+      sync(rotors, s.rpm.length, () => {
+        const r = { art: shape("0 0 64 64", ROTOR, "rotor"), name: el("b"), rpm: el("span"), at: 0 };
+        r.blades = r.art.querySelector(".blades");
+        r.node = el("div", {}, r.art, r.name, r.rpm);
+        list.append(r.node);
+        return r;
+      });
+      rotors.forEach((r, i) => {
+        const [name, rpm] = s.rpm[i];
+        setText(r.name, name);
+        setText(r.rpm, `${nf0.format(rpm)} RPM`);
+        r.turns = rpm / 60 / 25; // real speed is a blur: 25 times slower keeps who is faster
+      });
+      spinning = rotors;
+      setText(empty, s.rpm.length ? "" : part.note);
+      return {
+        title: s.rpm.length ? `${s.rpm.length} conectados a la placa madre` : "Windows no los ve",
+        facts: [],
+        note: ["El consumo de un ventilador crece con el cubo de su velocidad. El rango cubre las fichas de modelos comunes de 120 y 140 mm, así sirve para cualquier marca."],
+      };
+    };
+  },
+
+  board(stage) {
+    const list = el("div", { className: "gauges" }), points = [], empty = el("p", { className: "stage-label" });
+    stage.append(empty, list);
+    return (s, part) => {
+      const temps = detail?.board ?? [];
+      sync(points, temps.length, () => { const g = gauge(""); list.append(g.node); return g; });
+      temps.forEach(([name, t], i) => points[i].set((t - 20) / 80, celsius(t), name));
+      setText(empty, temps.length ? "Temperaturas, en una escala de 20 a 100 °C" : "Con HWiNFO abierto se ven sus temperaturas.");
+      return { title: meta.board, facts: [], note: [part.kind === "none" ? part.note
+        : "Ninguna placa informa lo que usa. El rango sale de mediciones publicadas de placas de escritorio (red, sonido, luces y chipset), más lo que pierde al alimentar al procesador."] };
+    };
+  },
+};
+let spinning = []; // rotors on screen, moved by the shared clock
+
+function openPanel(key) {
+  openPart = key;
+  localStorage.setItem("wattscope.part", key);
+  panel = null;
+  spinning = [];
+  render();
+}
+function renderParts(s) {
+  if (!s) return;
+  const list = parts(s), bar = $("tabs");
+  if ([...tabs.keys()].join() !== list.map((p) => p.key).join()) {
+    tabs.clear();
+    for (const p of list) {
+      const t = { name: el("b"), watts: el("span"), extra: el("span", { className: "dim" }) };
+      t.node = el("button", { type: "button", id: `tab-${p.key}` }, t.name, t.watts, t.extra);
+      t.node.setAttribute("role", "tab");
+      t.node.setAttribute("aria-controls", "panel");
+      t.node.style.setProperty("--c", `var(${p.color})`);
+      t.node.addEventListener("click", () => openPanel(p.key));
+      tabs.set(p.key, t);
+    }
+    bar.replaceChildren(...[...tabs.values()].map((t) => t.node));
+  }
+  const part = list.find((p) => p.key === openPart) ?? list[0];
+  const extras = {
+    cpu: () => [pct(detail.cpu.use), detail.cpu.temp != null && celsius(detail.cpu.temp)],
+    ram: () => [pct((detail.ram.used / detail.ram.total) * 100)],
+    disks: () => [pct(Math.max(0, ...s.busy) * 100)],
+    fans: () => [s.rpm.length > 0 && `${nf0.format(Math.max(...s.rpm.map((r) => r[1])))} RPM`],
+    board: () => [],
+    gpu: (i) => { const g = detail.gpus[i]; return g ? [pct(Math.max(0, ...g.engines.map((e) => e[1]))), g.temp != null && celsius(g.temp)] : []; },
+  };
+  for (const p of list) {
+    const t = tabs.get(p.key), selected = p === part, gpu = p.key.match(/^gpu(\d+)$/);
+    t.node.setAttribute("aria-selected", selected);
+    t.node.tabIndex = selected ? 0 : -1;
+    setText(t.name, PART_NAMES[p.key] ?? p.name.replace("GPU", "Placa de video"));
+    setText(t.watts, partWatts(p));
+    setText(t.extra, detail ? (gpu ? extras.gpu(gpu[1]) : extras[p.key]()).filter(Boolean).join(", ") : "");
+  }
+  if (panel?.key !== part.key) {
+    const stage = $("stage"), gpu = part.key.match(/^gpu(\d+)$/);
+    stage.replaceChildren();
+    stage.style.setProperty("--c", `var(${part.color})`);
+    $("panel").setAttribute("aria-labelledby", `tab-${part.key}`);
+    panel = { key: part.key, update: gpu ? PANELS.gpu(stage, Number(gpu[1])) : PANELS[part.key](stage) };
+    if (!reducedMotion.matches) stage.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
+  }
+  const { title, facts, note } = panel.update(s, part);
+  setText($("panel-title"), title || "Modelo sin detectar");
+  const rows = [["Consumo", partWatts(part)], ...facts.filter(Boolean)];
+  const list2 = $("facts");
+  if (list2.children.length !== rows.length) list2.replaceChildren(...rows.map(() => el("div", {}, el("dt"), el("dd"))));
+  rows.forEach(([name, value], i) => { setText(list2.children[i].firstChild, name); setText(list2.children[i].lastChild, value); });
+  setText($("panel-note"), note.filter(Boolean).join(" "));
+}
+$("tabs").addEventListener("keydown", (e) => {
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  const keys = [...tabs.keys()];
+  openPanel(keys[(keys.indexOf(openPart) + step + keys.length) % keys.length]);
+  tabs.get(openPart).node.focus();
+});
+
+/* ---------- HWiNFO notice ---------- */
+let sharing = false, hwinfoTimer = 0;
+function watchHwinfo(s) {
+  const alert = $("hwinfo-alert");
+  if (s.hwinfo === "on") {
+    if (!sharing && !alert.hidden) {
+      alert.dataset.state = "ok";
+      setText($("hwinfo-text"), "HWiNFO volvió a mandar datos.");
+      hwinfoTimer = setTimeout(() => { alert.hidden = true; }, 6000);
+    }
+    sharing = true;
+  } else if (sharing) {
+    sharing = false;
+    clearTimeout(hwinfoTimer);
+    const at = new Date(s.t).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
+    alert.dataset.state = "lost";
+    alert.hidden = false;
+    setText($("hwinfo-text"), s.hwinfo === "silent"
+      ? `HWiNFO dejó de compartir sus datos a las ${at}. La versión gratuita lo hace cada 12 horas: volvé a activar «Shared Memory Support» en su configuración.`
+      : `HWiNFO se cerró a las ${at}. Hasta que lo abras, la RAM se estima y no se ven las temperaturas ni los ventiladores.`);
+  }
+}
+$("hwinfo-close").addEventListener("click", () => { $("hwinfo-alert").hidden = true; });
+
+/* ---------- power supply picker ---------- */
+const RATINGS = { W: "80 Plus", B: "Bronze", S: "Silver", G: "Gold", P: "Platinum", T: "Titanium", R: "Ruby" };
+const psuInput = $("psu-search"), psuList = $("psu-list"), PSU_LIMIT = 40;
+let psuItems = null, psuShown = [], psuActive = -1, psuName = ""; // psuName: the one that is chosen
+async function loadPsus() {
+  if (psuItems) return;
+  const res = await fetch("/psus");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  let brand = "";
+  psuItems = [];
+  for (const line of (await res.text()).split("\n")) {
+    if (line[0] === "#") { brand = line.slice(1); continue; }
+    const [model, watts, kind] = line.split("|");
+    if (!kind) continue;
+    const name = `${brand} ${model}`;
+    const extra = { e: "a 230 V", m: "ficha del fabricante" }[kind[1]];
+    psuItems.push({
+      id: `${brand}|${model}|${watts}|${kind}`, name, about: [`${watts} W`, RATINGS[kind[0]], extra].filter(Boolean).join(", "),
+      search: `${name} ${watts}w ${RATINGS[kind[0]]}`.toLowerCase(),
+    });
+  }
+}
+function searchPsus() {
+  const words = psuInput.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const tiers = [{ id: "", name: "No sé cuál es", about: "" }, ...meta.tiers.map(([id, name]) => ({ id, name: `Solo sé que es ${name}`, about: "" }))];
+  const found = words.length && psuItems ? psuItems.filter((p) => words.every((w) => p.search.includes(w))) : [];
+  psuShown = words.length ? [...found.slice(0, PSU_LIMIT), ...(found.length ? [] : tiers)] : tiers;
+  psuActive = -1;
+  psuList.replaceChildren(...psuShown.map((p, i) => {
+    const li = el("li", { id: `psu-${i}` }, el("span", {}, p.name), el("span", { className: "dim" }, p.about));
+    li.setAttribute("role", "option");
+    // mousedown comes before the input loses the focus and closes the list
+    li.addEventListener("mousedown", (e) => { e.preventDefault(); choosePsu(p); });
+    return li;
+  }));
+  const more = found.length - PSU_LIMIT;
+  const say = !words.length ? "" : !psuItems ? "Cargando la lista"
+    : more > 0 ? `Hay ${nf0.format(more)} más: agregá palabras para achicar la lista.`
+    : found.length ? "" : "No está en la lista. Probá con otra parte del nombre o elegí solo la certificación.";
+  setText($("psu-count"), say);
+  if (say) {
+    const li = el("li", { className: "say" }, say);
+    li.setAttribute("role", "presentation");
+    if (found.length) psuList.append(li);
+    else psuList.prepend(li);
+  }
+  openPsus(true);
+}
+function openPsus(open) {
+  psuList.hidden = !open;
+  psuInput.setAttribute("aria-expanded", open);
+  if (!open) { psuInput.removeAttribute("aria-activedescendant"); setText($("psu-count"), ""); }
+}
+function choosePsu(p) {
+  $("psu").value = p.id;
+  psuName = psuInput.value = p.id ? p.name.replace("Solo sé que es ", "") : "";
+  openPsus(false);
+  $("psu").dispatchEvent(new Event("input", { bubbles: true }));
+}
+psuInput.addEventListener("focus", () => {
+  psuInput.select();
+  loadPsus().then(() => { if (document.activeElement === psuInput && psuInput.value !== psuName) searchPsus(); })
+    .catch(() => setText($("psu-count"), "No se pudo cargar la lista. Fijate si wattscope sigue abierto."));
+  if (!psuInput.value && meta) searchPsus();
+});
+psuInput.addEventListener("input", (e) => { e.stopPropagation(); searchPsus(); });
+psuInput.addEventListener("blur", () => {
+  openPsus(false);
+  if (!psuInput.value && $("psu").value) choosePsu({ id: "", name: "" });
+  else psuInput.value = psuName; // what was typed but not chosen does not count
+});
+psuInput.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") return openPsus(false);
+  if (e.key === "Enter") {
+    e.preventDefault(); // choosing must not send the form
+    if (!psuList.hidden && psuShown[psuActive]) choosePsu(psuShown[psuActive]);
+    return;
+  }
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  if (psuList.hidden) searchPsus();
+  const option = () => $(`psu-${psuActive}`);
+  option()?.removeAttribute("aria-selected");
+  psuActive = (psuActive + step + psuShown.length) % psuShown.length;
+  const li = option();
+  li.setAttribute("aria-selected", "true");
+  li.scrollIntoView({ block: "nearest" });
+  psuInput.setAttribute("aria-activedescendant", li.id);
+});
+
 /* ---------- your PC ---------- */
 const form = $("settings"), saveStatus = $("save-status");
 let dirty = false;
-function renderFound(s) {
-  const names = { cpu: "Procesador", ram: "Memoria RAM", disks: "Discos", fans: "Ventiladores", board: "Placa madre" };
-  const details = {
-    ram: grouped(meta.ram.map((m) =>
-      `${m.kind} de ${m.gb} GB${m.speed ? ` a ${m.speed} MT/s` : ""}${m.part ? ` (${m.part})` : ""}`)),
-    disks: grouped(meta.disks.map((d) => `${d.name} (${d.kind})`)),
-    fans: s?.fans.length ? `${s.fans.length} girando, según HWiNFO` : "Windows no los ve",
-  };
-  const state = { meas: "Medido", est: "Estimado", none: "Sin sensor" };
-  const rows = parts(s).filter((p) => p.key !== "rest").map((p) => {
-    const name = names[p.key] ?? p.name.replace("GPU", "Placa de video");
-    return [name, details[p.key] ?? p.model ?? "", p.kind, s ? state[p.kind] : ""];
-  });
-  const signature = JSON.stringify(rows);
-  if ($("found").dataset.signature === signature) return;
-  $("found").dataset.signature = signature;
-  $("found").replaceChildren(...rows.map(([name, detail, kind, text]) => {
-    const badge = el("span", { className: "badge" }, text);
-    badge.dataset.kind = kind;
-    return el("div", {}, el("dt", {}, name, badge), el("dd", {}, detail || "Modelo sin detectar"));
-  }));
-}
 function renderForm() {
   setText($("version"), meta.version);
   if (dirty) return; // never overwrite what the user is typing
-  $("psu").replaceChildren(el("option", { value: "" }, "No sé cuál es"),
-    ...meta.psus.map((p) => el("option", { value: p.id }, p.name)));
   $("gpu-w-field").hidden = !meta.gpu_needs_limit;
   for (const [key, value] of Object.entries(meta.config)) form.elements[key].value = value;
+  psuName = psuInput.value = meta.tiers.find(([id]) => id === meta.config.psu)?.[1] ?? meta.psu?.name ?? "";
   syncForm();
   $("save").disabled = false;
 }
 /** Fields that depend on another one. */
 function syncForm() {
-  const model = meta.psus.find((p) => p.id === $("psu").value);
-  $("psu-w").disabled = !model || model.rated_w != null;
-  if (model?.rated_w) $("psu-w").value = model.rated_w;
+  const tier = meta.tiers.some(([id]) => id === $("psu").value); // a listed model has its own power
+  $("psu-w").disabled = !tier;
+  $("psu-w-field").hidden = !tier;
   $("plug-ip").disabled = !$("plug").value;
 }
 form.addEventListener("input", () => { dirty = true; setText(saveStatus, ""); syncForm(); });
@@ -1241,7 +1792,7 @@ form.addEventListener("submit", async (e) => {
   setText(saveStatus, "Guardando");
   // A field that does not apply is not sent; the collector validates the rest.
   const body = Object.keys(meta.config).map((key) => form.elements[key])
-    .filter((field) => !field.disabled || field.id === "psu-w" && $("psu").value)
+    .filter((field) => !field.disabled)
     .map((field) => `${field.name}=${field.value.trim()}`).join("\n");
   try {
     const res = await fetch("/config", { method: "POST", body });
@@ -1275,7 +1826,7 @@ function render() {
   if (!meta) return;
   const s = samples.at(-1);
   renderDiagram(s);
-  renderFound(s);
+  renderParts(s);
   renderMeter(s);
   renderStats(s);
   drawChart();
@@ -1305,22 +1856,25 @@ function connect() {
     meta = fresh;
     renderForm();
   });
+  events.addEventListener("detail", (e) => { detail = JSON.parse(e.data); }); // drawn with its sample
   events.onmessage = (e) => {
     const s = JSON.parse(e.data);
     const gpus = s.gpus.map((g) => g[0]).filter((w) => w != null);
+    s.sum = s.measured; // what the sensors add up to
+    const middle = (part) => part[0] ?? 0;
     s.series = {
       cpu: s.cpu[0], gpu: gpus.length ? gpus.reduce((a, b) => a + b, 0) : null, ram: s.ram[0],
-      others: s.outlet == null ? null : Math.max(s.outlet - s.known, 0),
+      others: s.plug != null ? Math.max(s.plug - s.sum, 0) : s.total && middle(s.disks) + middle(s.fans) + middle(s.board),
     };
-    s.stack = s.outlet ?? s.known;
-    // Energy and cost leave out an estimated GPU, like the history in the collector.
-    s.measured = s.outlet ?? s.known - s.gpus.reduce((sum, [w, kind]) => kind === "est" ? sum + w : sum, 0);
+    s.stack = s.plug ?? (s.total ? (s.total[0] + s.total[1]) / 2 : s.sum);
+    s.measured = s.plug ?? s.sum; // energy and cost leave out what is estimated, like the history
     samples.push(s);
     const cutoff = s.t - WINDOW_S * 1000;
     while (samples.length && samples[0].t < cutoff) samples.shift();
     rimSpeed = (s.measured / 1000 / 3600) * REV_PER_KWH * RIM_PX;
     setStatus("live", "En vivo");
-    document.title = s.stack > 0 ? `${s.stack > s.measured ? "≈ " : ""}${nf0.format(s.stack)} W en wattscope` : "wattscope";
+    watchHwinfo(s);
+    document.title = s.measured > 0 ? `${nf0.format(s.measured)} W en wattscope` : "wattscope";
     if (document.hidden) return;
     // The first batch brings up to 300 samples: draw once, not once per sample.
     cancelAnimationFrame(frame);

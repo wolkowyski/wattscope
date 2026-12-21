@@ -3,7 +3,10 @@
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+};
 use windows_sys::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
@@ -11,7 +14,7 @@ use windows_sys::Win32::System::Memory::{
     FILE_MAP_READ, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, OpenFileMappingW, UnmapViewOfFile,
 };
 
-use crate::win::{CounterArray, from_bytes, wide};
+use crate::win::{CounterArray, from_bytes, from_wide, wide};
 
 // ---------- CPU ----------
 
@@ -202,55 +205,128 @@ impl DiskActivity {
 // ---------- HWiNFO ----------
 
 /// Optional extras from HWiNFO's shared memory: DDR5 module power, fan speeds, and the CPU on PCs
-/// without Energy Meter. The free version switches it off every 12 hours, so it can come and go.
+/// without Energy Meter. The user opens and closes it at will, and the free version stops sharing
+/// every 12 hours, so it is looked for on every reading: a failed attempt costs microseconds.
 pub struct Hwinfo {
     map: Option<Mapping>,
-    last_poll: i64,
-    last_change: Instant,
-    last_attempt: Option<Instant>,
+    news: News,
+    running: bool,
+    last_search: Option<Instant>,
 }
 
 #[derive(Default)]
 pub struct HwinfoReading {
+    pub state: HwinfoState,
     pub cpu: Option<f64>,
-    pub dimms: Option<f64>,
+    pub dimms: Vec<Dimm>,
     /// Name and RPM of every fan that is spinning, except the ones on the video card.
     pub fans: Vec<(String, f64)>,
+    pub temps: Vec<Temperature>,
+}
+
+/// Only DDR5 modules measure their own power.
+pub struct Dimm {
+    /// How HWiNFO names it, with the slot where it is.
+    pub sensor: String,
+    pub watts: f64,
+}
+
+pub struct Temperature {
+    pub sensor: String,
+    pub label: String,
+    pub celsius: f64,
+}
+
+/// Lets the page say what is missing instead of just "no sensor".
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum HwinfoState {
+    #[default]
+    Closed,
+    /// Open, but "Shared Memory Support" is off or it has not finished starting.
+    NotSharing,
+    Sharing,
 }
 
 impl Hwinfo {
-    const RETRY: Duration = Duration::from_secs(10);
-    /// HWiNFO polls every 2 s by default; without news for this long the values are frozen.
-    const STALE: Duration = Duration::from_secs(15);
+    /// Going through the process list is slower than the rest, and only matters without data.
+    const SEARCH: Duration = Duration::from_secs(5);
 
     pub fn new() -> Self {
         Self {
             map: None,
-            last_poll: 0,
-            last_change: Instant::now(),
-            last_attempt: None,
+            news: News::default(),
+            running: false,
+            last_search: None,
         }
     }
 
     pub fn read(&mut self) -> HwinfoReading {
-        if self.map.is_none() && self.last_attempt.is_none_or(|t| t.elapsed() >= Self::RETRY) {
-            self.last_attempt = Some(Instant::now());
-            self.last_change = Instant::now();
-            self.map = Mapping::open();
-        }
-        let Some(map) = &self.map else {
-            return HwinfoReading::default();
-        };
-        let poll = map.poll_time();
-        if poll != self.last_poll {
-            self.last_poll = poll;
-            self.last_change = Instant::now();
-        }
-        if !map.is_active() || self.last_change.elapsed() > Self::STALE {
+        let now = Instant::now();
+        self.map = self.map.take().or_else(Mapping::open);
+        if let Some(map) = &self.map {
+            if map.is_active() && self.news.is_fresh(map.poll_time(), now) {
+                return map.reading();
+            }
+            // Let go of it: while someone holds the old block, a new HWiNFO cannot replace it.
             self.map = None;
-            return HwinfoReading::default();
         }
-        map.reading()
+        if self
+            .last_search
+            .is_none_or(|t| now.duration_since(t) >= Self::SEARCH)
+        {
+            self.last_search = Some(now);
+            self.running = is_running("hwinfo");
+        }
+        HwinfoReading {
+            state: if self.running {
+                HwinfoState::NotSharing
+            } else {
+                HwinfoState::Closed
+            },
+            ..HwinfoReading::default()
+        }
+    }
+}
+
+/// Tells live values from the ones a closed or frozen HWiNFO left behind.
+#[derive(Default)]
+struct News {
+    last: Option<(i64, Instant)>,
+}
+
+impl News {
+    /// HWiNFO polls every 2 s by default; without news for this long the values are frozen.
+    const STALE: Duration = Duration::from_secs(15);
+
+    fn is_fresh(&mut self, poll_time: i64, now: Instant) -> bool {
+        match self.last {
+            Some((time, since)) if time == poll_time => now.duration_since(since) <= Self::STALE,
+            _ => {
+                self.last = Some((poll_time, now));
+                true
+            }
+        }
+    }
+}
+
+/// Whether a program whose .exe name starts like this is open.
+fn is_running(prefix: &str) -> bool {
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return false;
+        }
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snapshot, &mut entry);
+        let mut found = false;
+        while more != 0 && !found {
+            let name = from_wide(&entry.szExeFile).to_ascii_lowercase();
+            found = name.starts_with(prefix);
+            more = Process32NextW(snapshot, &mut entry);
+        }
+        CloseHandle(snapshot);
+        found
     }
 }
 
@@ -261,6 +337,7 @@ struct Mapping {
 
 impl Mapping {
     const SIGNATURE: u32 = 0x5369_5748; // set to another value when HWiNFO switches it off
+    const TYPE_TEMPERATURE: u32 = 1;
     const TYPE_FAN: u32 = 3;
     const TYPE_POWER: u32 = 5;
 
@@ -304,22 +381,34 @@ impl Mapping {
         // Header (packed): sig, ver, rev: u32; poll_time: i64; then 6 x u32 offsets/sizes/counts.
         let (sensors, sensor_size) = (self.usize_at(20), self.usize_at(24));
         let (readings, reading_size) = (self.usize_at(32), self.usize_at(36));
-        let mut out = HwinfoReading::default();
+        let mut out = HwinfoReading {
+            state: HwinfoState::Sharing,
+            ..HwinfoReading::default()
+        };
         for i in 0..self.usize_at(40) {
             let r = readings + i * reading_size;
             let kind: u32 = self.at(r);
-            if kind != Self::TYPE_POWER && kind != Self::TYPE_FAN {
+            if ![Self::TYPE_TEMPERATURE, Self::TYPE_FAN, Self::TYPE_POWER].contains(&kind) {
                 continue;
             }
             let sensor = self.text_at(sensors + self.usize_at(r + 4) * sensor_size + 8);
             let value: f64 = self.at(r + 284);
             let label = self.text_at(r + 12);
-            if kind == Self::TYPE_FAN {
+            if kind == Self::TYPE_TEMPERATURE {
+                out.temps.push(Temperature {
+                    sensor,
+                    label,
+                    celsius: value,
+                });
+            } else if kind == Self::TYPE_FAN {
                 if value > 0.0 && !sensor.contains("GPU") {
                     out.fans.push((label, value));
                 }
             } else if sensor.contains("DIMM") && label == "Total Power" {
-                *out.dimms.get_or_insert(0.0) += value;
+                out.dimms.push(Dimm {
+                    sensor,
+                    watts: value,
+                });
             } else if sensor.starts_with("CPU [") && label == "CPU Package Power" {
                 *out.cpu.get_or_insert(0.0) += value;
             }
@@ -364,6 +453,18 @@ mod tests {
             })
         );
         assert_eq!(cpu_reading(&channels(&[("_Total", 1.0)]), &[]), None);
+    }
+
+    #[test]
+    fn values_hwinfo_left_behind_expire_until_it_reports_again() {
+        let mut news = News::default();
+        let start = Instant::now();
+        let after = |secs| start + Duration::from_secs(secs);
+        assert!(news.is_fresh(100, start));
+        assert!(news.is_fresh(100, after(10)));
+        assert!(!news.is_fresh(100, after(16)));
+        assert!(!news.is_fresh(100, after(60)), "reopening the old block");
+        assert!(news.is_fresh(161, after(61)));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! wattscope: how much electricity this PC uses right now, only with figures that a sensor gives.
+//! wattscope: how much electricity this PC uses right now, part by part.
 //!
 //! Usage:
 //!   wattscope                 measures from the tray and opens the page
@@ -9,12 +9,15 @@
 
 mod collector;
 mod config;
+mod detail;
 mod diagnose;
+mod estimate;
 mod history;
 mod http;
 mod inventory;
-mod model;
+mod json;
 mod plug;
+mod psu;
 mod sources;
 mod tray;
 mod win;
@@ -77,4 +80,20 @@ fn main() {
         PORTS.start,
         PORTS.end - 1
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_exe_properties_show_the_current_version() {
+        let version: Vec<u8> = env!("CARGO_PKG_VERSION")
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        let resource = include_bytes!("../assets/wattscope.res");
+        assert!(
+            resource.windows(version.len()).any(|part| part == version),
+            "update assets/wattscope.rc and compile it again"
+        );
+    }
 }

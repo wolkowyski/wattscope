@@ -5,9 +5,9 @@ use std::ffi::c_void;
 
 use windows_sys::Wdk::Graphics::Direct3D::{
     D3DKMT_ADAPTER_PERFDATA, D3DKMT_ADAPTERINFO, D3DKMT_ADAPTERREGISTRYINFO, D3DKMT_ENUMADAPTERS2,
-    D3DKMT_QUERYADAPTERINFO, D3DKMT_SEGMENTSIZEINFO, D3DKMTEnumAdapters2, D3DKMTQueryAdapterInfo,
-    KMTQAITYPE_ADAPTERPERFDATA, KMTQAITYPE_ADAPTERREGISTRYINFO, KMTQAITYPE_GETSEGMENTSIZE,
-    KMTQUERYADAPTERINFOTYPE,
+    D3DKMT_NODE_PERFDATA, D3DKMT_QUERYADAPTERINFO, D3DKMT_SEGMENTSIZEINFO, D3DKMTEnumAdapters2,
+    D3DKMTQueryAdapterInfo, KMTQAITYPE_ADAPTERPERFDATA, KMTQAITYPE_ADAPTERREGISTRYINFO,
+    KMTQAITYPE_GETSEGMENTSIZE, KMTQAITYPE_NODEPERFDATA, KMTQUERYADAPTERINFOTYPE,
 };
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::{
@@ -17,7 +17,7 @@ use windows_sys::Win32::System::IO::DeviceIoControl;
 use windows_sys::Win32::System::Ioctl::{
     IOCTL_STORAGE_QUERY_PROPERTY, NVMeDataTypeIdentify, ProtocolTypeNvme,
     StorageAdapterProtocolSpecificProperty, StorageDeviceProperty,
-    StorageDeviceSeekPenaltyProperty,
+    StorageDeviceSeekPenaltyProperty, StorageDeviceTemperatureProperty,
 };
 use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 use windows_sys::Win32::System::SystemInformation::GetSystemFirmwareTable;
@@ -37,7 +37,11 @@ pub fn cpu_name() -> Option<String> {
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Smbios {
+    /// Maker and model of the motherboard, and the model alone.
     pub board: Option<String>,
+    pub product: Option<String>,
+    /// A laptop, tablet or all-in-one: its screen is part of the consumption.
+    pub portable: bool,
     pub modules: Vec<RamModule>,
 }
 
@@ -48,6 +52,8 @@ pub struct RamModule {
     /// Configured speed in MT/s, 0 if the firmware does not say.
     pub speed: u16,
     pub part: String,
+    /// As the firmware names it, e.g. "P0 CHANNEL A/DIMM 1".
+    pub slot: String,
 }
 
 pub fn smbios() -> Smbios {
@@ -62,7 +68,11 @@ pub fn smbios() -> Smbios {
 
 fn parse_smbios(mut table: &[u8]) -> Smbios {
     const BASEBOARD: u8 = 2;
+    const CHASSIS: u8 = 3;
     const MEMORY_DEVICE: u8 = 17;
+    // Portable, laptop, notebook, hand held, all in one, sub notebook, tablet, convertible and
+    // detachable.
+    const PORTABLE: [u8; 9] = [8, 9, 10, 11, 13, 14, 30, 31, 32];
 
     let mut out = Smbios::default();
     while table.len() >= 4 {
@@ -91,6 +101,11 @@ fn parse_smbios(mut table: &[u8]) -> Smbios {
                 let parts: Vec<String> =
                     [string(0x04), string(0x05)].into_iter().flatten().collect();
                 out.board = (!parts.is_empty()).then(|| parts.join(" "));
+                out.product = string(0x05);
+            }
+            CHASSIS => {
+                let kind = fields.get(0x05).map_or(0, |k| k & 0x7F);
+                out.portable |= PORTABLE.contains(&kind);
             }
             MEMORY_DEVICE => {
                 let size_mb = match u16_at(0x0C) {
@@ -108,6 +123,10 @@ fn parse_smbios(mut table: &[u8]) -> Smbios {
                             configured => configured,
                         },
                         part: string(0x1A).unwrap_or_default(),
+                        slot: {
+                            let names = [string(0x11), string(0x10)].into_iter().flatten();
+                            names.collect::<Vec<_>>().join("/")
+                        },
                     });
                 }
             }
@@ -158,6 +177,32 @@ pub struct Disk {
     pub kind: DiskKind,
     /// Maximum power, declared by the NVMe drive itself. It is a ceiling, not a reading.
     pub max_w: Option<f64>,
+    /// Maximum of its deepest sleep state, also declared by the drive.
+    pub sleep_w: Option<f64>,
+    /// Only to match it with HWiNFO; it never leaves the program.
+    pub serial: String,
+}
+
+impl Disk {
+    /// Not every driver answers.
+    pub fn celsius(&self) -> Option<f64> {
+        let query = [StorageDeviceTemperatureProperty as u32, 0, 0];
+        let info = Device::open(self.index)?.query(&query, 1024)?;
+        // STORAGE_TEMPERATURE_DATA_DESCRIPTOR: count at 12, first temperature at 26.
+        let count = u16::from_le_bytes([info[12], info[13]]);
+        let celsius = i16::from_le_bytes([info[26], info[27]]);
+        (count > 0 && celsius > 0).then(|| f64::from(celsius))
+    }
+
+    /// Whether a sensor name includes the serial number, which each program writes its own way.
+    pub fn is_named_in(&self, sensor: &str) -> bool {
+        self.serial.len() >= 6 && letters_and_digits(sensor).contains(&self.serial)
+    }
+}
+
+fn letters_and_digits(text: &str) -> String {
+    let kept = text.chars().filter(char::is_ascii_alphanumeric);
+    kept.map(|c| c.to_ascii_uppercase()).collect()
 }
 
 pub fn disks() -> Vec<Disk> {
@@ -170,7 +215,7 @@ pub fn disks() -> Vec<Disk> {
     (0..64)
         .filter_map(|index| {
             let device = Device::open(index)?;
-            // STORAGE_DEVICE_DESCRIPTOR: product id offset at 16, bus type at 28.
+            // STORAGE_DEVICE_DESCRIPTOR: offsets of the product at 16 and the serial at 24, bus at 28.
             let info = device.query(&[StorageDeviceProperty as u32, 0, 0], 1024)?;
             let bus = u32_at(&info, 28)?;
             let kind = match bus {
@@ -182,18 +227,25 @@ pub fn disks() -> Vec<Disk> {
                     _ => DiskKind::Hdd,
                 },
             };
-            let name = match u32_at(&info, 16)? as usize {
+            let string = |field: usize| match u32_at(&info, field).unwrap_or(0) as usize {
                 0 => String::new(),
-                offset => from_bytes(info.get(offset..)?),
+                offset => from_bytes(info.get(offset..).unwrap_or_default()),
+            };
+            let identify = match kind {
+                DiskKind::Nvme => device.nvme_identify().unwrap_or_default(),
+                _ => Vec::new(),
             };
             Some(Disk {
                 index,
-                name,
+                name: string(16),
                 kind,
-                max_w: (kind == DiskKind::Nvme)
-                    .then(|| device.nvme_identify())
-                    .flatten()
-                    .and_then(|id| nvme_max_watts(&id)),
+                max_w: nvme_state(&identify, 0).map(|s| s.0),
+                sleep_w: nvme_sleep_watts(&identify),
+                // For an NVMe, Windows gives another identifier instead of the serial number.
+                serial: letters_and_digits(&match identify.get(4..24) {
+                    Some(serial) => from_bytes(serial),
+                    None => string(24),
+                }),
             })
         })
         .collect()
@@ -203,12 +255,20 @@ fn u32_at(buf: &[u8], off: usize) -> Option<u32> {
     Some(u32::from_le_bytes(buf.get(off..off + 4)?.try_into().ok()?))
 }
 
-/// Maximum power of power state 0 from an NVMe "identify controller" page.
-fn nvme_max_watts(identify: &[u8]) -> Option<f64> {
-    let state = identify.get(2048..2048 + 32)?;
+/// Maximum watts of a power state and whether the drive sleeps in it, from an NVMe "identify
+/// controller" page.
+fn nvme_state(identify: &[u8], index: usize) -> Option<(f64, bool)> {
+    let last = usize::from(*identify.get(263)?);
+    let from = 2048 + index * 32;
+    let state = identify.get(from..from + 32).filter(|_| index <= last)?;
     let raw = u16::from_le_bytes([state[0], state[1]]);
     let scale = if state[3] & 1 == 1 { 0.0001 } else { 0.01 };
-    (raw > 0).then(|| f64::from(raw) * scale)
+    (raw > 0).then(|| (f64::from(raw) * scale, state[3] & 2 == 2))
+}
+
+fn nvme_sleep_watts(identify: &[u8]) -> Option<f64> {
+    let states = (0..32).filter_map(|i| nvme_state(identify, i));
+    states.filter(|s| s.1).map(|s| s.0).reduce(f64::min)
 }
 
 struct Device(HANDLE);
@@ -285,14 +345,48 @@ impl Drop for Device {
 pub struct Adapter {
     handle: u32,
     pub name: String,
+    pub dedicated_bytes: u64,
+    pub shared_bytes: u64,
+    /// How the performance counters name it.
+    luid: String,
+}
+
+/// What drivers of any brand report to Windows itself, so it needs no vendor library.
+#[derive(Default)]
+pub struct AdapterState {
+    /// Power as a fraction of the card's limit: it only becomes watts if the limit is known.
+    pub power_fraction: Option<f64>,
+    pub celsius: Option<f64>,
+    pub fan_rpm: Option<f64>,
+    /// Current and maximum clock of the 3D engine.
+    pub mhz: Option<f64>,
+    pub max_mhz: Option<f64>,
 }
 
 impl Adapter {
-    /// Power as a fraction of the card's limit. It is what drivers report to Windows itself, so it
-    /// needs no vendor library, but it only becomes watts if the limit is known.
-    pub fn power_fraction(&self) -> Option<f64> {
-        let perf: D3DKMT_ADAPTER_PERFDATA = query_adapter(self.handle, KMTQAITYPE_ADAPTERPERFDATA)?;
-        (perf.Power > 0).then(|| f64::from(perf.Power) / 1000.0)
+    pub fn state(&self) -> AdapterState {
+        let some = |value: f64| (value > 0.0).then_some(value);
+        let mut out = AdapterState::default();
+        let perf: Option<D3DKMT_ADAPTER_PERFDATA> =
+            query_adapter(self.handle, KMTQAITYPE_ADAPTERPERFDATA);
+        if let Some(perf) = perf {
+            out.power_fraction = some(f64::from(perf.Power) / 1000.0);
+            out.celsius = some(f64::from(perf.Temperature) / 10.0);
+            out.fan_rpm = some(f64::from(perf.FanRPM));
+        }
+        // It is asked with zeros: node 0, which is the 3D engine.
+        let node: Option<D3DKMT_NODE_PERFDATA> =
+            query_adapter(self.handle, KMTQAITYPE_NODEPERFDATA);
+        if let Some(node) = node {
+            out.mhz = some(node.Frequency as f64 / 1e6);
+            out.max_mhz = some(node.MaxFrequency as f64 / 1e6);
+        }
+        out
+    }
+
+    /// Whether a counter instance such as "luid_0x00000000_0x0001448F_phys_0" is of this card.
+    pub fn owns(&self, instance: &str) -> bool {
+        instance.to_ascii_lowercase().contains(&self.luid)
     }
 }
 
@@ -324,6 +418,12 @@ pub fn dedicated_gpus() -> Vec<Adapter> {
             Some(Adapter {
                 handle: info.hAdapter,
                 name: from_wide(&registry.AdapterString),
+                dedicated_bytes: memory.DedicatedVideoMemorySize,
+                shared_bytes: memory.SharedSystemMemorySize,
+                luid: format!(
+                    "luid_0x{:08x}_0x{:08x}",
+                    info.AdapterLuid.HighPart, info.AdapterLuid.LowPart
+                ),
             })
         })
         .collect()
@@ -366,18 +466,20 @@ mod tests {
     #[test]
     fn smbios_reads_board_and_skips_empty_ram_slots() {
         let mut table = structure(2, 8, &[(4, &[1]), (5, &[2])], &["Gigabyte", "B650"]);
+        table.extend(structure(3, 9, &[(5, &[0x8A])], &[])); // notebook, with the lock bit
         table.extend(structure(17, 0x22, &[], &[])); // empty slot
         table.extend(structure(
             17,
             0x22,
             &[
                 (0x0C, &16384u16.to_le_bytes()),
+                (0x10, &[4, 3]),
                 (0x12, &[0x22]),
                 (0x15, &4800u16.to_le_bytes()),
                 (0x1A, &[2]),
                 (0x20, &6400u16.to_le_bytes()),
             ],
-            &["Kingston", "KF556C40-16 "],
+            &["Kingston", "KF556C40-16 ", "BANK A", "DIMM 1"],
         ));
         // 64 GB does not fit in the 16-bit field, so it uses the extended one.
         table.extend(structure(
@@ -393,6 +495,8 @@ mod tests {
 
         let smbios = parse_smbios(&table);
         assert_eq!(smbios.board.as_deref(), Some("Gigabyte B650"));
+        assert_eq!(smbios.product.as_deref(), Some("B650"));
+        assert!(smbios.portable);
         assert_eq!(
             smbios.modules,
             [
@@ -400,13 +504,15 @@ mod tests {
                     kind: "DDR5",
                     size_gb: 16,
                     speed: 6400,
-                    part: "KF556C40-16".into()
+                    part: "KF556C40-16".into(),
+                    slot: "BANK A/DIMM 1".into()
                 },
                 RamModule {
                     kind: "DDR4",
                     size_gb: 64,
                     speed: 0,
-                    part: String::new()
+                    part: String::new(),
+                    slot: String::new()
                 },
             ]
         );
@@ -424,9 +530,13 @@ mod tests {
     fn nvme_power_uses_the_scale_bit() {
         let mut page = vec![0u8; 4096];
         page[2048..2050].copy_from_slice(&500u16.to_le_bytes());
-        assert_eq!(nvme_max_watts(&page), Some(5.0));
-        page[2051] = 1;
-        assert!((nvme_max_watts(&page).unwrap() - 0.05).abs() < 1e-9);
-        assert_eq!(nvme_max_watts(&[0; 4096]), None);
+        page[2080..2082].copy_from_slice(&3000u16.to_le_bytes());
+        page[2083] = 3; // 0.1 mW units, and it sleeps
+        assert_eq!(nvme_state(&page, 0), Some((5.0, false)));
+        assert_eq!(nvme_sleep_watts(&page), None, "it declares a single state");
+        page[263] = 1;
+        assert!((nvme_sleep_watts(&page).unwrap() - 0.3).abs() < 1e-9);
+        assert_eq!(nvme_state(&[0; 4096], 0), None);
+        assert_eq!(nvme_state(&[], 0), None);
     }
 }

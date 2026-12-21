@@ -69,7 +69,8 @@ pub fn report() -> String {
     }
     for a in dedicated_gpus() {
         let share = a
-            .power_fraction()
+            .state()
+            .power_fraction
             .map(|f| format!("{:.1} % of its limit", f * 100.0));
         lines.push(format!("- Windows, {}: {}", a.name, or_none(share)));
     }
@@ -77,6 +78,7 @@ pub fn report() -> String {
     let smbios = smbios();
     lines.push("\n## Motherboard and RAM\n".into());
     lines.push(format!("- {}", or_none(smbios.board)));
+    lines.push(format!("- Portable: {}", smbios.portable));
     for m in &smbios.modules {
         lines.push(format!(
             "- {} {} GB, {} MT/s, {}",
@@ -92,11 +94,13 @@ pub fn report() -> String {
     for d in disks() {
         let busy = busy.iter().find(|(i, _)| *i == d.index);
         lines.push(format!(
-            "- {} ({}): declared maximum {}, busy {}",
+            "- {} ({}): declared maximum {}, asleep {}, busy {}, {} °C",
             d.name,
             d.kind.label(),
             watts(d.max_w),
-            or_none(busy.map(|b| format!("{:.1} %", b.1 * 100.0)))
+            watts(d.sleep_w),
+            or_none(busy.map(|b| format!("{:.1} %", b.1 * 100.0))),
+            or_none(d.celsius())
         ));
     }
 
@@ -106,7 +110,10 @@ pub fn report() -> String {
         out,
         "\n\n## HWiNFO (optional)\n\n- CPU: {}\n- RAM: {}\n- Fans: {:?}\n",
         watts(extras.cpu),
-        watts(extras.dimms),
+        or_none((!extras.dimms.is_empty()).then(|| {
+            let each = extras.dimms.iter().map(|d| watts(Some(d.watts)));
+            each.collect::<Vec<_>>().join(", ")
+        })),
         extras.fans
     );
     out

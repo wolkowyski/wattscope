@@ -4,7 +4,7 @@
 use std::net::Ipv4Addr;
 use std::path::Path;
 
-use crate::model::{PsuModel, psu};
+use crate::psu::Psu;
 
 const FILE: &str = "config.txt";
 
@@ -32,8 +32,7 @@ impl PlugKind {
 /// Everything is optional: what the user has not told stays unknown.
 #[derive(Clone, Default)]
 pub struct Config {
-    /// Model and rated watts.
-    pub psu: Option<(&'static PsuModel, f64)>,
+    pub psu: Option<Psu>,
     /// Power limit of a video card that only reports a percentage.
     pub gpu_w: Option<f64>,
     pub plug: Option<(PlugKind, Ipv4Addr)>,
@@ -59,7 +58,7 @@ impl Config {
                 )),
             };
             match key {
-                "psu" => model = Some(psu(value).ok_or("Fuente desconocida")?),
+                "psu" => model = Some(current_psu_id(value)),
                 "psu_w" => psu_w = watts("Potencia de la fuente", 100.0, 3000.0)?,
                 "gpu_w" => gpu_w = watts("Límite de la placa de video", 10.0, 1000.0)?,
                 "plug" => {
@@ -77,15 +76,7 @@ impl Config {
             }
         }
         Ok(Self {
-            psu: match model {
-                Some(m) => Some((
-                    m,
-                    m.rated_w
-                        .or(psu_w)
-                        .ok_or("Falta la potencia de la fuente")?,
-                )),
-                None => None,
-            },
+            psu: model.map(|id| Psu::find(&id, psu_w)).transpose()?,
             gpu_w,
             plug: match (plug_kind, plug_ip) {
                 (Some(kind), Some(ip)) => Some((kind, ip)),
@@ -98,8 +89,11 @@ impl Config {
     pub fn entries(&self) -> [(&'static str, String); 5] {
         let watts = |w: Option<f64>| w.map_or(String::new(), |w| w.to_string());
         [
-            ("psu", self.psu.map_or("", |(m, _)| m.id).into()),
-            ("psu_w", watts(self.psu.map(|(_, w)| w))),
+            (
+                "psu",
+                self.psu.as_ref().map_or(String::new(), |p| p.id.clone()),
+            ),
+            ("psu_w", watts(self.psu.as_ref().map(|p| p.rated_w))),
             ("gpu_w", watts(self.gpu_w)),
             ("plug", self.plug.map_or("", |(kind, _)| kind.id()).into()),
             (
@@ -130,6 +124,14 @@ impl Config {
     }
 }
 
+/// Version 0.1 had a short name for the five models it knew.
+fn current_psu_id(id: &str) -> String {
+    match id.strip_prefix("bq-sp12-") {
+        Some(w) => format!("be quiet!|Straight Power 12 {w}W|{w}|Pm"),
+        None => id.into(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,7 +149,11 @@ mod tests {
     #[test]
     fn a_known_psu_fixes_its_own_capacity() {
         let c = Config::parse("psu=bq-sp12-1000\npsu_w=650").unwrap();
-        assert_eq!(c.psu.unwrap().1, 1000.0);
+        let psu = c.psu.clone().unwrap();
+        assert_eq!(psu.rated_w, 1000.0);
+        // Saved under its new name, which has to load too.
+        let again = Config::parse(&c.text()).unwrap();
+        assert_eq!(again.psu, Some(psu));
     }
 
     #[test]

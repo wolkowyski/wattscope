@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use crate::collector::{Hub, unix_time};
 use crate::diagnose;
+use crate::psu;
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
 /// How far back the page can go when it groups energy by day and month.
@@ -36,6 +37,7 @@ fn stream_events(mut stream: TcpStream, hub: &Hub) -> std::io::Result<()> {
     stream.write_all(
         b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n",
     )?;
+    let _watching = hub.watch();
     let mut sent = 0;
     loop {
         let (events, seq) = hub.events_after(sent);
@@ -96,6 +98,7 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
             let json = hub.history_json(since);
             respond(&mut stream, "200 OK", "application/json", &json)
         }
+        ("GET", "/psus") => respond(&mut stream, "200 OK", TEXT, psu::LIST),
         ("GET", "/diagnose") => respond(&mut stream, "200 OK", TEXT, &diagnose::report()),
         ("GET", "/version") => {
             let version = format!("{NAME}{}", env!("CARGO_PKG_VERSION"));
