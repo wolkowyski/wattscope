@@ -127,6 +127,7 @@
   button:active { transform: translateY(1px); }
   button:disabled { opacity: .5; cursor: default; background: transparent; color: var(--ink); transform: none; }
 
+  button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
   button.primary { font-size: var(--t-base); padding: var(--s2) var(--s4); background: var(--ink); color: var(--paper); }
   button.primary:hover { background: var(--ink-2); }
   button.primary:disabled { background: var(--ink); color: var(--paper); }
@@ -231,31 +232,89 @@
   .alert[data-state="ok"] { border-color: var(--ok); }
 
   /* ---------- each part from the inside ---------- */
-  .bench { display: grid; grid-template-columns: 232px 1fr; margin-top: var(--s4); border-radius: var(--radius-m); background: var(--plate); color: var(--plate-ink); overflow: hidden; }
-  .tabs { display: grid; align-content: start; background: var(--window); }
-  .tabs button {
-    display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s2); padding: 12px var(--s3); text-align: left; color: var(--plate-ink-2);
-    background: none; border: 0; border-left: 4px solid transparent; border-radius: 0; transition: background .2s, color .2s;
+  /* One blueprint, the same in both themes: the general view, its title block and the detail. */
+  .bench {
+    --paper: #123a5c; --ink: #dceaf5; --ink-2: #9dbdd4; --rule: #3d6484; --grid: rgba(220, 234, 245, .055);
+    --plate-ink: var(--ink); --plate-ink-2: var(--ink-2); --window: #0b2840; --solid: #35597a; --cold: #1b4c74; --warm: #c9506a; --glow: #ffc850; --focus: #ffffff;
+    --cpu: #338ced; --gpu: #e76624; --ram: #00a888; --others: #9dbdd4;
+    margin-top: var(--s4); border-radius: var(--radius-m); background: var(--paper); color: var(--ink); overflow: hidden;
   }
-  .tabs button b { font-size: var(--t-base); font-weight: 600; }
-  .tabs button span { font-size: var(--t-sm); align-self: center; white-space: nowrap; }
-  .tabs button .dim { grid-column: 1 / -1; min-height: 1.4em; }
-  .tabs button:hover { color: var(--plate-ink); background: rgba(255, 255, 255, .05); }
-  .tabs button:active { background: rgba(255, 255, 255, .09); }
-  .tabs button[aria-selected="true"] { color: var(--plate-ink); background: var(--plate); border-left-color: var(--c); }
-  .tabs button:focus-visible { outline: 2px solid var(--plate-ink); outline-offset: -4px; }
-  .bench .dim { color: var(--plate-ink-2); }
+  .view {
+    /* Lighter steps of the same hues: here they are thin lines on blue. */
+    --cpu: #7cbcff; --gpu: #ff9d6b; --ram: #4fd8b6; --others: #b9cedd;
+    position: relative; height: clamp(460px, 68vh, 620px);
+    background: repeating-linear-gradient(var(--grid) 0 1px, transparent 1px 20px), repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 20px);
+  }
+  .view::before { content: ""; position: absolute; inset: 12px 12px 0; border: 1px solid var(--rule); border-bottom: 0; pointer-events: none; }
+  #plan { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
+  .turning #plan { cursor: grabbing; }
+  #plan:focus { outline: none; }
+  #plan:focus-visible { outline: 2px solid var(--focus); outline-offset: -6px; }
+  #plan :is(rect, path, circle) { vector-effect: non-scaling-stroke; }
+  .shell path { fill: rgba(220, 234, 245, .035); stroke: var(--ink-2); stroke-opacity: .6; }
+  .near { fill: none; stroke: var(--ink-2); stroke-opacity: .6; pointer-events: none; }
+  /* The colour of a box tells its watts, temperature or use; the outline says which part it is. */
+  .box, .die-core { --f: color-mix(in oklab, color-mix(in oklab, var(--cold), var(--warm) var(--k1, 0%)), var(--glow) var(--k2, 0%)); }
+  .box { fill: none; stroke: color-mix(in srgb, var(--ink) 55%, transparent); }
+  .part { cursor: pointer; }
+  .box .skin { fill: var(--f); stroke: var(--ink); stroke-width: 1.2; }
+  .box .side .skin { fill: color-mix(in srgb, var(--f), #04121f 26%); }
+  .box .lid .skin { fill: color-mix(in srgb, var(--f), #ffffff 9%); }
+  .box .under .skin { fill: color-mix(in srgb, var(--f), #04121f 45%); }
+  .box.blank .skin { fill: var(--paper); }
+  .box .thin { stroke-width: .75; }
+  .box .hole { fill: rgba(4, 18, 31, .45); stroke-width: .75; }
+  .box .die-core { fill: var(--f); stroke: rgba(4, 18, 31, .6); }
+  .box text { fill: var(--ink); stroke: #123a5c; stroke-width: 3; paint-order: stroke; }
+  .box:is(.on, .hot) .skin { stroke: var(--c); stroke-width: 2.5; }
+  .vague .skin { stroke-dasharray: 1 5; stroke-linecap: round; }
+  .leaders { fill: none; pointer-events: none; }
+  .leaders path { stroke: var(--c); stroke-width: 1.5; }
+  .leaders circle { fill: var(--c); stroke: var(--paper); stroke-width: 1.5; }
+  .leaders [data-kind="est"] path { stroke-dasharray: 6 4; }
+  .leaders [data-kind="none"] path { stroke-dasharray: 1 4; stroke-linecap: round; }
+  .leaders .hot path { stroke-width: 2.5; }
+
+  .tabs { position: absolute; inset: 40px 32px 28px; display: flex; justify-content: space-between; pointer-events: none; }
+  .column { width: 188px; display: flex; flex-direction: column; justify-content: space-between; }
+  .tabs button {
+    display: grid; padding: var(--s2) var(--s2) var(--s1); text-align: left; color: var(--ink); pointer-events: auto;
+    background: none; border: 0; border-bottom: 1px solid var(--c); border-radius: 0; transition: background .2s;
+  }
+  .tabs button b { font-weight: 600; font-size: var(--t-base); }
+  .tabs button span { white-space: nowrap; }
+  .tabs button .w { font-size: var(--t-md); font-weight: 300; line-height: 1.2; }
+  .tabs button .dim { font-size: var(--t-sm); min-height: 1.45em; }
+  .tabs button:is(:hover, .hot) { color: var(--ink); background: rgba(220, 234, 245, .1); }
+  .tabs button:active { background: rgba(220, 234, 245, .2); }
+  .tabs button[aria-selected="true"] { background: rgba(220, 234, 245, .16); box-shadow: inset 0 -3px var(--c); }
+  .bench .dim { color: var(--ink-2); }
+  .bench .tip { background: var(--window); color: var(--ink); border: 1px solid var(--ink-2); max-width: 280px; top: 0; }
+  .bench .tip b { font-weight: 600; }
+
+  .block { display: grid; grid-template-columns: auto auto 1fr; margin: 0 12px; border: 1px solid var(--rule); }
+  .block > * { padding: var(--s3); }
+  .block > * + * { border-left: 1px solid var(--rule); }
+  .paint { display: grid; gap: var(--s2); }
+  .paint .choice span { padding-inline: 12px; }
+  .scale { display: grid; grid-template-columns: 1fr auto 1fr; font-size: var(--t-xs); color: var(--ink-2); }
+  .scale span:last-of-type { text-align: right; }
+  .scale i { grid-column: 1 / -1; height: 8px; margin-bottom: 2px; background: linear-gradient(90deg in oklab, var(--cold), var(--warm), var(--glow)); }
+  .scale p { grid-column: 1 / -1; }
+  .moves { display: grid; gap: var(--s2); align-content: center; }
+  .block .note { align-self: center; max-width: 62ch; }
+
   .panel { min-width: 0; padding: var(--s4); display: grid; gap: var(--s4); align-content: start; }
   .panel h3 { margin: 0; font-size: var(--t-md); }
   .facts { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: 0; }
   .facts dt { font-size: var(--t-sm); color: var(--plate-ink-2); }
   .facts dd { margin: 0; font-size: var(--t-lg); font-weight: 300; line-height: 1.2; white-space: nowrap; }
-  .panel .note { color: var(--plate-ink-2); max-width: 78ch; }
+  .panel .note { max-width: 78ch; }
   .stage { min-height: 200px; display: grid; gap: var(--s3); align-content: center; }
   .stage-label { font-size: var(--t-sm); color: var(--plate-ink-2); }
   .stage-label:empty { display: none; }
 
-  .die { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; padding: 10px; background: var(--window); border-radius: var(--radius-m); }
+  .die { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 6px; padding: 10px; background: var(--window); border-radius: var(--radius-m); }
   .core { position: relative; display: flex; justify-content: space-between; min-height: 92px; overflow: hidden; border-radius: var(--radius-s); background: rgba(255, 255, 255, .06); }
   .core .fill { position: absolute; inset: 0; background: var(--cpu); opacity: .75; transform: scaleY(0); transform-origin: bottom; transition: transform .5s ease-out; }
   .core-text { position: relative; z-index: 1; order: -1; display: grid; align-content: space-between; padding: var(--s2); font-size: var(--t-xs); color: var(--plate-ink); }
@@ -292,13 +351,23 @@
   .drive > :last-child { text-align: right; }
   .drive .art { display: grid; place-items: center; }
   .disk { width: 88px; max-height: 44px; }
-  .disk .card { fill: #3b444a; } .disk .chip { fill: var(--window); transition: fill .3s; } .disk .pins { fill: #b8964a; } .disk .arm { stroke: var(--plate-ink-2); stroke-width: 4; }
+  .disk .card { fill: var(--solid); } .disk .chip { fill: var(--window); transition: fill .3s; } .disk .pins { fill: #b8964a; } .disk .arm { stroke: var(--plate-ink-2); stroke-width: 4; }
   .working .chip { fill: var(--c); }
 
   .rotors { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s5); }
   .rotors > div { display: grid; justify-items: center; font-size: var(--t-sm); }
   .rotor { width: 104px; height: 104px; margin-bottom: var(--s2); }
-  .rotor .rim { fill: var(--window); stroke: #3b444a; stroke-width: 3; } .rotor .blades { fill: var(--plate-ink-2); transform-origin: 32px 32px; } .rotor .hub { fill: #3b444a; }
+  .rotor .ring { fill: var(--window); stroke: var(--solid); stroke-width: 3; } .rotor .blades { fill: var(--ink-2); } .rotor .hub { fill: var(--solid); }
+  .box .ring { fill: rgba(4, 18, 31, .45); } .box .blades { fill: color-mix(in srgb, var(--ink) 60%, #123a5c); stroke-width: .75; } .box .hub { fill: #123a5c; }
+
+  .curve { display: grid; gap: var(--s2); }
+  .curve svg { display: block; width: 100%; height: 220px; }
+  .curve text { fill: var(--ink-2); font-size: var(--t-xs); }
+  .curve .line { fill: none; stroke: var(--rule); }
+  .curve .band { fill: var(--ink-2); opacity: .35; }
+  .curve .middle { fill: none; stroke: var(--ink); stroke-width: 2; }
+  .curve .now { fill: var(--warm); opacity: .6; }
+  .curve .at { stroke: var(--glow); stroke-width: 1.5; }
 
   /* ---------- meter ---------- */
   .meter-row { display: grid; grid-template-columns: auto 1fr; gap: var(--s5); align-items: center; margin-top: var(--s4); }
@@ -437,10 +506,18 @@
     .meter-row { grid-template-columns: 1fr; gap: var(--s4); }
     .meter { justify-self: start; }
     .pc-row { grid-template-columns: 1fr; }
-    .bench { grid-template-columns: 1fr; }
-    .tabs { display: flex; overflow-x: auto; }
-    .tabs button { flex: none; border-left: 0; border-bottom: 4px solid transparent; }
-    .tabs button[aria-selected="true"] { border-bottom-color: var(--c); }
+    /* No room for names around the drawing: they go below it, in a strip that slides. */
+    .view { height: auto; display: flex; flex-direction: column; }
+    #plan { position: static; height: 360px; }
+    .tabs { position: static; gap: 0; overflow-x: auto; justify-content: start; pointer-events: auto; border-top: 1px solid var(--rule); }
+    .column { display: contents; }
+    .tabs button { flex: none; min-width: 124px; border-bottom: 0; border-right: 1px solid var(--rule); }
+    .tabs :is([data-part="board"], [data-part="psu"], [data-part="fans"]) { order: 1; }
+    .view::before { display: none; }
+    .block { grid-template-columns: 1fr; margin: 0; border-width: 1px 0; }
+    .block > * + * { border-left: 0; }
+    .block > :not(:first-child) { padding-top: 0; }
+    .moves { grid-auto-flow: column; justify-content: start; }
     .panel { padding: var(--s3); }
     .split { grid-template-columns: 1fr; gap: var(--s4); }
     .drive { grid-template-columns: 64px 1fr 48px; }
@@ -573,7 +650,27 @@
   <section aria-labelledby="parts-title">
     <h2 id="parts-title">Cada parte por dentro</h2>
     <div class="bench">
-      <div class="tabs" id="tabs" role="tablist" aria-label="Partes de la PC"></div>
+      <div class="view" id="view">
+        <svg id="plan" tabindex="0" role="img" aria-label="Dibujo de la PC en tres dimensiones. Se gira con las flechas del teclado."></svg>
+        <div class="tabs" id="tabs" role="tablist" aria-label="Partes de la PC"><div class="column"></div><div class="column"></div></div>
+        <div class="tip" id="plan-tip"></div>
+      </div>
+      <div class="block">
+        <div class="paint">
+          <fieldset class="choice" id="paint">
+            <legend class="sr">Qué muestra el color</legend>
+            <label><input type="radio" name="paint" value="watts"><span>Consumo</span></label>
+            <label><input type="radio" name="paint" value="temp"><span>Temperatura</span></label>
+            <label><input type="radio" name="paint" value="use"><span>Uso</span></label>
+          </fieldset>
+          <div class="scale" id="scale"></div>
+        </div>
+        <div class="moves">
+          <button type="button" id="plan-apart" aria-pressed="false">Separar las piezas</button>
+          <button type="button" id="plan-home" hidden>Vista inicial</button>
+        </div>
+        <p class="note" id="plan-note"></p>
+      </div>
       <div class="panel" id="panel" role="tabpanel">
         <h3 id="panel-title">Esperando la primera lectura</h3>
         <dl class="facts" id="facts"></dl>
@@ -586,7 +683,7 @@
   <section aria-labelledby="meter-title">
     <h2 id="meter-title">Lo que lleva medido</h2>
     <div class="meter-row">
-      <figure class="meter" aria-label="Medidor de energía">
+      <figure class="meter" id="meter" aria-label="Medidor de energía">
         <div class="register-line">
           <div class="register" id="register" role="img"></div>
           <span class="kwh">kWh</span>
@@ -803,23 +900,30 @@ function moveDisc(seconds) {
 }
 setInterval(() => {
   const now = performance.now(), seconds = Math.min(now - lastFrame, 1000) / 1000;
-  const live = document.body.dataset.state === "live" && !document.hidden;
+  const live = document.body.dataset.state === "live" && !document.hidden && onScreen.size > 0;
   const smooth = live && document.hasFocus() && !reducedMotion.matches;
   if (!smooth && (now - lastFrame < 1000 || !live)) return; // the disc still steps every second
   lastFrame = now;
-  moveDisc(seconds);
+  if (onScreen.has("meter")) moveDisc(seconds);
   if (!smooth) return;
-  for (const c of cables.values()) {
-    if (c.kind === "none") continue;
-    c.at = (c.at + c.speed * seconds) % PERIOD_PX;
-    (c.kind === "est" ? c.core : c.dots).style.strokeDashoffset = -c.at.toFixed(1);
+  if (onScreen.has("diagram")) {
+    for (const c of cables.values()) {
+      if (c.kind === "none") continue;
+      c.at = (c.at + c.speed * seconds) % PERIOD_PX;
+      (c.kind === "est" ? c.core : c.dots).style.strokeDashoffset = -c.at.toFixed(1);
+    }
+    heat.style.transform = `translateY(${(Math.sin(now / 400) * 2).toFixed(1)}px)`;
   }
-  for (const r of spinning) {
+  for (const r of [...(onScreen.has("panel") ? spinning : []), ...(onScreen.has("view") ? sheetRotors : [])]) {
     r.at = (r.at + (r.turns ?? 0) * seconds * 360) % 360;
-    r.blades.style.transform = `rotate(${r.at.toFixed(1)}deg)`;
+    r.blades.setAttribute("transform", `rotate(${r.at.toFixed(1)} 32 32)`);
   }
-  heat.style.transform = `translateY(${(Math.sin(now / 400) * 2).toFixed(1)}px)`;
 }, FRAME_MS);
+const onScreen = new Set(); // what does not show does not move either
+const watcher = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) onScreen[isIntersecting ? "add" : "delete"](target.id);
+});
+for (const id of ["diagram", "view", "panel", "meter"]) watcher.observe($(id));
 
 /* ---------- cables ---------- */
 // One strand per part leaves the supply, side by side, and each one turns towards its part.
@@ -1007,6 +1111,11 @@ function renderCores(watts) {
   });
   cores.setAttribute("aria-label", `Consumo de cada uno de los ${watts.length} núcleos. El que más gasta: ${fmtW(max)}.`);
 }
+/** With the least and the most the supply can be losing. */
+function efficiency({ plug, total, loss }) {
+  const ends = plug != null ? loss.map((w) => 1 - w / plug) : total.map((dc, i) => dc / (dc + loss[i]));
+  return fmtRange(ends.map((e) => e * 100).sort((a, b) => a - b), "%");
+}
 function renderPsu(s) {
   if (meta.psu) setText($("psu-model"), meta.psu.name);
   else if (meta.portable) setText($("psu-model"), "Cargador externo");
@@ -1018,9 +1127,7 @@ function renderPsu(s) {
     : { tier: "Según las fuentes medidas con tu certificación.", lab115: "Medida por 80 PLUS a 115\u00a0V.",
       lab230: "Medida por 80 PLUS a 230\u00a0V.", datasheet: "Según la ficha del fabricante a 230\u00a0V." }[meta.psu.source]);
   if (!loss) return;
-  // Efficiency with the least and the most it can be losing.
-  const ends = s.plug != null ? loss.map((w) => 1 - w / s.plug) : s.total.map((dc, i) => dc / (dc + loss[i]));
-  setText($("eff"), fmtRange(ends.map((e) => e * 100).sort((a, b) => a - b), "").trim());
+  setText($("eff"), efficiency(s).replace(" %", ""));
   setText($("loss"), fmtRange(loss, "").trim());
 }
 function renderDiagram(s) {
@@ -1356,7 +1463,7 @@ function renderStats(s) {
 
 /* ---------- each part from the inside ---------- */
 let detail = null; // latest usage and temperatures from the collector
-const PART_NAMES = { cpu: "Procesador", ram: "Memoria RAM", disks: "Discos", fans: "Ventiladores", board: "Placa madre" };
+const PART_NAMES = { cpu: "Procesador", ram: "Memoria RAM", disks: "Discos", fans: "Ventiladores", board: "Placa madre", psu: "Fuente" };
 const tabs = new Map();
 let openPart = localStorage.getItem("wattscope.part") ?? "cpu", panel = null;
 
@@ -1365,6 +1472,13 @@ const celsius = (v) => v == null ? "—" : `${nf0.format(v)} °C`;
 const ghz = (mhz) => mhz == null ? "—" : `${nf2.format(mhz / 1000)} GHz`;
 const gb = (mb) => mb < 1024 ? `${nf0.format(mb)} MB` : `${nf1.format(mb / 1024)} GB`;
 const partWatts = (p) => p.kind === "none" ? "Sin sensor" : p.kind === "est" ? `≈ ${fmtRange(p.range)}` : fmtW(p.watts);
+
+/** "P0 CHANNEL A/DIMM 1" or "ChannelA-DIMM1", as the firmware writes it. Both count from 0. */
+const slotOf = (module) => module.slot.match(/^(?!Controller).*CHANNEL ?([A-H]).*DIMM ?(\d)/i);
+function slotName(module, i) {
+  const slot = slotOf(module);
+  return slot ? `Canal ${slot[1].toUpperCase()}, DIMM ${slot[2]}` : module.slot || `Módulo ${i + 1}`;
+}
 
 /** A labelled bar. `set` takes the filled fraction and the text of the value. */
 function gauge(label) {
@@ -1391,7 +1505,7 @@ function shape(viewBox, markup, name) {
   return svg;
 }
 const BLADE = "M32 27C30 16 35 7 45 6c3 6-1 15-9 22z";
-const ROTOR = `<circle cx="32" cy="32" r="30" class="rim"/><g class="blades">${
+const ROTOR = `<circle cx="32" cy="32" r="30" class="ring"/><g class="blades">${
   Array.from({ length: 7 }, (_, i) => `<path d="${BLADE}" transform="rotate(${i * 360 / 7} 32 32)"/>`).join("")
 }</g><circle cx="32" cy="32" r="7" class="hub"/>`;
 const DISK_SHAPES = {
@@ -1492,9 +1606,8 @@ const PANELS = {
       sync(modules, meta.ram.length, (i) => {
         const m = { text: el("span"), node: null }, info = meta.ram[i];
         const chips = el("div", { className: "chips" }, ...Array.from({ length: 8 }, () => el("i")));
-        const slot = info.slot.match(/CHANNEL (\w+)\/DIMM (\w+)/i);
         m.node = el("div", { className: "stick" }, chips,
-          el("p", {}, el("b", {}, slot ? `Canal ${slot[1]}, ranura ${slot[2]}` : info.slot || `Módulo ${i + 1}`), m.text,
+          el("p", {}, el("b", {}, slotName(info, i)), m.text,
             el("span", { className: "dim" }, [`${info.kind} de ${info.gb} GB`, info.speed && `${info.speed} MT/s`, info.part].filter(Boolean).join(", "))));
         sticks.append(m.node);
         return m;
@@ -1558,7 +1671,7 @@ const PANELS = {
         const [name, rpm] = s.rpm[i];
         setText(r.name, name);
         setText(r.rpm, `${nf0.format(rpm)} RPM`);
-        r.turns = rpm / 60 / 25; // real speed is a blur: 25 times slower keeps who is faster
+        r.turns = rpm / 60 / SLOWED;
       });
       spinning = rotors;
       setText(empty, s.rpm.length ? "" : part.note);
@@ -1582,49 +1695,109 @@ const PANELS = {
         : "Ninguna placa informa lo que usa. El rango sale de mediciones publicadas de placas de escritorio (red, sonido, luces y chipset), más lo que pierde al alimentar al procesador."] };
     };
   },
-};
-let spinning = []; // rotors on screen, moved by the shared clock
 
-function openPanel(key) {
+  psu(stage) {
+    const root = el("div", { className: "curve" }), say = el("p", { className: "stage-label" }), invite = el("p", {}, el("a", { href: "#pc" }, "Elegí tu fuente"), " y acá se ve a qué carga rinde mejor.");
+    const chart = svg("svg", { role: "img" });
+    root.append(chart, say, invite);
+    stage.append(root);
+    let pointed = null; // load under the pointer, as a fraction
+    const pad = { l: 44, r: 12, t: 10, b: 26 };
+    chart.addEventListener("pointermove", (e) => {
+      const r = chart.getBoundingClientRect();
+      pointed = Math.min(Math.max((e.clientX - r.left - pad.l) / (r.width - pad.l - pad.r), 0), 1);
+      update(samples.at(-1));
+    });
+    chart.addEventListener("pointerleave", () => { pointed = null; update(samples.at(-1)); });
+    return update;
+    function update(s) {
+      const psu = meta.psu, load = psu && s.total, W = stage.clientWidth, H = 220;
+      invite.hidden = !!psu || meta.portable;
+      chart.style.display = psu ? "" : "none";
+      if (psu) {
+        const floor = Math.floor(Math.min(...psu.curve.map((p) => p[1])) * 10) * 10; // the axis starts at a round 10 %
+        const x = (w) => pad.l + (w / psu.watts) * (W - pad.l - pad.r), y = (e) => pad.t + ((1 - e) * 100 / (100 - floor)) * (H - pad.t - pad.b);
+        const line = (points) => points.map(([w, e]) => `${x(w).toFixed(1)} ${y(e).toFixed(1)}`).join("L");
+        const lows = psu.curve.map(([w, lo]) => [w, lo]), highs = psu.curve.map(([w, , hi]) => [w, hi]);
+        const ticks = [], step = W < 480 ? 0.5 : 0.25;
+        for (let e = floor; e <= 100; e += 10) ticks.push(svg("path", { class: "line", d: `M${pad.l} ${y(e / 100)}H${W - pad.r}` }), svg("text", { x: pad.l - 8, y: y(e / 100) + 4, "text-anchor": "end" }, `${e} %`));
+        for (let k = 0; k <= 1; k += step) ticks.push(svg("text", { x: x(k * psu.watts), y: H - 6, "text-anchor": k === 0 ? "start" : k === 1 ? "end" : "middle" }, `${nf0.format(k * psu.watts)} W`));
+        const now = load ? [svg("rect", { class: "now", x: x(s.total[0]), y: pad.t, width: Math.max(2, x(s.total[1]) - x(s.total[0])), height: H - pad.t - pad.b })] : [];
+        const at = pointed == null ? null : psu.curve.reduce((a, b) => Math.abs(b[0] - pointed * psu.watts) < Math.abs(a[0] - pointed * psu.watts) ? b : a);
+        if (at) now.push(svg("path", { class: "at", d: `M${x(at[0])} ${pad.t}V${H - pad.b}` }));
+        chart.replaceChildren(...ticks, ...now, svg("path", { class: "band", d: `M${line(lows)}L${line(highs.reverse())}Z` }),
+          svg("path", { class: "middle", d: `M${line(psu.curve.map(([w, lo, hi]) => [w, (lo + hi) / 2]))}` }));
+        const [w, lo, hi] = at ?? psu.curve.reduce((a, b) => b[1] + b[2] > a[1] + a[2] ? b : a);
+        const rate = fmtRange([lo * 100, hi * 100], "%");
+        setText(say, at ? `Entregando ${nf0.format(w)} W rinde ${rate}.` : `Rinde mejor cerca de ${nf0.format(w)} W: ${rate}.${load ? " La franja de color es tu carga de ahora." : ""}`);
+        chart.setAttribute("aria-label", `Eficiencia de la fuente según la carga. ${say.textContent}`);
+      } else setText(say, "");
+      return {
+        title: psu?.name ?? (meta.portable ? "Cargador externo" : "Modelo sin elegir"),
+        first: "En calor",
+        facts: [load && ["Entrega", `≈ ${fmtRange(s.total)}`], load && ["Carga", `≈ ${fmtRange(s.total.map((w) => (w / psu.watts) * 100), "%")}`], s.loss && ["Rinde", `≈ ${efficiency(s)}`]],
+        note: [s.loss ? "Una fuente no mide lo que pierde: sale de su eficiencia a esta carga. Por debajo del 10 % de su potencia, todas rinden bastante peor."
+          : meta.portable ? "En una notebook no hay datos para estimar lo que pierde el cargador."
+          : "Hace falta saber cuánto usan las demás partes para estimar lo que pierde la fuente."],
+      };
+    }
+  },
+};
+let spinning = [], sheetRotors = []; // rotors of the panel and of the drawing, moved by the shared clock
+const SLOWED = 25; // the real speed is a blur: this much slower still tells who is faster
+
+/** `show`: chosen from far away, so its panel has to come into sight. */
+function openPanel(key, show = false) {
   openPart = key;
   localStorage.setItem("wattscope.part", key);
   panel = null;
   spinning = [];
   render();
+  if (show) $("panel").scrollIntoView({ block: "nearest" });
 }
 function renderParts(s) {
   if (!s) return;
-  const list = parts(s), bar = $("tabs");
+  const loss = s.loss, sides = [...$("tabs").children];
+  const list = [...parts(s), { key: "psu", name: "Fuente", color: "--others", kind: loss ? "est" : "none", range: loss, note: "" }];
+  buildScene(s);
   if ([...tabs.keys()].join() !== list.map((p) => p.key).join()) {
     tabs.clear();
     for (const p of list) {
-      const t = { name: el("b"), watts: el("span"), extra: el("span", { className: "dim" }) };
+      const t = { name: el("b"), watts: el("span", { className: "w" }), extra: el("span", { className: "dim" }), color: p.color };
       t.node = el("button", { type: "button", id: `tab-${p.key}` }, t.name, t.watts, t.extra);
+      t.node.dataset.part = p.key;
       t.node.setAttribute("role", "tab");
       t.node.setAttribute("aria-controls", "panel");
       t.node.style.setProperty("--c", `var(${p.color})`);
-      t.node.addEventListener("click", () => openPanel(p.key));
+      t.node.addEventListener("click", () => openPanel(p.key, true));
+      for (const [type, key] of [["pointerenter", p.key], ["pointerleave", null], ["focus", p.key], ["blur", null]]) t.node.addEventListener(type, () => point(key));
       tabs.set(p.key, t);
     }
-    bar.replaceChildren(...[...tabs.values()].map((t) => t.node));
+    // In the order they are seen, so the arrow keys follow it.
+    sides.forEach((side, i) => side.replaceChildren(...scene.sides[i].flatMap((kind) => list.filter((p) => p.key.replace(/\d+$/, "") === kind)).map((p) => tabs.get(p.key).node)));
   }
   const part = list.find((p) => p.key === openPart) ?? list[0];
+  openPart = part.key;
+  const hottest = (temps) => { const known = temps.filter((t) => t != null); return known.length > 0 && celsius(Math.max(...known)); };
   const extras = {
-    cpu: () => [pct(detail.cpu.use), detail.cpu.temp != null && celsius(detail.cpu.temp)],
-    ram: () => [pct((detail.ram.used / detail.ram.total) * 100)],
-    disks: () => [pct(Math.max(0, ...s.busy) * 100)],
-    fans: () => [s.rpm.length > 0 && `${nf0.format(Math.max(...s.rpm.map((r) => r[1])))} RPM`],
-    board: () => [],
-    gpu: (i) => { const g = detail.gpus[i]; return g ? [pct(Math.max(0, ...g.engines.map((e) => e[1]))), g.temp != null && celsius(g.temp)] : []; },
+    cpu: () => [pct(detail.cpu.use), hottest([detail.cpu.temp])],
+    ram: () => [pct((detail.ram.used / detail.ram.total) * 100), hottest(detail.ram.modules.map((m) => m[1]))],
+    disks: () => [`${pct(Math.max(0, ...s.busy) * 100)} de actividad`, hottest(detail.disks.map((d) => d.temp))],
+    fans: () => [s.rpm.length > 0 && `Hasta ${nf0.format(Math.max(...s.rpm.map((r) => r[1])))} RPM`],
+    board: () => [hottest(detail.board.map((b) => b[1]))],
+    psu: () => [loss && `en calor, rinde ≈ ${efficiency(s)}`],
+    gpu: (i) => { const g = detail.gpus[i]; return g ? [pct(busiest(g)), hottest([g.temp])] : []; },
   };
   for (const p of list) {
     const t = tabs.get(p.key), selected = p === part, gpu = p.key.match(/^gpu(\d+)$/);
+    t.kind = p.kind;
     t.node.setAttribute("aria-selected", selected);
     t.node.tabIndex = selected ? 0 : -1;
-    setText(t.name, PART_NAMES[p.key] ?? p.name.replace("GPU", "Placa de video"));
+    setText(t.name, p.key === "psu" && meta.portable ? "Cargador" : PART_NAMES[p.key] ?? p.name.replace("GPU", "Placa de video"));
     setText(t.watts, partWatts(p));
     setText(t.extra, detail ? (gpu ? extras.gpu(gpu[1]) : extras[p.key]()).filter(Boolean).join(", ") : "");
   }
+  renderScene(s);
   if (panel?.key !== part.key) {
     const stage = $("stage"), gpu = part.key.match(/^gpu(\d+)$/);
     stage.replaceChildren();
@@ -1633,9 +1806,9 @@ function renderParts(s) {
     panel = { key: part.key, update: gpu ? PANELS.gpu(stage, Number(gpu[1])) : PANELS[part.key](stage) };
     if (!reducedMotion.matches) stage.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
   }
-  const { title, facts, note } = panel.update(s, part);
+  const { title, first = "Consumo", facts, note } = panel.update(s, part);
   setText($("panel-title"), title || "Modelo sin detectar");
-  const rows = [["Consumo", partWatts(part)], ...facts.filter(Boolean)];
+  const rows = [[first, partWatts(part)], ...facts.filter(Boolean)];
   const list2 = $("facts");
   if (list2.children.length !== rows.length) list2.replaceChildren(...rows.map(() => el("div", {}, el("dt"), el("dd"))));
   rows.forEach(([name, value], i) => { setText(list2.children[i].firstChild, name); setText(list2.children[i].lastChild, value); });
@@ -1645,10 +1818,502 @@ $("tabs").addEventListener("keydown", (e) => {
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
   if (!step) return;
   e.preventDefault();
-  const keys = [...tabs.keys()];
+  const keys = [...$("tabs").querySelectorAll("button")].map((node) => node.dataset.part);
   openPanel(keys[(keys.indexOf(openPart) + step + keys.length) % keys.length]);
   tabs.get(openPart).node.focus();
 });
+
+/* ---------- the PC as a technical drawing ---------- */
+// Boxes in millimetres, seen without perspective. That way every face is a flat drawing pushed
+// through one matrix, so plain SVG is enough and its lines stay sharp.
+// x: from the back of the case to its front. y: up. z: towards whoever looks at the open side.
+const BOARD_ART = `<rect x="64" y="62" width="64" height="64"/><path d="M160 27V160M169 27V160M178 27V160M187 27V160M36 201H126M36 263H126"/>`
+  + `<path class="thin" d="M128 74H154M128 82H154M128 90H154M128 98H154M128 106H154M74 126V194M82 126V194M90 126V194M98 126V194M200 240V170H214V60M206 240V176H220V66"/>`
+  + `<rect class="hole" x="228" y="112" width="10" height="52"/><path class="thin" d="M6 6h6M6 299h6M232 6h6M232 299h6M150 299h6"/>`;
+const ribs = (count, line) => `<path class="thin" d="${Array.from({ length: count }, (_, i) => line(i)).join("")}"/>`;
+const rotor = (side, x = 0, y = 0) => `<g transform="translate(${x} ${y}) scale(${side / 64})">${ROTOR}</g>`;
+const DRIVE_ART = {
+  "SSD NVMe": { size: [80, 22, 4], front: `<path class="hole" d="M8 4h16v14H8zM30 4h18v14H30zM54 4h18v14H54z"/>` },
+  "SSD SATA": { size: [100, 7, 70], lid: `<rect class="thin" x="14" y="14" width="72" height="42"/>` },
+  HDD: { size: [147, 26, 101], lid: `<circle class="thin" cx="60" cy="50" r="42"/><circle class="hole" cx="60" cy="50" r="9"/><path d="M130 84 78 62"/>` },
+  USB: { size: [18, 46, 9], front: `<path class="hole" d="M4 34h10v12H4z"/>` },
+};
+const FAN = { side: rotor(120), front: ribs(1, () => "M6 0V120M19 0V120") };
+
+const box = (kind, at, size, away = [0, 0, 0], more = {}) => ({ kind, key: kind, at, size, away, art: {}, ...more });
+
+/** Which slot of the board each module sits in, or the usual ones when the firmware does not say. */
+function ramSlots() {
+  const slots = meta.ram.map((m) => {
+    const slot = slotOf(m);
+    return slot && "AB".indexOf(slot[1].toUpperCase()) * 2 + Number(slot[2]);
+  });
+  const known = slots.every((n) => n != null && n >= 0 && n < 4) && new Set(slots).size === slots.length;
+  return known ? slots : meta.ram.map((_, i) => [1, 3, 0, 2][i] ?? i);
+}
+
+function towerScene(rpm) {
+  const boxes = [
+    box("board", [14, 140, 8], [244, 305, 3], undefined, { art: { front: BOARD_ART }, pin: [0.3, 0.975, 1], temp: /motherboard|mainboard|placa|system/i }),
+    box("board", [14, 310, 12], [24, 125, 38], undefined, { art: { front: ribs(4, (i) => `M6 ${20 + i * 28}h12`) } }),
+    box("board", [42, 320, 12], [22, 90, 26], undefined, { art: { side: ribs(8, (i) => `M0 ${6 + i * 11}h26`), front: ribs(8, (i) => `M0 ${6 + i * 11}h22`) }, temp: /vrm|mos/i }),
+    box("board", [78, 416, 12], [76, 18, 26], undefined, { art: { front: ribs(7, (i) => `M${6 + i * 11} 0v18`), lid: ribs(7, (i) => `M${6 + i * 11} 0v26`) }, temp: /vrm|mos/i }),
+    box("board", [176, 152, 12], [54, 44, 7], undefined, { art: { front: `<path class="thin" d="M8 36 36 8M18 36 46 8"/>` }, temp: /chipset|pch/i }),
+    box("cpu", [88, 329, 12], [44, 44, 5], [0, 20, 100], { die: true }),
+    box("cpu", [85, 290, 18], [50, 122, 144], [-75, 50, 270], {
+      pin: [0.2, 0.7, 1],
+      art: {
+        side: ribs(17, (i) => `M${8 + i * 8} 0v122`), lid: ribs(17, (i) => `M0 ${8 + i * 8}h50`),
+        front: `<circle class="hole" cx="14" cy="26" r="4"/><circle class="hole" cx="36" cy="26" r="4"/><circle class="hole" cx="14" cy="61" r="4"/><circle class="hole" cx="36" cy="61" r="4"/><circle class="hole" cx="14" cy="96" r="4"/><circle class="hole" cx="36" cy="96" r="4"/>`,
+      },
+    }),
+  ];
+
+  const slots = ramSlots();
+  slots.forEach((slot, i) => boxes.push(box("ram", [168 + slot * 9, 285, 12], [6, 133, 35], [24 + slot * 16, 40, 80], {
+    i, pin: i === slots.length - 1 ? [0.5, 1, 0.5] : null,
+    art: { side: `<path class="hole" d="${Array.from({ length: 8 }, (_, n) => `M9 ${6 + n * 15.4}h15v11H9z`).join("")}"/>` },
+  })));
+
+  meta.gpus.slice(0, 2).forEach((name, i) => boxes.push(box("gpu", [16, 205 - i * 62, 24], [290, 50, 126], [0, -14 - i * 60, 190], {
+    i, key: `gpu${i}`, pin: [0.03, 0.24, 1], label: { text: shortName(name), x: 20, y: 33, room: 262, size: 22 },
+    art: {
+      lid: `<path class="thin" d="M12 12h200v102H12zM226 24h50M226 40h50M226 56h50M226 72h50M226 88h50M226 104h50"/>`,
+      under: rotor(88, 8, 19) + rotor(88, 101, 19) + rotor(88, 194, 19), side: ribs(8, (n) => `M${12 + n * 14} 10v30`),
+    },
+  })));
+
+  const m2 = [[95, 262, 12], [60, 172, 12], [60, 146, 12], [178, 262, 12]];
+  let shelf = 8, usb = 0;
+  meta.disks.forEach((disk, i) => {
+    const { size, ...art } = DRIVE_ART[disk.kind], more = { i, art };
+    if (disk.kind === "SSD NVMe") {
+      if (m2.length) boxes.push(box("disks", m2.shift(), size, [0, 0, 62], more));
+    } else if (disk.kind === "USB") {
+      boxes.push(box("disks", [380 - usb++ * 32, 470, 90], size, [0, 60, 0], more));
+    } else if (shelf + size[1] < 200) {
+      boxes.push(box("disks", [210, shelf, 30], size, [70, -70 + shelf * 0.6, 60], more));
+      shelf += size[1] + 10;
+    }
+  });
+
+  boxes.push(box("psu", [8, 8, 20], [165, 84, 150], [-80, -70, 60], {
+    pin: [0.06, 0.2, 1], label: { text: meta.psu ? `${nf0.format(meta.psu.watts)} W` : "", x: 14, y: 46, room: 140, size: 30 },
+    art: { lid: rotor(130, 17, 10), side: ribs(5, (n) => `M20 ${18 + n * 12}h70`) },
+  }));
+
+  // Nobody says where each fan is. The one that names the CPU goes on its cooler and the rest take
+  // the usual places; without HWiNFO, three stand still because their number is not known either.
+  const places = [
+    [[410, 172, 45], [25, 120, 120], [130, 0, 0]], [[2, 318, 62], [25, 120, 120], [-150, 70, 0]], [[410, 300, 45], [25, 120, 120], [130, 10, 0]],
+    [[410, 44, 45], [25, 120, 120], [130, -10, 0]], [[90, 442, 45], [120, 25, 120], [0, 110, 0]], [[225, 442, 45], [120, 25, 120], [0, 110, 0]],
+  ];
+  const onCooler = Math.max(0, rpm.findIndex(([name]) => /cpu/i.test(name)));
+  const fans = rpm.length ? rpm.map((_, i) => i) : [0, 1, 2];
+  for (const i of [onCooler, ...fans.filter((n) => n !== onCooler)]) {
+    const [at, size, away] = i === onCooler ? [[136, 292, 40], [25, 120, 120], [-10, 50, 270]] : places.shift() ?? [];
+    if (at) boxes.push(box("fans", at, size, away, { i, unknown: !rpm.length, pin: at[0] === 410 ? [1, 0.72, 0.5] : null, art: size[1] === 25 ? { lid: FAN.side } : FAN }));
+  }
+  return { boxes, body: [440, 470, 210], home: [0.56, 0.35], tilt: [-0.45, 0.95], sides: [["board", "cpu", "gpu", "psu"], ["ram", "fans", "disks"]] };
+}
+
+function laptopScene(rpm) {
+  const rise = (mm) => [0, mm, 0], turned = (art) => ({ lid: art.front ?? art.lid });
+  const boxes = [
+    box("board", [16, 3, 14], [328, 2, 112], undefined, { pin: [0.2, 1, 0.97], art: { lid: `<path class="thin" d="M96 20h120M96 30h120M96 40h120M96 98h140M96 104h140"/>` } }),
+    box("cpu", [118, 6, 34], [42, 3, 34], rise(95), { die: "lid", pin: [0.3, 1, 0.5] }),
+    ...meta.gpus.slice(0, 1).map((_, i) => box("gpu", [204, 6, 32], [42, 3, 42], rise(95), { i, key: `gpu${i}`, pin: [0.7, 1, 0.4], art: { lid: `<rect class="hole" x="11" y="11" width="20" height="20"/>` } })),
+    ...[18, 270].map((x, i) => box("fans", [x, 6, 20], [72, 10, 72], rise(140), { i, unknown: !rpm[i], pin: i ? null : [0.4, 1, 0.4], art: { lid: rotor(72) } })),
+    ...meta.ram.slice(0, 2).map((_, i) => box("ram", [108 + i * 76, 6, 84], [68, 3, 30], rise(55), { i, pin: i ? null : [0.2, 1, 0.6], art: { lid: `<path class="hole" d="M6 7h12v14H6zM22 7h12v14H22zM38 7h12v14H38zM54 7h10v14H54z"/>` } })),
+    box(null, [40, 5, 142], [280, 8, 94], [0, 40, 50], { name: "Batería", label: { face: "lid", text: "Batería", x: 100, y: 56, room: 160, size: 24 } }),
+    box("psu", [400, 0, 70], [55, 28, 125], [50, 0, 0], { pin: [0.5, 1, 0.5], art: { lid: `<path class="thin" d="M8 10h39M8 18h39"/>` } }),
+  ];
+  const places = [[262, 6, 100], [20, 6, 100]];
+  meta.disks.slice(0, 2).forEach((disk, i) => boxes.push(box("disks", places[i], [80, 3, 22], rise(70), { i, pin: i ? null : [0.8, 1, 0.5], art: turned(DRIVE_ART["SSD NVMe"]) })));
+  return {
+    boxes, body: [360, 20, 250], screen: [[0, 20, 0], [360, 20, 0], [360, 235, -70], [0, 235, -70]],
+    home: [0.4, 0.8], tilt: [0.2, 1.4], sides: [["fans", "cpu", "ram", "board"], ["gpu", "disks", "psu"]],
+  };
+}
+const shortName = (name) => name.replace(/^(NVIDIA|AMD|Intel(\(R\))?)\s+/i, "").replace(/^(GeForce|Radeon)\s+(?=[RG]TX?|RX)/i, "");
+
+/* What to look at in each face: where its drawing starts, as fractions of the box, and where it runs. */
+const FACES = [
+  { name: "front", out: [0, 0, 1], from: [0, 1, 1], x: [1, 0, 0], y: [0, -1, 0], room: ([w, h]) => [w, h] },
+  { name: "side", out: [1, 0, 0], from: [1, 1, 1], x: [0, 0, -1], y: [0, -1, 0], room: ([, h, d]) => [d, h] },
+  { name: "side", out: [-1, 0, 0], from: [0, 1, 0], x: [0, 0, 1], y: [0, -1, 0], room: ([, h, d]) => [d, h] },
+  { name: "lid", out: [0, 1, 0], from: [0, 1, 0], x: [1, 0, 0], y: [0, 0, 1], room: ([w, , d]) => [w, d] },
+  { name: "under", out: [0, -1, 0], from: [0, 0, 1], x: [1, 0, 0], y: [0, 0, -1], room: ([w, , d]) => [w, d] },
+];
+const COLORS = { cpu: "--cpu", gpu: "--gpu", ram: "--ram", disks: "--others", fans: "--others", board: "--others", psu: "--others" };
+const TURN = 1.3; // how far it turns to each side: the back of the board has nothing to show
+const plan = $("plan"), view = $("view"), planTip = $("plan-tip");
+const scene = { boxes: [], leaders: new Map(), apart: reducedMotion.matches ? 0 : 1, yaw: 0, pitch: 0, painted: "", made: "", moving: {}, hover: null, hot: null };
+const svg = (tag, attributes = {}, ...children) => {
+  const node = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attributes)) node.setAttribute(k, v);
+  node.append(...children);
+  return node;
+};
+const layers = { shell: svg("g", { class: "shell" }), boxes: svg("g"), near: svg("path", { class: "near" }), leaders: svg("g", { class: "leaders" }) };
+plan.append(...Object.values(layers));
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+function buildScene(s) {
+  const threads = detail?.cpu.threads.length ?? 0;
+  const made = [...s.rpm.map((r) => r[0]), s.cores.length || threads].join();
+  if (meta === scene.meta && made === scene.made) return;
+  const { home, ...layout } = (meta.portable ? laptopScene : towerScene)(s.rpm);
+  if (!scene.home) [scene.yaw, scene.pitch] = home; // later, it stays as the user left it
+  Object.assign(scene, layout, { meta, made, home, hover: null, painted: "", kinds: null, spots: new Map() });
+  scene.boxes.forEach((b, index) => {
+    b.node = svg("g", { class: b.key ? "box part" : "box blank", "data-box": index });
+    if (b.key) b.node.style.setProperty("--c", `var(${COLORS[b.kind]})`);
+    if (b.unknown || !b.key) b.node.classList.add("vague");
+    b.faces = FACES.map((face) => {
+      const [width, height] = face.room(b.size), node = svg("g", { class: face.name });
+      node.innerHTML = `<rect class="skin" width="${width}" height="${height}"/>${b.art[face.name] ?? ""}`; // only constants of this file
+      if (b.die && face.name === (b.die === "lid" ? "lid" : "front")) node.append(...dieCores(b, s.cores.length || threads, width, height));
+      if (b.label && face.name === (b.label.face ?? "front")) {
+        const { text, x, y, room, size } = b.label;
+        node.append(svg("text", { x, y, "font-size": Math.min(size, (room / Math.max(text.length, 1)) * 1.9).toFixed(1) }, text));
+      }
+      b.node.append(node);
+      return { ...face, node };
+    });
+    b.rotors = [...b.node.querySelectorAll(".blades")].map((blades) => ({ blades, at: 0, turns: 0 }));
+  });
+  layers.boxes.replaceChildren(...scene.boxes.map((b) => b.node));
+  layers.shell.replaceChildren(...Array.from({ length: scene.screen ? 4 : 3 }, () => svg("path")));
+  scene.frames = [0, 1].map((apart) => frameOf(apart));
+}
+function dieCores(b, count, width, height) {
+  const columns = Math.ceil(Math.sqrt(count * (width / height))) || 1, rows = Math.ceil(count / columns) || 1;
+  const w = (width - 8) / columns, h = (height - 8) / rows;
+  b.cores = Array.from({ length: count }, (_, i) => svg("rect", { class: "die-core", x: 4 + (i % columns) * w, y: 4 + Math.floor(i / columns) * h, width: w * 0.86, height: h * 0.86 }));
+  return b.cores;
+}
+
+/** Directions of the drawing's right and up, and of the viewer. */
+function camera(yaw = scene.yaw, pitch = scene.pitch) {
+  const [sy, cy, sp, cp] = [Math.sin(yaw), Math.cos(yaw), Math.sin(pitch), Math.cos(pitch)];
+  return { right: [cy, 0, -sy], up: [-sy * sp, cp, -cy * sp], eye: [sy * cp, sp, cy * cp] };
+}
+const corners = ([x, y, z], [w, h, d]) => Array.from({ length: 8 }, (_, i) => [x + (i & 1 ? w : 0), y + (i & 2 ? h : 0), z + (i & 4 ? d : 0)]);
+const placeOf = (b, apart) => b.at.map((v, i) => v + b.away[i] * apart);
+/** Everything that has to fit in the sheet, from the first point of view. */
+function frameOf(apart) {
+  const { right, up } = camera(...scene.home);
+  const points = [...corners([0, 0, 0], scene.body), ...(scene.screen ?? []), ...scene.boxes.flatMap((b) => corners(placeOf(b, apart), b.size))];
+  const xs = points.map((p) => dot(p, right)), ys = points.map((p) => dot(p, up));
+  const [l, r, b, t] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return { w: r - l, h: t - b, x: (l + r) / 2, y: (b + t) / 2 };
+}
+
+/** Back to front. Two boxes that do not touch have a gap along some axis, and it tells which covers which. */
+function paintOrder(boxes, eye) {
+  const behind = boxes.map(() => new Set()); // the ones to draw before it
+  for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) {
+    let front = null, clear = false;
+    for (let k = 0; k < 3; k++) {
+      const [p, q] = [boxes[a], boxes[b]];
+      const above = p.now[k] + p.size[k] <= q.now[k] + 0.5 ? b : q.now[k] + q.size[k] <= p.now[k] + 0.5 ? a : null;
+      if (above == null) continue;
+      const winner = (eye[k] >= 0) === (above === b) ? b : a;
+      if (front != null && front !== winner) clear = true; // neither can cover the other
+      front = winner;
+    }
+    if (front != null && !clear) behind[front].add(front === a ? b : a);
+  }
+  const order = [], left = new Set(boxes.keys());
+  while (left.size) {
+    const next = [...left].find((i) => ![...behind[i]].some((j) => left.has(j))) ?? [...left][0];
+    left.delete(next);
+    order.push(next);
+  }
+  return order;
+}
+
+function drawScene() {
+  const { width: W, height: H } = plan.getBoundingClientRect();
+  if (!scene.boxes.length || !W) return;
+  const { right, up, eye } = camera(), t = scene.apart, wide = !narrow.matches;
+  const mix = (key) => scene.frames[0][key] + (scene.frames[1][key] - scene.frames[0][key]) * t;
+  const scale = Math.min((W - (wide ? 480 : 24)) / mix("w"), (H - (wide ? 72 : 32)) / mix("h"));
+  // It turns around the middle of the case, which stays where the first point of view put it.
+  const middle = scene.body.map((v) => v / 2), home = camera(...scene.home);
+  const ox = W / 2 + (dot(middle, home.right) - mix("x")) * scale, oy = H / 2 - (dot(middle, home.up) - mix("y")) * scale;
+  const flat = (p) => {
+    const q = p.map((v, i) => v - middle[i]);
+    return [ox + dot(q, right) * scale, oy - dot(q, up) * scale];
+  };
+  const run = (v) => [dot(v, right) * scale, -dot(v, up) * scale];
+  const round = (list) => list.map((v) => v.toFixed(2)).join(" ");
+
+  for (const b of scene.boxes) {
+    b.now = placeOf(b, t);
+    for (const face of b.faces) {
+      const seen = dot(face.out, eye) > 0.01;
+      face.node.style.display = seen ? "" : "none";
+      if (seen) face.node.setAttribute("transform", `matrix(${round([...run(face.x), ...run(face.y), ...flat(b.now.map((v, i) => v + face.from[i] * b.size[i]))])})`);
+    }
+  }
+  const order = paintOrder(scene.boxes, eye), painted = order.join();
+  if (painted !== scene.painted) {
+    scene.painted = painted;
+    layers.boxes.append(...order.map((i) => scene.boxes[i].node));
+  }
+
+  // The three far walls of the case go behind everything, and the three near edges in front.
+  const far = eye.map((v) => v > 0 ? 0 : 1), at = (p) => flat(p.map((v, i) => v * scene.body[i]));
+  const outline = (points) => `M${points.map(round).join("L")}Z`;
+  const walls = [0, 1, 2].map((k) => {
+    const [m, n] = [0, 1, 2].filter((i) => i !== k);
+    return outline([[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => { const p = [...far]; p[m] = u; p[n] = v; return at(p); }));
+  });
+  if (scene.screen) walls.push(outline(scene.screen.map(flat)));
+  walls.forEach((d, i) => layers.shell.children[i].setAttribute("d", d));
+  const near = far.map((v) => 1 - v);
+  layers.near.setAttribute("d", [0, 1, 2].map((k) => { const p = [...near]; p[k] = 1 - p[k]; return `M${round(at(near))}L${round(at(p))}`; }).join(""));
+  layers.near.style.opacity = 1 - t;
+
+  drawLeaders(flat, eye, wide);
+}
+/** A spot of the part that nothing covers, the same as before while it can be seen. */
+function spotOf(key, eye) {
+  const seen = (spot) => !scene.boxes.some((b) => b !== spot.b && inSight(spot.at(), eye, b));
+  const last = scene.spots.get(key);
+  if (last && seen(last)) return last;
+  const spots = scene.boxes.filter((b) => b.key === key)
+    .flatMap((b) => [...(b.pin ? [b.pin] : []), ...SPOTS].map((pin) => ({ b, pin: !!b.pin, at: () => b.now.map((v, i) => v + pin[i] * b.size[i]) })))
+    .sort((p, q) => q.pin - p.pin); // the chosen ones first
+  const spot = spots.find(seen) ?? spots[0];
+  scene.spots.set(key, spot);
+  return spot;
+}
+const SPOTS = [[0.9, 0.5, 1], [0.1, 0.5, 1], [0.5, 0.95, 1], [0.5, 0.05, 1], [0.95, 0.05, 1], [1, 0.5, 0.5], [0.5, 1, 0.5]];
+/** Whether the box is between that point and the viewer. */
+function inSight(point, eye, { now, size }) {
+  let near = 0.01, far = Infinity;
+  for (let k = 0; k < 3; k++) {
+    if (Math.abs(eye[k]) < 1e-6) {
+      if (point[k] <= now[k] || point[k] >= now[k] + size[k]) return false;
+      continue;
+    }
+    const a = (now[k] - point[k]) / eye[k], b = (now[k] + size[k] - point[k]) / eye[k];
+    near = Math.max(near, Math.min(a, b));
+    far = Math.min(far, Math.max(a, b));
+  }
+  return near < far;
+}
+/** From the line under each name to its part, solid, dashed or dotted like the cables. */
+function drawLeaders(flat, eye, wide) {
+  const origin = view.getBoundingClientRect();
+  for (const [key, tab] of tabs) {
+    let leader = scene.leaders.get(key);
+    if (!leader) {
+      leader = { line: svg("path"), end: svg("circle", { r: 3.5 }) };
+      leader.node = svg("g", {}, leader.line, leader.end);
+      leader.node.style.setProperty("--c", `var(${tab.color})`);
+      layers.leaders.append(leader.node);
+      scene.leaders.set(key, leader);
+    }
+    const spot = wide && spotOf(key, eye);
+    leader.node.style.display = spot ? "" : "none";
+    if (!spot) continue;
+    const [x, y] = flat(spot.at());
+    const r = tab.node.getBoundingClientRect(), left = tab.node.parentNode === $("tabs").firstElementChild;
+    const from = (left ? r.right : r.left) - origin.left, line = r.bottom - origin.top - 0.5;
+    leader.line.setAttribute("d", `M${from} ${line}h${left ? 14 : -14}L${x.toFixed(1)} ${y.toFixed(1)}`);
+    leader.end.setAttribute("cx", x.toFixed(1));
+    leader.end.setAttribute("cy", y.toFixed(1));
+    leader.node.dataset.kind = tab.kind;
+  }
+  for (const [key, leader] of scene.leaders) if (!tabs.has(key)) { leader.node.remove(); scene.leaders.delete(key); }
+}
+
+/* What is known of one box: figures for the label, and values to paint it. */
+const shared = (part, count) => ({ watts: part[0] == null ? null : part[0] / count, said: part[0] == null ? null : `≈ ${fmtRange(part.slice(3))}${count > 1 ? " entre todos" : ""}` });
+const READINGS = {
+  cpu: (b, s) => ({ name: meta.cpu ?? "Procesador", watts: s.cpu[0], use: detail?.cpu.use, temp: detail?.cpu.temp }),
+  gpu: (b, s) => {
+    const g = detail?.gpus[b.i];
+    return { name: meta.gpus[b.i], watts: s.gpus[b.i]?.[0], use: g && busiest(g), temp: g?.temp, rpm: g?.rpm };
+  },
+  ram: (b, s) => {
+    const ram = detail?.ram, [watts, temp] = ram?.modules[b.i] ?? [], m = meta.ram[b.i];
+    return { name: `${m.kind} de ${m.gb} GB, ${slotName(m, b.i)}`, ...(watts == null ? shared(s.ram, meta.ram.length) : { watts }), use: ram && (ram.used / ram.total) * 100, temp };
+  },
+  disks: (b, s) => {
+    const d = detail?.disks[b.i], disk = meta.disks[b.i];
+    return { name: disk.name || disk.kind, ...shared(s.disks, meta.disks.length), use: s.busy[b.i] == null ? null : s.busy[b.i] * 100, temp: d?.temp };
+  },
+  fans: (b, s) => s.rpm[b.i]
+    ? { name: `Ventilador ${s.rpm[b.i][0]}`, ...shared(s.fans, s.rpm.length), rpm: s.rpm[b.i][1] }
+    : { name: "Ventilador de ejemplo", hint: s.rpm.length ? "" : "Con HWiNFO abierto se ven los tuyos." },
+  board: (b, s) => ({ name: meta.board ?? "Placa madre", ...shared(s.board, 1), temp: detail?.board.find(([name]) => b.temp?.test(name))?.[1] }),
+  psu: (b, s) => ({
+    name: meta.psu?.name ?? (meta.portable ? "Cargador" : "Fuente"), watts: s.loss && (s.loss[0] + s.loss[1]) / 2, said: s.loss && `≈ ${fmtRange(s.loss)} en calor`,
+    use: meta.psu && s.total ? ((s.total[0] + s.total[1]) / 2 / meta.psu.watts) * 100 : null,
+  }),
+};
+const busiest = (g) => Math.max(0, ...g.engines.map((e) => e[1]));
+/* Colour scales. The one for watts is a square root, so that 5 W can be told from nothing next to 300 W. */
+const PAINTS = {
+  watts: { marks: ["0 W", "75 W", "300 W"], of: (r) => r.watts == null ? null : Math.sqrt(r.watts / 300) },
+  temp: { marks: ["20 °C", "60 °C", "100 °C"], of: (r) => r.temp == null ? null : (r.temp - 20) / 80 },
+  use: { marks: ["0 %", "50 %", "100 %"], of: (r) => r.use == null ? null : r.use / 100 },
+};
+let paint = localStorage.getItem("wattscope.paint") ?? "watts";
+/** From cold to warm in the first half of the scale, and to hot in the second. */
+function tint(node, k) {
+  const percent = (from) => `${Math.round(Math.min(Math.max((k ?? 0) - from, 0) * 2, 1) * 100)}%`;
+  node.style.setProperty("--k1", percent(0));
+  node.style.setProperty("--k2", percent(0.5));
+}
+
+function renderScene(s) {
+  buildScene(s);
+  const { marks, of } = PAINTS[paint], topCore = Math.max(5, ...s.cores), threads = detail?.cpu.threads ?? [];
+  $("scale").replaceChildren(el("i"), ...marks.map((m) => el("span", {}, m)), el("p", {}, "Sin relleno: ese dato no está."));
+  for (const b of scene.boxes) {
+    if (!b.key) continue;
+    const r = READINGS[b.kind](b, s);
+    const k = b.unknown ? null : of(r);
+    tint(b.node, k);
+    b.node.classList.toggle("blank", k == null);
+    b.node.classList.toggle("on", b.key === openPart);
+    for (const one of b.rotors) one.turns = (b.unknown ? 0 : r.rpm ?? 0) / 60 / SLOWED;
+    b.cores?.forEach((core, i) => {
+      const each = threads.length / b.cores.length, own = threads.slice(i * each, (i + 1) * each).map((x) => x[0]);
+      const temp = detail?.cpu.core_temps[i];
+      tint(core, paint === "watts" ? (s.cores[i] ?? 0) / topCore : paint === "temp" ? temp && (temp - 20) / 80 : Math.max(0, ...own) / 100);
+    });
+  }
+  sheetRotors = scene.boxes.flatMap((b) => b.rotors).filter((r) => r.turns);
+  setText($("plan-note"), meta.portable
+    ? "Arrastrá para girarla y elegí una parte para ver su detalle. Las partes son las tuyas; dónde está cada una, de ejemplo."
+    : "Arrastrá para girarla y elegí una parte para ver su detalle. Las partes y las ranuras de la RAM son las tuyas; el gabinete, el cooler y el lugar del resto son de ejemplo, porque Windows no los informa.");
+  const kinds = [...tabs.values()].map((t) => t.kind).join(); // how each leader is drawn
+  if (kinds !== scene.kinds) {
+    scene.kinds = kinds;
+    drawScene();
+  }
+  renderTip(s);
+  assemble();
+}
+
+/* Pointing at a part, or at its name, singles it out. */
+function point(key) {
+  if (scene.hot === key) return;
+  scene.hot = key;
+  for (const b of scene.boxes) b.node.classList.toggle("hot", !!key && b.key === key);
+  for (const [k, tab] of tabs) tab.node.classList.toggle("hot", k === key);
+  for (const [k, leader] of scene.leaders) leader.node.classList.toggle("hot", k === key);
+}
+function renderTip(s = samples.at(-1)) {
+  const b = scene.hover;
+  planTip.style.display = b && s ? "block" : "none";
+  if (!b || !s) return;
+  const r = b.key ? READINGS[b.kind](b, s) : { name: b.name, hint: "wattscope todavía no lee cuánto entrega." };
+  const rows = [["Consumo", r.said ?? (r.watts == null ? null : fmtW(r.watts))], ["Uso", r.use == null ? null : pct(r.use)],
+    ["Temperatura", r.temp == null ? null : celsius(r.temp)], ["Velocidad", r.rpm ? `${nf0.format(r.rpm)} RPM` : null]].filter((x) => x[1]);
+  planTip.replaceChildren(el("b", {}, r.name), ...rows.map(([k, v]) => el("div", {}, el("span", {}, k), el("span", {}, v))), ...(r.hint ? [r.hint] : []));
+  const [x, y] = scene.pointer, room = view.clientWidth - planTip.offsetWidth - 8;
+  planTip.style.left = `${Math.max(8, x + 18 > room ? x - planTip.offsetWidth - 18 : x + 18)}px`;
+  planTip.style.top = `${Math.min(y + 14, view.clientHeight - planTip.offsetHeight - 8)}px`;
+}
+
+let frameDue = 0;
+function turn(yaw, pitch) {
+  scene.yaw = Math.min(Math.max(yaw, -TURN), TURN);
+  scene.pitch = Math.min(Math.max(pitch, scene.tilt[0]), scene.tilt[1]);
+  $("plan-home").hidden = scene.yaw === scene.home[0] && scene.pitch === scene.home[1];
+  cancelAnimationFrame(frameDue);
+  frameDue = requestAnimationFrame(drawScene);
+}
+/** Moves the pieces (`apart`) or the point of view (`yaw`, `pitch`) little by little. */
+function settle(goal, ms = 700) {
+  const start = performance.now(), keys = Object.keys(goal), from = Object.fromEntries(keys.map((k) => [k, scene[k]]));
+  for (const key of keys) scene.moving[key] = goal;
+  const step = () => {
+    const mine = keys.filter((key) => scene.moving[key] === goal); // the rest, another movement took over
+    if (!mine.length) return;
+    const k = reducedMotion.matches ? 1 : Math.min((performance.now() - start) / ms, 1), e = k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2;
+    for (const key of mine) scene[key] = from[key] + (goal[key] - from[key]) * e;
+    turn(scene.yaw, scene.pitch);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  step();
+}
+/** The hand takes over from any movement of the point of view. */
+const hold = () => { scene.moving.yaw = scene.moving.pitch = null; };
+
+let drag = null;
+const boxAt = (e) => scene.boxes[e.target.closest?.("[data-box]")?.dataset.box] ?? null;
+plan.addEventListener("pointerdown", (e) => {
+  if (e.button || drag || !scene.home) return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw: scene.yaw, pitch: scene.pitch, box: boxAt(e), moved: false };
+});
+plan.addEventListener("pointermove", (e) => {
+  if (!drag) {
+    if (e.pointerType !== "mouse") return;
+    const origin = view.getBoundingClientRect();
+    scene.pointer = [e.clientX - origin.left, e.clientY - origin.top];
+    scene.hover = boxAt(e);
+    point(scene.hover?.key ?? null);
+    return renderTip();
+  }
+  if (e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.moved) {
+    if (Math.hypot(dx, dy) < 5) return;
+    drag.moved = true;
+    hold();
+    scene.hover = null;
+    plan.setPointerCapture(e.pointerId);
+    view.classList.add("turning");
+    renderTip();
+  }
+  turn(drag.yaw - dx * 0.008, drag.pitch + dy * 0.008);
+});
+const release = (e) => {
+  if (e.pointerId !== drag?.id) return;
+  if (e.type === "pointerup" && !drag.moved && drag.box?.key) openPanel(drag.box.key, true);
+  drag = null;
+  view.classList.remove("turning");
+};
+plan.addEventListener("pointerup", release);
+plan.addEventListener("pointercancel", release);
+plan.addEventListener("pointerleave", () => { if (!drag) { scene.hover = null; point(null); renderTip(); } });
+plan.addEventListener("keydown", (e) => {
+  const [dx, dy] = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key] ?? [];
+  if (dx == null || !scene.home) return;
+  e.preventDefault();
+  hold();
+  turn(scene.yaw + dx * 0.12, scene.pitch + dy * 0.12);
+});
+$("plan-home").addEventListener("click", () => { settle({ yaw: scene.home[0], pitch: scene.home[1] }); plan.focus({ preventScroll: true }); });
+$("plan-apart").addEventListener("click", (e) => {
+  const open = e.currentTarget.getAttribute("aria-pressed") !== "true";
+  e.currentTarget.setAttribute("aria-pressed", open);
+  settle({ apart: open ? 1 : 0 });
+});
+$("paint").querySelector(`[value="${paint}"]`).checked = true;
+$("paint").addEventListener("change", (e) => {
+  paint = e.target.value;
+  localStorage.setItem("wattscope.paint", paint);
+  if (meta && samples.length) renderScene(samples.at(-1));
+});
+new ResizeObserver(drawScene).observe(view);
+
+// The pieces come together the first time the drawing shows.
+const assemble = () => {
+  if (!scene.home || !scene.seen || scene.whole) return;
+  scene.whole = true;
+  settle({ apart: 0 }, 1300);
+};
+new IntersectionObserver(([entry]) => { scene.seen ||= entry.isIntersecting; assemble(); }, { threshold: 0.3 }).observe(view);
 
 /* ---------- HWiNFO notice ---------- */
 let sharing = false, hwinfoTimer = 0;

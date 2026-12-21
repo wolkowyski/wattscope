@@ -154,6 +154,16 @@ impl Psu {
         Range::new(between(from.1.lo, to.1.lo), between(from.1.hi, to.1.hi))
     }
 
+    /// Efficiency from 2 % to full load, as `(watts delivered, range)`, for the page to draw. The
+    /// points get closer towards the low loads, where it changes the most.
+    pub fn curve(&self) -> impl Iterator<Item = (f64, Range)> {
+        (0..=40).map(|i| {
+            let dc = self.rated_w * LOADS[0].powf(1.0 - f64::from(i) / 40.0);
+            let lost = self.lost(dc);
+            (dc, Range::new(dc / (dc + lost.hi), dc / (dc + lost.lo)))
+        })
+    }
+
     /// Losses behind an outlet reading, where `ac = dc + loss(dc)`.
     pub fn loss_from_ac(&self, ac: f64) -> Range {
         let solve = |lost: &dyn Fn(f64) -> f64| {
@@ -203,6 +213,23 @@ mod tests {
             assert!(Psu::find(unknown, Some(650.0)).is_err(), "{unknown}");
         }
         assert!(Psu::find("gold", None).is_err());
+    }
+
+    #[test]
+    fn the_curve_goes_through_the_measurements() {
+        let curve: Vec<_> = Psu::find(SP12, None).unwrap().curve().collect();
+        let (first, last) = (curve[0], curve[curve.len() - 1]);
+        assert!((first.0 - 20.0).abs() < 1e-6 && (last.0 - 1000.0).abs() < 1e-6);
+        let (_, half) = curve
+            .iter()
+            .min_by_key(|(dc, _)| (dc - 500.0).abs() as u32)
+            .unwrap();
+        assert!(first.1.hi < last.1.lo && last.1.hi < half.hi, "{curve:?}");
+        assert!(
+            curve
+                .iter()
+                .all(|(_, e)| 0.5 < e.lo && e.lo <= e.hi && e.hi < 1.0)
+        );
     }
 
     #[test]

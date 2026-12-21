@@ -272,7 +272,16 @@ impl Sensors {
                 Source::Datasheet => "datasheet",
             };
             let (name, source) = (json::text(&p.name), json::text(source));
-            format!(r#"{{"name":{name},"source":{source}}}"#)
+            let curve = json::list(p.curve().map(|(dc, e)| {
+                format!(
+                    "[{},{},{}]",
+                    json::number(Some(dc), 1),
+                    json::number(Some(e.lo), 4),
+                    json::number(Some(e.hi), 4)
+                )
+            }));
+            let watts = json::number(Some(p.rated_w), 0);
+            format!(r#"{{"name":{name},"source":{source},"watts":{watts},"curve":{curve}}}"#)
         });
         let config = config.entries();
         let config: Vec<String> = config
