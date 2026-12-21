@@ -14,15 +14,29 @@ Evidencia que respalda [ARCHITECTURE.md](ARCHITECTURE.md). Las mediciones son de
 | Fuente | be quiet! Straight Power 12 1000 W, 80 Plus Platinum, ATX 3.1 |
 | SO | Windows 11 Pro 10.0.26200 |
 
-### Curva de eficiencia de la fuente (a confirmar)
+### Eficiencia de las fuentes de alimentación
 
-Valores Cybenetics a 230 V que figuran en la página de be quiet! del Straight Power 12 1000 W (artículo BN516), según el resultado de una búsqueda. No pudimos abrir la página para verificarlos ni confirmar que BN516 sea la variante ATX 3.1. Hay que contrastarlos con el informe de Cybenetics del modelo exacto.
+Straight Power 12, valores a 230 V de la [ficha oficial de be quiet!](https://www.bequiet.com/en/powersupply/4109) (artículo BN516, ATX 3.1). BN516 es la variante para Estados Unidos; la de 1000 W para el resto del mundo es BN527 y se asume que usa la misma plataforma.
 
-| Carga | 2 % (20 W) | 10 % (100 W) | 20 % (200 W) | 50 % (500 W) | 100 % (1000 W) |
+| Modelo | 2 % | 10 % | 20 % | 50 % | 100 % |
 |---|---|---|---|---|---|
-| Eficiencia | 64,0 % | 88,1 % | 92,2 % | 93,9 % | 91,8 % |
+| 750 W | 65,0 | 88,3 | 92,6 | 93,8 | 92,9 |
+| 850 W | 61,0 | 89,2 | 93,1 | 94,0 | 92,3 |
+| 1000 W | 64,0 | 88,1 | 92,2 | 93,9 | 91,8 |
+| 1200 W | 65,0 | 89,0 | 93,1 | 93,7 | 92,4 |
+| 1500 W | 65,0 | 90,5 | 93,1 | 93,9 | 91,9 |
 
-Implicancia: con esta PC en reposo (~70–90 W DC, 7–9 % de carga) la fuente trabaja en la zona donde la eficiencia cae (~85–88 % interpolado). Una fuente de 1000 W pierde proporcionalmente más en reposo que con carga, y es justo el tipo de dato que la app tiene que mostrar.
+Mínimos de 80 Plus a 230 V (UE), según [Wikipedia](https://en.wikipedia.org/wiki/80_Plus) y [Tom's Hardware](https://www.tomshardware.com/news/what-80-plus-levels-mean,36721.html):
+
+| Certificación | 20 % | 50 % | 100 % |
+|---|---|---|---|
+| 80 Plus | 82 | 85 | 82 |
+| Bronze | 85 | 88 | 85 |
+| Silver | 87 | 90 | 87 |
+| Gold | 90 | 92 | 89 |
+| Platinum | 92 | 94 | 90 |
+
+Titanium quedó afuera: Wikipedia da 90/93/95/91 y Tom's Hardware 90/94/96/94. La certificación no define valores por debajo del 20 %, así que ahí no se calcula nada.
 
 ## Fuentes evaluadas
 
@@ -51,6 +65,21 @@ Implicancia: con esta PC en reposo (~70–90 W DC, 7–9 % de carga) la fuente t
 |---|---|---|
 | Reposo | 33,2 W | 33,8 W |
 | Carga CPU | 90,0 W | 91,1 W |
+
+### wattscope vs HWiNFO vs LHM (promedios en W)
+
+| Fase | Componente | wattscope | HWiNFO | LHM |
+|---|---|---|---|---|
+| Reposo (20 s) | CPU | 37,1 | 37,8 | 37,7 |
+| | GPU | 62,2 | 62,4 | 62,2 |
+| | RAM | 2,10 | 2,13 | — |
+| Carga de CPU (25 s) | CPU | 101,7 | 103,1 | 103,0 |
+| | GPU | 55,7 | 54,1 | 53,9 |
+| | RAM | 2,14 | 2,16 | — |
+
+La diferencia queda dentro del 3 % y viene de que cada programa lee en otro instante. Los tres leen los mismos sensores: esto confirma que la lectura es correcta, no la calibración del sensor. Las RPM de los cuatro ventiladores también coinciden.
+
+Con carga de GPU de hasta 128 W, las lecturas de wattscope y `nvidia-smi` son iguales segundo a segundo (33 lecturas). Usan la misma interfaz del driver.
 
 ### GPU: porcentaje de Windows (D3DKMT) vs NVML, con carga (RTX 3090, límite de 420 W)
 
@@ -81,11 +110,16 @@ Las lecturas no son simultáneas. Sirve como respaldo para placas sin librería 
 |---|---|---|
 | HWiNFO | 0,67 % | 67 MB |
 | LibreHardwareMonitor | 0,32 % | 53 MB |
-| **sensor-probe** (spike Rust, release) | < 0,1 % de un núcleo | 19 MB (17 MB son `nvml.dll`) |
+| **wattscope** | < 1 % de un núcleo | 20 MB (17 MB son `nvml.dll`) |
 
-Ejecutable del spike: 179 KB, una dependencia (`windows-sys`).
+### Efecto de la página en la medición
 
-Con todas las fuentes, el historial y la página abierta: 476 KB, 19 MB de RAM privada y 0,19 s de CPU en los primeros 53 s, incluido el arranque.
+Promedios de 8 s en W, con la página visible en un monitor de 240 Hz. Las lecturas tienen picos ajenos (otros programas usando la GPU), así que se descartó una tanda por versión y el resto solo sirve como indicio:
+
+| Versión | GPU animada | GPU quieta | CPU animada | CPU quieta |
+|---|---|---|---|---|
+| Animaciones CSS infinitas | 44,4 | 39,1 | 40,9 | 38,4 |
+| Reloj propio de 25 cuadros/s | 40,6 | 38,8 | 36,5 | 35,7 |
 
 ## Proyectos de referencia
 
@@ -94,26 +128,22 @@ Con todas las fuentes, el historial y la página abierta: 476 KB, 19 MB de RAM p
   - En APU, la potencia de la GPU incluye parte de la CPU: hay riesgo de doble conteo.
   - Los contadores RAPL desbordan y hay que corregirlo.
 - **[Joular Energy Meter](https://github.com/joular/joular-energy-meter)** (C, GPL-3.0): GUI de consumo por aplicación con estimación de CO₂. Sirve para comparar enfoque y resultados.
-- **[joular/powermodels](https://github.com/joular/powermodels)** (ODbL-1.0): base de modelos de potencia por dispositivo. Es candidata para el catálogo de estimaciones.
+- **[joular/powermodels](https://github.com/joular/powermodels)** (ODbL-1.0): base de modelos de potencia por dispositivo.
 - **[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)** (MPL-2.0): `Amd17Cpu.cs` calcula la potencia del paquete como diferencia del MSR `0xC001029B` sobre el tiempo; la unidad sale de `0xC0010299`.
 
 Del código GPL no se copia nada: se estudian el enfoque y los resultados, y se usan como referencia de comparación.
 
 ## Validaciones pendientes
 
-| # | Qué hay que demostrar | Cómo |
+| # | Qué falta comprobar | Cómo |
 |---|---|---|
-| 1 | NVML coincide con HWiNFO bajo carga alta sostenida (300 W o más) | Juego o benchmark durante 2–5 min con lectura simultánea |
-| 2 | Lectura de EMI directa (IOCTL) vs contador PDH | Comparar precisión, costo y los picos de 15–25 ms; Microsoft no recomienda los contadores de rendimiento para lecturas de alta frecuencia |
-| 3 | Comportamiento al volver de suspensión y al cerrar HWiNFO a mitad de la lectura | El código ya lo contempla (intervalos largos sin energía, datos viejos descartados); falta probarlo |
-| 4 | ~~Enumerar instancias de Energy Meter~~ | Hecho: se leen todas con `PdhGetFormattedCounterArrayW` y el nombre en inglés. Falta probar en Windows en otro idioma |
-| 5 | Disponibilidad en otras PCs: Intel, Ryzen más viejos, notebooks, Windows 10, máquinas virtuales | Correr `sensor-probe diagnose` en equipos prestados y juntar los informes |
-| 6 | Varias GPU (iGPU + dGPU) sin doble conteo | Equipo con iGPU activa |
-| 7 | Huella sostenida del recolector durante 30–60 min | Contadores de proceso |
-| 8 | ~~Detección de hardware sin admin~~ | Hecho en esta PC: RAM, placa madre, discos y GPU |
-| 9 | ADLX en GPU AMD e interfaz equivalente en Intel | Requiere hardware AMD/Intel |
-| 10 | Enchufe inteligente | Probar con un Shelly o un Tasmota real; el formato sale de su documentación |
-| 11 | Consumos típicos de ventiladores, discos, RAM y placa madre | Contrastar con un medidor de pared; hoy son aproximaciones propias |
+| 1 | GPU a 300 W o más contra HWiNFO | Juego o benchmark con lectura simultánea |
+| 2 | Volver de suspensión | El código descarta los intervalos largos; falta probarlo en vivo |
+| 3 | Otras PCs: Intel, Ryzen anteriores, notebooks, Windows 10 y Windows en otro idioma | Informe técnico de cada equipo |
+| 4 | Notebooks: si leer NVML mantiene despierta la GPU dedicada | Comparar la batería con y sin wattscope |
+| 5 | GPU AMD e Intel | Requiere ese hardware |
+| 6 | Enchufe inteligente real | Hasta ahora solo se probó con un simulador que responde como indica la documentación de Shelly |
+| 7 | Huella durante horas | Contadores del proceso |
 
 ## Correcciones a análisis externos
 
@@ -121,5 +151,3 @@ Revisión del 2026-12-21 sobre propuestas generadas con otros asistentes:
 
 - **"La curva 80 Plus incluye la caída por debajo del 20 %":** la certificación no define esos puntos, salvo Titanium al 10 %. Por debajo, el valor es extrapolado.
 - **"Intel IGCL permite leer potencia sin admin":** no está verificado. Queda como "por investigar".
-- **"85–90 % del consumo de esta PC queda medido":** es plausible, pero hay que calcularlo con datos reales una vez que estén las estimaciones.
-- **"UI con React":** no está decidido. Ver ARCHITECTURE §4.7.

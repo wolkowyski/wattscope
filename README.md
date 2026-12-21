@@ -1,58 +1,64 @@
 # wattscope
 
-Monitor de consumo eléctrico de una PC con Windows, en tiempo real, por componente y en total: cuántos watts consume ahora, cuánta energía consumió y cuánto cuesta, siempre indicando qué parte está **medida** y qué parte está **estimada**.
+Muestra cuánta electricidad usa tu PC con Windows ahora mismo: qué consume cada componente, cuánta energía lleva y cuánto cuesta. **Solo cuenta lo que mide un sensor real.** Lo que no se puede medir aparece como «Sin sensor», nunca con un número inventado.
 
-> Estado: **prototipo funcional**. Mide y estima el consumo en vivo, guarda el historial y se ve en el navegador; todavía no hay instalador ni ícono en la bandeja.
+![Diagrama en vivo: del enchufe a la fuente y de ahí a cada componente, con los watts medidos](docs/img/flow.png)
 
-## Principios
+![Medidor de energía, costo, sesiones, barras por hora y gráfico de los últimos 5 minutos](docs/img/history.png)
 
-- **Liviano:** consumo propio despreciable, pocas dependencias, sin procesos extra corriendo.
-- **Sin administrador por defecto:** solo interfaces que Windows y los drivers del fabricante ya exponen.
-- **Local-first:** nada sale de la PC salvo que el usuario active el acceso remoto en su red.
-- **Honesto:** cada valor dice de dónde sale y qué tan confiable es; lo que no se conoce se muestra como desconocido.
-- **Degradar sin romper:** si una fuente no existe en una PC, se usa la siguiente o se estima; nunca se cae.
+## Cómo usarlo
 
-## Estructura
+Hace falta Windows 11 de 64 bits. No pide permisos de administrador ni instala drivers.
 
-| Ruta | Contenido |
-|---|---|
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Decisiones de arquitectura, alcance y roadmap |
-| [docs/RESEARCH.md](docs/RESEARCH.md) | Evidencia: fuentes evaluadas, mediciones, licencias y validaciones pendientes |
-| [spikes/sensor-probe](spikes/sensor-probe) | Prototipo: recolector en Rust y página web en vivo |
+1. Instalá [Rust](https://rustup.rs) y compilalo:
 
-## Qué mide y qué estima
+   ```powershell
+   cargo build --release
+   ```
 
-| Componente | De dónde sale | Tipo |
+2. Abrí `target\release\wattscope.exe`. Es un solo archivo: lo podés copiar a donde quieras, también a otra PC.
+3. Se abre la página en el navegador y queda un ícono al lado del reloj. Desde ahí se vuelve a abrir, se elige si arranca con Windows y se cierra.
+
+El ejecutable no está firmado. Si lo pasás a otra PC, Windows puede mostrar un aviso de SmartScreen la primera vez.
+
+## Qué se puede medir
+
+| Componente | De dónde sale el dato | Sin esa fuente |
 |---|---|---|
-| CPU, total y por núcleo | Windows Energy Meter | Medido |
-| GPU NVIDIA | Driver (NVML) | Medido |
-| GPU de otras marcas | Porcentaje de su límite que informa Windows × límite que carga el usuario | Estimado |
-| RAM | HWiNFO si está abierto (DDR5); si no, valor típico por módulo | Medido o estimado |
-| Discos | Tipo de disco, potencia que declara cada NVMe y actividad en vivo | Estimado |
-| Ventiladores, bomba, RGB y placa madre | Lo que carga el usuario; las RPM de HWiNFO lo afinan | Estimado |
-| Total desde el enchufe | Enchufe inteligente si hay; si no, eficiencia de la fuente | Medido o estimado |
+| Procesador, total y por núcleo | Windows (Energy Meter) o HWiNFO | Sin sensor |
+| Placa de video NVIDIA | Driver de NVIDIA | Sin sensor |
+| Placa de video de otra marca | Windows da un porcentaje de su límite; si cargás ese límite, se **estima** y se marca con ≈ | Sin sensor |
+| Memoria RAM | HWiNFO abierto (DDR5), o Windows en algunos equipos | Sin sensor |
+| Discos | No tienen sensor: se ve su actividad y el máximo que declara cada NVMe | |
+| Ventiladores | No tienen sensor: con HWiNFO se ve a cuánto giran | |
+| Placa madre y luces | No tienen sensor | |
+| Total en el enchufe | Enchufe inteligente Shelly o con Tasmota | Solo se sabe que es más que la suma de los sensores |
 
-## Probarlo
+La energía y el costo suman solo lo medido. Una estimación nunca entra en el historial.
 
-Requiere Windows 11 y Rust estable. No pide permisos de administrador.
+## Mejoras opcionales
+
+- **HWiNFO:** abrilo y activá *Shared Memory Support* en su configuración para sumar la RAM DDR5 y las RPM. La versión gratuita lo apaga cada 12 horas.
+- **Fuente de alimentación:** si elegís la tuya en **Tu PC**, se calcula cuánto pierde en calor, con la curva del fabricante o el mínimo de su certificación 80 Plus.
+- **Enchufe inteligente:** mide el total real por la red local, sin nube ni contraseña. Se probó con un simulador, todavía no con un equipo real.
+
+## Privacidad
+
+- No hay cuentas ni telemetría. La página solo se puede abrir desde la misma PC.
+- La configuración y el historial son dos archivos de texto en `%LOCALAPPDATA%\wattscope`. La variable `WATTSCOPE_DATA` permite usar otra carpeta.
+- Para borrar todo: destildá *Iniciar con Windows*, cerralo y eliminá esa carpeta y el ejecutable.
+
+## Reportar un problema
+
+En **Tu PC**, el botón *Copiar informe técnico* junta lo que expone tu equipo, sin números de serie ni datos personales. Pegalo en un [issue](https://github.com/wolkowyski/wattscope/issues). También sirve si todo anda bien en un equipo distinto de los que figuran en [las pruebas](docs/RESEARCH.md).
+
+## Desarrollo
 
 ```powershell
-cargo run -p sensor-probe --release -- serve
+cargo test
 ```
 
-Abrí <http://127.0.0.1:8787> y completá la sección **Tu PC** con tu fuente y tus ventiladores. La página solo es accesible desde esta PC.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): cómo está hecho y por qué.
+- [docs/RESEARCH.md](docs/RESEARCH.md): fuentes evaluadas, mediciones y validaciones pendientes.
 
-- **Datos:** la configuración y el historial quedan en `%LOCALAPPDATA%\wattscope`, en dos archivos de texto. La variable `WATTSCOPE_DATA` permite usar otra carpeta.
-- **Enchufe inteligente (opcional):** funciona con Shelly y con cualquiera que use Tasmota, por la red local y sin contraseña. Todavía no se probó con un equipo real.
-
-## Informe de diagnóstico
-
-Muestra qué expone cada PC. Sirve para saber cómo se comporta wattscope en otros procesadores y placas; no incluye números de serie ni datos personales.
-
-```powershell
-cargo run -p sensor-probe --release -- diagnose
-```
-
-## Licencia
-
-[MIT](LICENSE).
+Licencia [MIT](LICENSE).
