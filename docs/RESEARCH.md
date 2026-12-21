@@ -14,29 +14,42 @@ Evidencia que respalda [ARCHITECTURE.md](ARCHITECTURE.md). Las mediciones son de
 | Fuente | be quiet! Straight Power 12 1000 W, 80 Plus Platinum, ATX 3.1 |
 | SO | Windows 11 Pro 10.0.26200 |
 
-### Eficiencia de las fuentes de alimentación
+## Base de las estimaciones
 
-Straight Power 12, valores a 230 V de la [ficha oficial de be quiet!](https://www.bequiet.com/en/powersupply/4109) (artículo BN516, ATX 3.1). BN516 es la variante para Estados Unidos; la de 1000 W para el resto del mundo es BN527 y se asume que usa la misma plataforma.
+### Fuentes de alimentación
 
-| Modelo | 2 % | 10 % | 20 % | 50 % | 100 % |
-|---|---|---|---|---|---|
-| 750 W | 65,0 | 88,3 | 92,6 | 93,8 | 92,9 |
-| 850 W | 61,0 | 89,2 | 93,1 | 94,0 | 92,3 |
-| 1000 W | 64,0 | 88,1 | 92,2 | 93,9 | 91,8 |
-| 1200 W | 65,0 | 89,0 | 93,1 | 93,7 | 92,4 |
-| 1500 W | 65,0 | 90,5 | 93,1 | 93,9 | 91,9 |
+La lista sale de la [exportación oficial de 80 PLUS](https://www.clearesult.com/80plus/certified-psus/all-certified-psus), descargada el 2026-12-21: 14.767 fuentes, de las que se usan 11.149 (de escritorio, a 115 V o 230 V UE, entre 150 y 3500 W). Cada una trae la eficiencia que midió el laboratorio al 10, 20, 50 y 100 % de carga, y las más nuevas también al 2 y al 5 %. La página no publica condiciones de uso de esos datos.
 
-Mínimos de 80 Plus a 230 V (UE), según [Wikipedia](https://en.wikipedia.org/wiki/80_Plus) y [Tom's Hardware](https://www.tomshardware.com/news/what-80-plus-levels-mean,36721.html):
+Percentiles 10 y 90 de cada certificación, en porcentaje. Son los que usa el programa cuando solo se conoce la certificación:
 
-| Certificación | 20 % | 50 % | 100 % |
-|---|---|---|---|
-| 80 Plus | 82 | 85 | 82 |
-| Bronze | 85 | 88 | 85 |
-| Silver | 87 | 90 | 87 |
-| Gold | 90 | 92 | 89 |
-| Platinum | 92 | 94 | 90 |
+| Certificación | 2 % | 5 % | 10 % | 20 % | 50 % | 100 % |
+|---|---|---|---|---|---|---|
+| 80 Plus | 53–67 | 69–78 | 76–84 | 81–86 | 84–87 | 80–84 |
+| Bronze | 55–70 | 70–80 | 77–85 | 83–88 | 86–89 | 83–86 |
+| Silver | 57–73 | 72–82 | 80–86 | 86–90 | 88–91 | 85–89 |
+| Gold | 60–78 | 76–85 | 83–88 | 88–91 | 90–92 | 88–90 |
+| Platinum | 66–78 | 79–88 | 86–91 | 91–93 | 92–93 | 89–92 |
+| Titanium | 72–76 | 84–88 | 91–93 | 94–95 | 94–95 | 91–93 |
 
-Titanium quedó afuera: Wikipedia da 90/93/95/91 y Tom's Hardware 90/94/96/94. La certificación no define valores por debajo del 20 %, así que ahí no se calcula nada.
+- **Sin carga** pierden entre el 0,33 y el 1,45 % de su potencia nominal (percentiles 10 y 90 de 1615 fuentes).
+- **115 V contra 230 V:** en los modelos medidos a las dos tensiones, a 230 V rinden hasta 1,5 puntos más. Ese margen se suma hacia arriba a las mediciones hechas a 115 V.
+- **Straight Power 12:** no figura con ese nombre en la lista. Sus cinco modelos salen de la [ficha de be quiet!](https://www.bequiet.com/en/powersupply/4109) a 230 V (artículo BN516, la variante para Estados Unidos).
+- **Cybenetics** mide con más detalle, pero su sitio pide permiso escrito para extraer datos en cantidad, así que no se usa.
+
+### Partes sin sensor
+
+| Parte | Rango | De dónde sale |
+|---|---|---|
+| NVMe en reposo | De su estado de sueño más profundo al 30 % de su máximo | Lo declara el disco (Identify Controller). El 30 % es un criterio propio para un disco despierto sin trabajo |
+| NVMe trabajando | 40 a 100 % de su máximo | El máximo lo declara el disco |
+| SSD SATA | 0,05–1 W en reposo, 1–4 W trabajando | [AnandTech](https://www.anandtech.com/show/12408/the-samsung-860-evo-m2-2tb-ssd-review/8) midió unos 2 W como máximo en un 860 EVO; margen propio hacia arriba |
+| HDD | 0,7–6 W en reposo, hasta 9 W trabajando | [Elektroda](https://www.elektroda.com/news/news3004159.html) midió 0,9 W detenido, 3,4 W girando y 4,6 W buscando en un WD Red de 1 TB; margen propio para modelos más rápidos |
+| Ventilador | 0,07 a 0,35 W × (RPM ÷ 1000)³, más hasta 0,5 W | Cubre [Arctic P12 Max](https://www.ocinside.de/review/arctic_p12_max/2/) (3,48 W a 3300 RPM), [P12 Slim](https://ocinside.de/review/arctic_p12_slim_pwm_pst/2) (1,44 W a 2100) y [Noctua NF-P12 redux-1300](https://noctua.at/en/nf-p12-redux-1300-pwm/specification) (0,6 W máximo) |
+| Placa madre | 8–20 W + 5–15 % de la CPU | [HWCooling](https://www.hwcooling.net/en/msi-b650-gaming-plus-wifi-axe-for-expensive-and-weak-boards-review/4/) da 15–25 W por el conector de 24 pines con la GPU en reposo, que incluyen RAM, SSD y ventiladores; acá esas partes se restan. La pérdida del regulador de la CPU, de 7,4 W a 95 W y 11,4 W a 133 W, es de [Igor's Lab](https://www.igorslab.de/en/amds-b550-at-maximum-gigabyte-b550-vision-d-in-review-something-special-but-also-good-different/3/) |
+| Módulo de RAM | 0,7 W a 3 W por cada 8 GB, con tope de 5 W | En la PC de prueba, dos DDR5 usan 0,8 y 1,1 W en reposo. [Crucial](https://eu.crucial.com/eur/en/how-much-power-does-memory-use) recomienda calcular 3 W cada 8 GB y 5 W por módulo |
+| GPU que no es NVIDIA | ±10 % | Contra una NVIDIA, el porcentaje de Windows quedó dentro del 5 % |
+
+Los números de AnandTech, Elektroda, Noctua, Igor's Lab y Crucial se tomaron de los resúmenes de un buscador: sus páginas no se pudieron abrir para confirmarlos.
 
 ## Fuentes evaluadas
 
@@ -114,12 +127,15 @@ Las lecturas no son simultáneas. Sirve como respaldo para placas sin librería 
 
 ### Efecto de la página en la medición
 
-Promedios de 8 s en W, con la página visible en un monitor de 240 Hz. Las lecturas tienen picos ajenos (otros programas usando la GPU), así que se descartó una tanda por versión y el resto solo sirve como indicio:
+Con la página visible en un monitor de 240 Hz, promedio de la GPU en W durante 8 s, alternando los tres modos:
 
-| Versión | GPU animada | GPU quieta | CPU animada | CPU quieta |
+| Animación | Tanda 1 | 2 | 3 | 4 |
 |---|---|---|---|---|
-| Animaciones CSS infinitas | 44,4 | 39,1 | 40,9 | 38,4 |
-| Reloj propio de 25 cuadros/s | 40,6 | 38,8 | 36,5 | 35,7 |
+| 25 cuadros/s | 80 | 57 | 52 | 34 |
+| 8 cuadros/s | 35 | 65 | 68 | 33 |
+| Quieta | 37 | 68 | 33 | 33 |
+
+La prueba no es concluyente, porque otros programas también usaban la GPU, pero sugiere que animar más rápido la despierta más seguido. Por eso el reloj quedó en 12 cuadros por segundo y se detiene cuando la página no tiene el foco.
 
 ## Proyectos de referencia
 
@@ -144,6 +160,7 @@ Del código GPL no se copia nada: se estudian el enfoque y los resultados, y se 
 | 5 | GPU AMD e Intel | Requiere ese hardware |
 | 6 | Enchufe inteligente real | Hasta ahora solo se probó con un simulador que responde como indica la documentación de Shelly |
 | 7 | Huella durante horas | Contadores del proceso |
+| 8 | El total estimado contra un medidor real | Medidor de enchufe, en reposo y con carga |
 
 ## Correcciones a análisis externos
 

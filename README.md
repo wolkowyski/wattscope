@@ -1,10 +1,10 @@
 # wattscope
 
-Muestra cuánta electricidad usa tu PC con Windows ahora mismo: qué consume cada componente, cuánta energía lleva y cuánto cuesta. **Solo cuenta lo que mide un sensor real.** Lo que no se puede medir aparece como «Sin sensor», nunca con un número inventado.
+Muestra cuánta electricidad usa tu PC con Windows ahora mismo: qué consume cada componente, cuánta energía lleva y cuánto cuesta. **Lo medido y lo estimado nunca se mezclan:** si una parte tiene sensor, se muestra su dato; si no, un rango con ≈ que sale de datos publicados.
 
 ![Diagrama en vivo: del enchufe a la fuente y de ahí a cada componente, con los watts medidos](docs/img/flow.png)
 
-![Medidor de energía, costo, sesiones, barras por hora y gráfico de los últimos 5 minutos](docs/img/history.png)
+![Panel del procesador, con los watts, la temperatura y el uso de cada núcleo](docs/img/parts.png)
 
 ## Cómo usarlo
 
@@ -14,25 +14,25 @@ Hace falta Windows 11 de 64 bits. No pide permisos de administrador ni instala d
 2. Abrilo. Como no está firmado, Windows puede mostrar un aviso de SmartScreen la primera vez.
 3. Se abre la página en el navegador y queda un ícono al lado del reloj. Desde ahí se vuelve a abrir, se elige si arranca con Windows y se cierra.
 
-## Qué se puede medir
+## Qué muestra
 
-| Componente | De dónde sale el dato | Sin esa fuente |
+| Componente | Consumo | Además |
 |---|---|---|
-| Procesador, total y por núcleo | Windows (Energy Meter) o HWiNFO | Sin sensor |
-| Placa de video NVIDIA | Driver de NVIDIA | Sin sensor |
-| Placa de video de otra marca | Windows da un porcentaje de su límite; si cargás ese límite, se **estima** y se marca con ≈ | Sin sensor |
-| Memoria RAM | HWiNFO abierto (DDR5), o Windows en algunos equipos | Sin sensor |
-| Discos | No tienen sensor: se ve su actividad y el máximo que declara cada NVMe | |
-| Ventiladores | No tienen sensor: con HWiNFO se ve a cuánto giran | |
-| Placa madre y luces | No tienen sensor | |
-| Total en el enchufe | Enchufe inteligente Shelly o con Tasmota | Solo se sabe que es más que la suma de los sensores |
+| Procesador | Medido, total y por núcleo | Uso y frecuencia de cada hilo; temperaturas con HWiNFO |
+| Placa de video NVIDIA | Medido | Uso de cada motor (3D, copia, video), memoria dedicada y compartida, temperatura, ventiladores |
+| Placa de video de otra marca | Estimado, si cargás el límite de su ficha | Lo mismo |
+| Memoria RAM | Medido con HWiNFO si es DDR5; si no, estimado | Uso; watts y temperatura de cada módulo con HWiNFO |
+| Discos | Estimado con lo que declara cada NVMe y su actividad | Actividad, lectura, escritura y temperatura |
+| Ventiladores | Estimado por su velocidad | RPM con HWiNFO |
+| Placa madre | Estimado con mediciones publicadas | Temperaturas con HWiNFO |
+| Total en el enchufe | Medido con un enchufe inteligente; si no, estimado | Costo, historial y sesiones |
 
-La energía y el costo suman solo lo medido. Una estimación nunca entra en el historial.
+El historial y la energía acumulada suman solo lo medido. En una notebook no se estima el total, porque la pantalla usa mucho y no hay datos para calcularla.
 
 ## Mejoras opcionales
 
-- **HWiNFO:** abrilo y activá *Shared Memory Support* en su configuración para sumar la RAM DDR5 y las RPM. La versión gratuita lo apaga cada 12 horas.
-- **Fuente de alimentación:** si elegís la tuya en **Tu PC**, se calcula cuánto pierde en calor, con la curva del fabricante o el mínimo de su certificación 80 Plus.
+- **HWiNFO:** abrilo y activá *Shared Memory Support* en su configuración para sumar la RAM DDR5, las temperaturas y las RPM. La versión gratuita lo apaga cada 12 horas; la página avisa cuando pasa.
+- **Fuente de alimentación:** buscá la tuya en **Tu PC** entre más de 11.000 modelos medidos por el laboratorio de 80 PLUS. Con eso se achica el margen del total.
 - **Enchufe inteligente:** mide el total real por la red local, sin nube ni contraseña. Se probó con un simulador, todavía no con un equipo real.
 
 ## Privacidad
@@ -56,6 +56,8 @@ cargo run --release
 ```powershell
 cargo test
 ```
+
+La lista de fuentes sale de la [exportación oficial de 80 PLUS](https://www.clearesult.com/80plus/certified-psus/all-certified-psus). Para actualizarla, descargala y corré `py scripts/psu_list.py <archivo>`.
 
 Al subir una etiqueta `v*`, GitHub compila el ejecutable, comprueba que arranque y publica la versión.
 

@@ -15,11 +15,11 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 
 | Principio | Consecuencia concreta |
 |---|---|
-| Nada inventado | Un componente sin sensor no muestra watts. No hay valores típicos ni presets. |
+| Nada inventado | Lo que no tiene sensor se muestra como un rango con ≈, calculado con datos publicados o declarados por la propia parte. Nunca entra en el historial. |
 | Liviano | Un ejecutable, una sola dependencia de Rust, una lectura por segundo, menos de 1 % de CPU y unos 20 MB de RAM. |
 | Sin administrador | Solo interfaces que Windows y los drivers ya exponen. Los programas de terceros son opcionales. |
 | Local | Sin nube, cuentas ni telemetría. El servidor escucha únicamente en `127.0.0.1`. |
-| Degradar sin romper | Si falta una fuente se usa la siguiente; si no hay más, «Sin sensor». |
+| Degradar sin romper | Si falta una fuente se usa la siguiente; si no hay más, se estima; si tampoco hay con qué, «Sin sensor». |
 
 **Fuera de alcance por ahora:** Linux y macOS, varias PCs, acceso desde el celular, alertas y control de hardware.
 
@@ -42,9 +42,11 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `sources` | Energy Meter, NVML, actividad de discos y memoria compartida de HWiNFO |
 | `plug` | Enchufes Shelly y Tasmota por HTTP |
 | `inventory` | Qué componentes tiene la PC |
-| `model` | Pérdidas de la fuente de alimentación |
+| `estimate` | Rangos para lo que no tiene sensor |
+| `psu` | Lista de fuentes de alimentación y lo que pierden |
+| `detail` | Uso, frecuencias y temperaturas; solo se lee con la página abierta |
 | `config`, `history` | Los dos archivos que se guardan |
-| `http` | Página, flujo en vivo, historial, configuración e informe |
+| `http` | Página, flujo en vivo, historial, lista de fuentes, configuración e informe |
 | `tray` | Ícono, menú e inicio con Windows |
 | `win` | Ayudas comunes para llamar a Windows |
 | `web/index.html` | Toda la interfaz, incluida en el ejecutable |
@@ -55,31 +57,39 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 
 Cada componente usa la primera fuente disponible:
 
-| Componente | 1.ª | 2.ª | Validado en |
+| Componente | 1.ª | 2.ª | Si no hay sensor |
 |---|---|---|---|
-| CPU | Energy Meter de Windows | HWiNFO | Ryzen 5 7600 |
-| GPU NVIDIA | NVML, del driver | — | RTX 3090 |
-| Otra GPU | % de su límite según Windows × límite que carga el usuario (**estimado**) | — | Solo contrastado contra NVIDIA |
-| RAM | Canal DRAM de Energy Meter | HWiNFO (DDR5) | HWiNFO |
-| Discos | Sin watts: actividad y máximo declarado por el NVMe | — | 3 NVMe |
-| Ventiladores | Sin watts: RPM de HWiNFO | — | 4 ventiladores |
-| Total en el enchufe | Shelly o Tasmota | — | Simulador |
+| CPU | Energy Meter de Windows | HWiNFO | «Sin sensor» |
+| GPU NVIDIA | NVML, del driver | — | «Sin sensor» |
+| Otra GPU | — | — | % de su límite según Windows × límite que carga el usuario, ±10 % |
+| RAM | HWiNFO (DDR5) | Canal DRAM de Energy Meter | Por tipo y tamaño de cada módulo |
+| Discos | — | — | Entre lo que declara para dormir y para trabajar, según su actividad |
+| Ventiladores | — | — | Cubo de la velocidad que informa HWiNFO; sin él, 1 a 6 ventiladores |
+| Placa madre | — | — | Mediciones publicadas + 5 a 15 % del consumo de la CPU |
+| Total en el enchufe | Shelly o Tasmota | — | Suma de todo + pérdidas de la fuente |
 
-La estimación de otra GPU es la única que existe. Se ofrece solo si hay exactamente una placa así, porque el usuario carga un único límite, y se dibuja con línea discontinua y ≈.
+La CPU y la GPU no se estiman sin datos de la propia PC: usan demasiado, y un error ahí taparía a todo lo demás. Si falta una de las dos, tampoco hay total.
 
-### 4.2 Balance
+La otra GPU se estima solo si hay exactamente una placa así, porque el usuario carga un único límite.
 
-- **Suma de sensores:** CPU, GPU y RAM que tengan un dato.
-- **Sin enchufe inteligente** no se muestra un total: solo que es más que esa suma, lo cual es cierto porque faltan partes y la fuente pierde calor.
-- **Con enchufe**, la diferencia entre lo que ve el enchufe y los sensores se muestra como «Todo lo demás». Así discos, ventiladores y placa madre quedan medidos en conjunto, por diferencia.
-- **Pérdida de la fuente:** se calcula únicamente si el usuario eligió su fuente y la carga cae dentro del rango publicado. Fuera de ese rango no se extrapola. Se interpolan las pérdidas en watts y no la eficiencia, porque crecen casi en línea recta.
+HWiNFO se busca en cada lectura, así que se lo puede abrir o cerrar en cualquier momento. Si está abierto pero no comparte los datos, la página lo dice, y avisa si se corta mientras se está usando.
+
+El uso, las frecuencias y las temperaturas se leen únicamente mientras hay una página abierta. Las dan los contadores de Windows y los drivers, para cualquier marca. La temperatura del procesador es la excepción: el sensor genérico que ofrece Windows no es el del procesador (en la PC de desarrollo marca 17 °C fijos), así que se muestra solo con HWiNFO.
+
+### 4.2 Estimaciones y total
+
+- **Siempre un rango.** Un único número daría una precisión que no existe. El ancho sale de los datos: se achica al elegir la fuente o al abrir HWiNFO.
+- **Sirve para cualquier marca.** No se pregunta el modelo de los ventiladores ni de la placa madre: el rango cubre los modelos comunes.
+- **Con enchufe inteligente** el total es una medición. La diferencia con los sensores muestra cuánto usan en conjunto las partes sin sensor.
+- **Pérdida de la fuente:** hay tres niveles de precisión: el modelo exacto (lista de 80 PLUS o ficha del fabricante), la certificación (lo que hace el 80 % de las fuentes de esa categoría) o ninguna. Se interpolan las pérdidas en watts y no la eficiencia, porque crecen casi en línea recta.
+- **Notebooks:** no hay total. La pantalla usa una parte grande y no hay datos para estimarla.
 - **Sin doble conteo:** la GPU integrada ya está dentro del paquete de la CPU. En los AMD de varios chips, los contadores repetidos se cuentan una vez.
 
 ### 4.3 Energía e historial
 
 Energy Meter entrega la energía consumida entre dos lecturas dividida por el tiempo, así que no se pierden picos. Los intervalos de más de 10 s (suspensión) no suman nada.
 
-El historial acumula lo medido: el enchufe si responde, y si no la suma de sensores **sin** la GPU estimada. Se guarda en `history.csv`, una línea cada 5 minutos y otra al salir o apagar la PC. Un cierre forzado pierde como mucho esos 5 minutos.
+El historial acumula lo medido: el enchufe si responde, y si no la suma de sensores, **sin** nada estimado. Se guarda en `history.csv`, una línea cada 5 minutos y otra al salir o apagar la PC. Un cierre forzado pierde como mucho esos 5 minutos.
 
 **Por qué texto y no SQLite:** solo se guarda energía por hora, son unos 3 MB por año, no suma dependencias y casi no escribe en disco.
 
@@ -94,7 +104,7 @@ El historial acumula lo medido: el enchufe si responde, y si no la suma de senso
 
 ### 4.5 La página no debe ensuciar la medición
 
-Las animaciones comparten un reloj de 25 cuadros por segundo y se detienen si la página no tiene el foco o está oculta. Una animación CSS infinita se redibuja a la frecuencia del monitor, y a 240 Hz eso aparecía en el consumo de la GPU que se está mostrando. Con «reducir movimiento» activado en Windows se quitan la entrada y los puntos en circulación.
+Las animaciones comparten un reloj de 12 cuadros por segundo y se detienen si la página no tiene el foco o está oculta. Una animación CSS infinita se redibuja a la frecuencia del monitor, y a 240 Hz eso aparecía en el consumo de la GPU que se está mostrando. Con «reducir movimiento» activado en Windows se quitan la entrada y los puntos en circulación.
 
 ### 4.6 Seguridad
 
@@ -115,11 +125,14 @@ Las animaciones comparten un reloj de 25 cuadros por segundo y se detienen si la
 | D6 | `windows-sys` como única dependencia | Sin capas, compila rápido | `windows`, `nvml-wrapper`, frameworks web |
 | D7 | Licencia MIT | Simple y permisiva | Apache-2.0, GPL |
 | D8 | Detectar todo lo posible y preguntar solo por la fuente, el enchufe y el límite de una GPU que no sea NVIDIA | Es lo único que Windows no ve y que cambia un cálculo | Formulario con todos los componentes |
-| D9 | **Quitar los valores típicos** de ventiladores, luces, discos, RAM y placa madre | Eran aproximaciones sin forma de comprobarlas; un número inventado al lado de uno medido le quita valor a los dos | Mostrarlos marcados como estimados |
-| D10 | 80 Plus Titanium afuera de la lista | Las fuentes consultadas no coinciden en sus valores a 230 V | Elegir una al azar |
+| D9 | **Estimar con un rango** lo que no tiene sensor | La versión 0.1 no mostraba nada y dejaba al usuario sin idea del total. Un valor típico suelto, como en el prototipo, parecía una medición | No mostrar nada; un número único |
+| D10 | Lista de 80 PLUS incluida en el ejecutable | Son mediciones de laboratorio con exportación oficial. Pesa 400 KB, funciona sin internet y no hace falta ninguna IA ni servicio | Buscar en internet cada vez; Cybenetics, que no permite extraer sus datos sin permiso escrito |
+| D11 | Usar la distribución real de cada certificación, no su mínimo | El mínimo solo existe desde el 20 % de carga, y una PC en reposo trabaja por debajo | Mínimos de la norma |
 
 ## 6. Próximos pasos posibles
 
-1. GPU AMD medida con ADLX, e investigar el equivalente de Intel.
-2. Acceso desde el celular en la red local, apagado por defecto y con clave.
-3. Consumo aproximado por programa.
+1. PC en 3D para recorrer los componentes, dibujada con CSS para no sumar una librería ni gastar GPU.
+2. Gráfico de más de 5 minutos, frecuencia de lectura configurable, inglés y menú.
+3. GPU AMD medida con ADLX, e investigar el equivalente de Intel.
+4. En notebooks, el total con la descarga de la batería que informa Windows.
+5. Acceso desde el celular en la red local, apagado por defecto y con clave.
