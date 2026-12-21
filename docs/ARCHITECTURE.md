@@ -104,9 +104,17 @@ El historial acumula lo medido: el enchufe si responde, y si no la suma de senso
 
 ### 4.5 La página no debe ensuciar la medición
 
-Las animaciones comparten un reloj de 12 cuadros por segundo y se detienen si la página no tiene el foco o está oculta. Una animación CSS infinita se redibuja a la frecuencia del monitor, y a 240 Hz eso aparecía en el consumo de la GPU que se está mostrando. Con «reducir movimiento» activado en Windows se quitan la entrada y los puntos en circulación.
+Las animaciones comparten un reloj de 12 cuadros por segundo. Se detienen si la página no tiene el foco o está oculta, y cada una se detiene también cuando su parte de la página no está a la vista. Una animación CSS infinita se redibuja a la frecuencia del monitor, y a 240 Hz eso aparecía en el consumo de la GPU que se está mostrando. Con «reducir movimiento» activado en Windows se quitan la entrada y los puntos en circulación.
 
-### 4.6 Seguridad
+### 4.6 La PC como plano técnico
+
+Es un SVG, sin bibliotecas ni WebGL. La vista no tiene perspectiva, como en un plano, y por eso cada cara de una caja es un dibujo plano que pasa por una sola matriz: las líneas quedan nítidas, y pasar el mouse o hacer clic funcionan solos. Se vuelve a calcular únicamente al girarla o separar las piezas; en reposo solo giran los ventiladores.
+
+- **Qué va adelante:** entre dos cajas que no se tocan siempre hay un espacio en algún eje, y ese eje dice cuál puede tapar a la otra. Con eso se ordenan de atrás hacia adelante.
+- **Qué es real:** cuántas partes hay y de qué tipo, las ranuras de la RAM, cada núcleo y lo que indica el color. El gabinete, el cooler y el lugar de lo demás son de ejemplo, y la página lo aclara. Sin HWiNFO, los ventiladores se dibujan punteados y quietos.
+- **Color:** una sola escala, de frío a caliente, para los watts, la temperatura o el uso. Lo que no tiene ese dato queda sin relleno.
+
+### 4.7 Seguridad
 
 - Solo escucha en `127.0.0.1`. Rechaza pedidos con un `Host` u `Origin` ajeno, porque cualquier página abierta en el navegador puede llamar a esa dirección.
 - Content-Security-Policy sin recursos externos; los nombres de dispositivos se insertan como texto, nunca como HTML.
@@ -128,11 +136,11 @@ Las animaciones comparten un reloj de 12 cuadros por segundo y se detienen si la
 | D9 | **Estimar con un rango** lo que no tiene sensor | La versión 0.1 no mostraba nada y dejaba al usuario sin idea del total. Un valor típico suelto, como en el prototipo, parecía una medición | No mostrar nada; un número único |
 | D10 | Lista de 80 PLUS incluida en el ejecutable | Son mediciones de laboratorio con exportación oficial. Pesa 400 KB, funciona sin internet y no hace falta ninguna IA ni servicio | Buscar en internet cada vez; Cybenetics, que no permite extraer sus datos sin permiso escrito |
 | D11 | Usar la distribución real de cada certificación, no su mínimo | El mínimo solo existe desde el 20 % de carga, y una PC en reposo trabaja por debajo | Mínimos de la norma |
+| D12 | PC en 3D con SVG y vista sin perspectiva | Líneas nítidas, clic y mouse sin código extra, y nada para dibujar mientras está quieta | Three.js (biblioteca y WebGL); transformaciones 3D de CSS (bordes borrosos) |
 
 ## 6. Próximos pasos posibles
 
-1. PC en 3D para recorrer los componentes, dibujada con CSS para no sumar una librería ni gastar GPU.
-2. Gráfico de más de 5 minutos, frecuencia de lectura configurable, inglés y menú.
-3. GPU AMD medida con ADLX, e investigar el equivalente de Intel.
-4. En notebooks, el total con la descarga de la batería que informa Windows.
-5. Acceso desde el celular en la red local, apagado por defecto y con clave.
+1. Gráfico de más de 5 minutos, frecuencia de lectura configurable, inglés y menú.
+2. GPU AMD medida con ADLX, e investigar el equivalente de Intel.
+3. En notebooks, el total con la descarga de la batería que informa Windows.
+4. Acceso desde el celular en la red local, apagado por defecto y con clave.

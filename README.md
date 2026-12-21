@@ -4,7 +4,7 @@ Muestra cuánta electricidad usa tu PC con Windows ahora mismo: qué consume cad
 
 ![Diagrama en vivo: del enchufe a la fuente y de ahí a cada componente, con los watts medidos](docs/img/flow.png)
 
-![Panel del procesador, con los watts, la temperatura y el uso de cada núcleo](docs/img/parts.png)
+![La PC dibujada como un plano técnico, con las piezas separadas y pintadas según su temperatura](docs/img/parts.png)
 
 ## Cómo usarlo
 
@@ -25,7 +25,10 @@ Hace falta Windows 11 de 64 bits. No pide permisos de administrador ni instala d
 | Discos | Estimado con lo que declara cada NVMe y su actividad | Actividad, lectura, escritura y temperatura |
 | Ventiladores | Estimado por su velocidad | RPM con HWiNFO |
 | Placa madre | Estimado con mediciones publicadas | Temperaturas con HWiNFO |
+| Fuente | Estimado: lo que pierde en calor | Eficiencia y curva según la carga |
 | Total en el enchufe | Medido con un enchufe inteligente; si no, estimado | Costo, historial y sesiones |
+
+La PC se ve como un plano técnico: se gira, se separan sus piezas y se pinta por consumo, temperatura o uso. Las partes son las tuyas; el gabinete, el cooler y el lugar de cada pieza son de ejemplo, porque Windows no los informa.
 
 El historial y la energía acumulada suman solo lo medido. En una notebook no se estima el total, porque la pantalla usa mucho y no hay datos para calcularla.
 
