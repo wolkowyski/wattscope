@@ -52,6 +52,22 @@ Implicancia: con esta PC en reposo (~70–90 W DC, 7–9 % de carga) la fuente t
 | Reposo | 33,2 W | 33,8 W |
 | Carga CPU | 90,0 W | 91,1 W |
 
+### GPU: porcentaje de Windows (D3DKMT) vs NVML, con carga (RTX 3090, límite de 420 W)
+
+| Lectura | NVML | Windows | Windows × 420 W | Diferencia |
+|---|---|---|---|---|
+| 1 | 312,6 W | 78,3 % | 328,9 W | +5 % |
+| 2 | 314,8 W | 72,7 % | 305,3 W | −3 % |
+| 3 | 312,3 W | 70,8 % | 297,4 W | −5 % |
+
+Las lecturas no son simultáneas. Sirve como respaldo para placas sin librería propia, siempre marcado como estimado.
+
+### Contadores de Energy Meter
+
+- `Energy` está en picowatt-hora y `Time` en milisegundos: 10 063 479 167 pWh en 1008 ms equivalen a 35,9 W, lo mismo que informa `Power`.
+- `Power` ya es la energía consumida entre dos lecturas dividida por el tiempo, así que no se pierden picos.
+- En el Ryzen 5 7600 aparecen el paquete y los 6 núcleos; no hay canal de RAM.
+
 ### Costo de lectura y huella
 
 | Fuente | Lectura | Notas |
@@ -68,6 +84,8 @@ Implicancia: con esta PC en reposo (~70–90 W DC, 7–9 % de carga) la fuente t
 | **sensor-probe** (spike Rust, release) | < 0,1 % de un núcleo | 19 MB (17 MB son `nvml.dll`) |
 
 Ejecutable del spike: 179 KB, una dependencia (`windows-sys`).
+
+Con todas las fuentes, el historial y la página abierta: 476 KB, 19 MB de RAM privada y 0,19 s de CPU en los primeros 53 s, incluido el arranque.
 
 ## Proyectos de referencia
 
@@ -87,13 +105,15 @@ Del código GPL no se copia nada: se estudian el enfoque y los resultados, y se 
 |---|---|---|
 | 1 | NVML coincide con HWiNFO bajo carga alta sostenida (300 W o más) | Juego o benchmark durante 2–5 min con lectura simultánea |
 | 2 | Lectura de EMI directa (IOCTL) vs contador PDH | Comparar precisión, costo y los picos de 15–25 ms; Microsoft no recomienda los contadores de rendimiento para lecturas de alta frecuencia |
-| 3 | Comportamiento al volver de suspensión, con desborde de contadores y fuentes que desaparecen o reaparecen | Suspender y reanudar con el recolector corriendo; cerrar HWiNFO a mitad de la lectura |
-| 4 | Enumerar instancias de Energy Meter en lugar de usar `RAPL_Package0_PKG` fijo | `PdhExpandWildCardPathW`; probar en Windows en otro idioma |
-| 5 | Disponibilidad en otras PCs: Intel, Ryzen más viejos, notebooks, Windows 10, máquinas virtuales | Correr el `.exe` del spike en equipos prestados |
+| 3 | Comportamiento al volver de suspensión y al cerrar HWiNFO a mitad de la lectura | El código ya lo contempla (intervalos largos sin energía, datos viejos descartados); falta probarlo |
+| 4 | ~~Enumerar instancias de Energy Meter~~ | Hecho: se leen todas con `PdhGetFormattedCounterArrayW` y el nombre en inglés. Falta probar en Windows en otro idioma |
+| 5 | Disponibilidad en otras PCs: Intel, Ryzen más viejos, notebooks, Windows 10, máquinas virtuales | Correr `sensor-probe diagnose` en equipos prestados y juntar los informes |
 | 6 | Varias GPU (iGPU + dGPU) sin doble conteo | Equipo con iGPU activa |
 | 7 | Huella sostenida del recolector durante 30–60 min | Contadores de proceso |
-| 8 | Detección de hardware sin admin (SMBIOS, adaptadores de video, discos) | En esta PC, `Win32_PhysicalMemory` devolvió campos vacíos: probar `GetSystemFirmwareTable` |
+| 8 | ~~Detección de hardware sin admin~~ | Hecho en esta PC: RAM, placa madre, discos y GPU |
 | 9 | ADLX en GPU AMD e interfaz equivalente en Intel | Requiere hardware AMD/Intel |
+| 10 | Enchufe inteligente | Probar con un Shelly o un Tasmota real; el formato sale de su documentación |
+| 11 | Consumos típicos de ventiladores, discos, RAM y placa madre | Contrastar con un medidor de pared; hoy son aproximaciones propias |
 
 ## Correcciones a análisis externos
 
