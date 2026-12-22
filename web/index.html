@@ -114,7 +114,7 @@
         </section>
         <section class="stop" id="hello-gpu" data-look="gpu0" aria-labelledby="hello-gpu-title">
           <h3 id="hello-gpu-title" data-en="Its driver measures the video card">La placa de video la mide su driver</h3>
-          <p data-en="If it is an NVIDIA one, wattscope asks <b>NVML</b>, which comes with the driver. With other brands it is estimated: the share of its limit that Windows reports, times the limit that you fill in.">Si es NVIDIA, wattscope le pregunta a <b>NVML</b>, que viene con el driver. Con otras marcas se estima: el porcentaje de su límite que informa Windows, por el límite que cargás vos.</p>
+          <p data-en="If it is an NVIDIA one, wattscope asks <b>NVML</b>, which comes with the driver, and if it is an AMD one, <b>ADL</b>. With the rest it is estimated: the share of its limit that Windows reports, times the limit that you fill in.">Si es NVIDIA, wattscope le pregunta a <b>NVML</b>, que viene con el driver, y si es AMD, a <b>ADL</b>. Con el resto se estima: el porcentaje de su límite que informa Windows, por el límite que cargás vos.</p>
           <p class="hello-live" data-live="gpu"></p>
         </section>
         <section class="stop" id="hello-more" data-look="apart" aria-labelledby="hello-more-title">
@@ -220,6 +220,7 @@
             <path d="M19 13 14.5 22M29 13 33.5 22M24 28v9" stroke-width="4"/>
           </svg>
           <p data-en="Outlet">Enchufe</p>
+          <div class="screen" id="screen-box" hidden><svg class="icon" aria-hidden="true"><use href="#i-monitor"/></svg><b>Monitor</b><span id="screen-watts"></span></div>
         </div>
 
         <div class="seg">
@@ -576,6 +577,14 @@
               <p class="save"><button type="button" id="build-go" data-en="Build it on the drawing">Armarla en el dibujo</button></p>
             </div>
           </section>
+          <section class="set" id="monitor-field" aria-labelledby="monitor-title">
+            <div class="set-head"><h3 id="monitor-title">Monitor</h3><p data-en="It plugs in apart from the PC. With the watts of its specifications it is added to what comes from the outlet and to what it costs.">Se enchufa aparte de la PC. Con los watts de su ficha técnica se suma a lo que sale del enchufe y a lo que cuesta.</p></div>
+            <div class="set-body">
+              <ul class="monitors" id="monitors"></ul>
+              <details class="why"><summary data-en="Where are those watts?">¿Dónde figuran esos watts?</summary><p data-en="In its manual or on the page of the maker, as “power consumption” or “typical”, and sometimes on the label at the back. The energy label of Europe gives the same figure as kWh per 1000 hours. When Windows turns the screens off, it goes down to less than half a watt.">En su manual o en la página del fabricante, como «consumo» o «typical», y a veces en la etiqueta de atrás. La etiqueta de energía de Europa da el mismo número como kWh cada 1000 horas. Cuando Windows apaga las pantallas, baja a menos de medio watt.</p></details>
+              <p class="set-status" role="status"></p>
+            </div>
+          </section>
           <section class="set" id="plug-field" aria-labelledby="plug-title">
             <div class="set-head"><h3 id="plug-title" data-en="Smart plug">Enchufe inteligente</h3><p data-en="The only way to measure the real total.">La única forma de medir el total real.</p></div>
             <div class="set-body">
@@ -854,7 +863,7 @@
             </details>
             <details>
               <summary data-en="Is the total what I will pay?">¿El total es lo que voy a pagar?</summary>
-              <p data-en="The range at the outlet is a good approximation of what the PC uses, and it gets smaller if you choose your power supply. It does not count the monitor or the speakers. To know the real number you need a smart plug.">El rango del enchufe es una buena aproximación de lo que usa la PC, y se achica si elegís tu fuente. No cuenta el monitor ni los parlantes. Para saber el número real hace falta un enchufe inteligente.</p>
+              <p data-en="The range at the outlet is a good approximation of what the PC uses, and it gets smaller if you choose your power supply. It counts the monitor only if you fill in its watts in <a href='#monitor-field'>Your PC</a>, and not the speakers. To know the real number you need a smart plug.">El rango del enchufe es una buena aproximación de lo que usa la PC, y se achica si elegís tu fuente. Cuenta el monitor solo si cargás sus watts en <a href="#monitor-field">Tu PC</a>, y no los parlantes. Para saber el número real hace falta un enchufe inteligente.</p>
             </details>
             <details>
               <summary data-en="How do I know what one kWh costs me?">¿Cómo sé cuánto me cuesta un kWh?</summary>

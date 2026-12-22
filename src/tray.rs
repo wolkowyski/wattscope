@@ -4,10 +4,12 @@
 use std::cell::RefCell;
 use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::Power::{POWERBROADCAST_SETTING, RegisterPowerSettingNotification};
 use windows_sys::Win32::System::Registry::{
     HKEY_CURRENT_USER, REG_SZ, RegDeleteKeyValueW, RegSetKeyValueW,
 };
@@ -17,23 +19,27 @@ use windows_sys::Win32::UI::Shell::{
     NIM_SETVERSION, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu,
-    DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos, GetMessageW, HICON, LoadIconW,
-    MB_ICONERROR, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, MessageBoxW, PostMessageW,
-    PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SM_CXSMICON, SetForegroundWindow,
-    SetMenuDefaultItem, SetTimer, TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP, WM_CLOSE, WM_COMMAND,
-    WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION, WM_TIMER, WM_USER, WNDCLASSW,
+    AppendMenuW, CreatePopupMenu, CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW,
+    DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos,
+    GetMessageW, HICON, LoadIconW, MB_ICONERROR, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING,
+    MSG, MessageBoxW, PBT_POWERSETTINGCHANGE, PostMessageW, PostQuitMessage, RegisterClassW,
+    RegisterWindowMessageW, SM_CXSMICON, SetForegroundWindow, SetMenuDefaultItem, SetTimer,
+    TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY,
+    WM_ENDSESSION, WM_POWERBROADCAST, WM_TIMER, WM_USER, WNDCLASSW,
 };
+use windows_sys::core::GUID;
 
 use crate::badge;
 use crate::collector::{Hub, Summary};
 use crate::estimate::Range;
 use crate::lang::number;
 use crate::say;
-use crate::win::{currency_sign, registry_number, registry_string, wide};
+use crate::win::{SCREENS_OFF, currency_sign, registry_number, registry_string, wide};
 
 const WM_TRAY: u32 = WM_APP + 1;
 const NIN_SELECT: u32 = WM_USER;
+/// `GUID_CONSOLE_DISPLAY_STATE`: whether the screens are on.
+const SCREENS: GUID = GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
 const NIN_KEYSELECT: u32 = WM_USER + 1;
 /// Someone clicked on a notice.
 const NIN_BALLOONUSERCLICK: u32 = WM_USER + 5;
@@ -108,6 +114,7 @@ pub fn run(hub: &'static Hub, url: String, welcome: bool) {
             tell(window, &title, &text);
         }
         SetTimer(window, 1, 2000, None);
+        RegisterPowerSettingNotification(window, &SCREENS, DEVICE_NOTIFY_WINDOW_HANDLE);
 
         let mut message: MSG = std::mem::zeroed();
         while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
@@ -292,6 +299,14 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
                 let [title, text] = notice.text();
                 tell(window, title, text);
             }
+        }
+        WM_POWERBROADCAST if w as u32 == PBT_POWERSETTINGCHANGE => {
+            let setting = unsafe { &*(l as *const POWERBROADCAST_SETTING) };
+            let same = |a: &GUID, b: &GUID| (a.data1, a.data4) == (b.data1, b.data4);
+            if same(&setting.PowerSetting, &SCREENS) {
+                SCREENS_OFF.store(setting.Data[0] == 0, Ordering::Relaxed); // 0 is off, 1 on and 2 dimmed
+            }
+            return 1;
         }
         WM_ENDSESSION if w != 0 => tray.hub.flush(),
         WM_DESTROY => {

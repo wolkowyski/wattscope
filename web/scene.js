@@ -288,7 +288,7 @@ const READINGS = {
     name: psuTitle() ?? (meta.portable ? L("Cargador", "Charger") : PART_NAMES.psu), watts: s.loss && (s.loss[0] + s.loss[1]) / 2, said: s.loss && `≈ ${fmtRange(s.loss)} ${L("en calor", "as heat")}`,
     use: meta.psu && s.total ? ((s.total[0] + s.total[1]) / 2 / meta.psu.watts) * 100 : null,
   }),
-  battery: () => ({ name: L("Batería", "Battery"), hint: L("wattscope todavía no lee cuánto entrega.", "wattscope does not read yet how much it delivers.") }),
+  battery: (i, s) => ({ name: L("Batería", "Battery"), watts: s.battery?.[0], hint: s.battery ? L(`Cargada al ${s.battery[1]} %`, `Charged to ${s.battery[1]} %`) : "" }),
 };
 const busiest = (g) => Math.max(0, ...g.engines.map((e) => e[1]));
 /* Colour scales. The one for watts is a square root, so that 5 W can be told from nothing next to 300 W. */
@@ -629,7 +629,7 @@ function wallOf(g) {
 function setFans(header, change) {
   const all = fanGroups(samples.at(-1)), own = all.filter((g) => g.header === header).map((g) => ({ ...g, lights: isLit(g) }));
   const kept = all.filter((g) => g.header !== header && g.said);
-  choose({ fans: [...kept, ...change(own)].map((g) => `${g.header}|${g.count}|${g.place}|${g.lights ? g.colour || 1 : 0}${g.flow ? `|${g.flow}` : ""}`).join(";") });
+  choose({ fans: writeFans([...kept, ...change(own)]) });
 }
 function addFan(header, place, step) {
   const s = samples.at(-1), all = fanGroups(s), own = all.filter((g) => g.header === header), here = own.find((g) => wallOf(g) === place);
@@ -643,7 +643,7 @@ function addFan(header, place, step) {
   setFans(header, (groups) => {
     const g = groups.find((x) => wallOf(x) === place);
     if (g) g.count = Math.min(g.count + step, 12);
-    else groups.push({ header, place, count: 1, lights: groups[0]?.lights ?? meta.config.lights !== "off", colour: groups[0]?.colour });
+    else groups.push({ header, place, count: 1, lights: groups[0]?.lights ?? meta.config.lights !== "off", colour: groups[0]?.colour, label: groups[0]?.label });
     return groups.filter((x) => x.count > 0);
   });
 }
@@ -700,6 +700,13 @@ function renderBuilder(s) {
   const lit = own.some(isLit), tinted = own.find((g) => g.colour)?.colour, tint = act(el("input", { type: "color", value: tinted || "#2fa8ff", ariaLabel: L("Color de las luces de este conector", "Colour of the lights of this header") }), "own-colour");
   const dye = (value) => setFans(scene.header, (list) => list.map((g) => ({ ...g, colour: value })));
   tint.addEventListener("input", () => dye(tint.value));
+  // What their label says: the same for all the ones of a header, which are usually equal.
+  const written = own.find((g) => g.label?.some(Boolean))?.label ?? ["", "", ""];
+  const labels = [[L("Motor (A)", "Motor (A)"), 5, 0.01], [L("RPM máx.", "Max. RPM"), 20000, 1], ...(lit ? [[L("Luces (A)", "Lights (A)"), 5, 0.01]] : [])].map(([text, max, step], k) => {
+    const input = act(el("input", { type: "number", min: step, max, step, inputMode: "decimal", value: written[k] }), `label-${k}`);
+    input.addEventListener("change", () => { if (input.validity.valid) setFans(scene.header, (list) => list.map((g) => ({ ...g, label: [0, 1, 2].map((i) => i === k ? input.value : g.label?.[i] ?? "") }))); });
+    return el("label", { className: "field" }, el("span", {}, text), input);
+  });
   const cards = meta.gpus.length;
   builder.replaceChildren(
     pick("case", L("Gabinete", "Case"), [["", "Mid tower"], ["full", "Full tower"], ["dual", L("Pecera", "Fish tank")], ["mini", L("Chico", "Small")]], config.case),
@@ -712,7 +719,8 @@ function renderBuilder(s) {
       el("label", { className: "field" }, el("span", {}, L("Conector de la placa madre", "Header of the motherboard")), select),
       ...(water || pump ? [check("pump", L("Ahí va la bomba, no ventiladores", "The pump is there, not fans"), pump, (on) => setFans(scene.header, () => [{ header: scene.header, count: 1, place: on ? "pump" : "front", lights: false }]))] : []),
       ...(pump ? [] : places), ...(count ? [check("lit", L("Tienen luces", "They have lights"), lit, (on) => setFans(scene.header, (list) => list.map((g) => ({ ...g, lights: on })))),
-        ...(lit ? [el("div", { className: "check" }, check("own", L("De un color propio", "In a colour of their own"), !!tinted, (on) => dye(on ? tint.value : "")), ...(tinted ? [tint] : []))] : [])] : [])),
+        ...(lit ? [el("div", { className: "check" }, check("own", L("De un color propio", "In a colour of their own"), !!tinted, (on) => dye(on ? tint.value : "")), ...(tinted ? [tint] : []))] : []),
+        el("p", { className: "aside" }, L("Lo que dice su etiqueta, si la tenés a mano: el motor va a 12 V y las luces a 5 V. Con eso el margen se achica.", "What their label says, if you have it at hand: the motor goes at 12 V and the lights at 5 V. With that the margin gets smaller.")), el("div", { className: "fields labels" }, ...labels)] : [])),
     pick("skin", L("Color del gabinete", "Colour of the case"), [["", L("Negro", "Black")], ["white", L("Blanco", "White")]], config.skin),
     pick("lights", L("Luces", "Lights"), [["", L("Arcoíris", "Rainbow")], ["#", L("Un color", "One colour")], ["off", L("Apagadas", "Off")]], lights),
     ...(lights === "#" ? [el("label", { className: "check" }, colour, L("Elegir el color", "Choose the colour"))] : []),

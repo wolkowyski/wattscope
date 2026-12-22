@@ -27,6 +27,7 @@ mod peaks;
 mod plug;
 mod programs;
 mod psu;
+mod radeon;
 mod running;
 mod session;
 mod sources;

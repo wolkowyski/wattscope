@@ -9,6 +9,13 @@ use windows_sys::Wdk::Graphics::Direct3D::{
     D3DKMTQueryAdapterInfo, KMTQAITYPE_ADAPTERPERFDATA, KMTQAITYPE_ADAPTERREGISTRYINFO,
     KMTQAITYPE_GETSEGMENTSIZE, KMTQAITYPE_NODEPERFDATA, KMTQUERYADAPTERINFOTYPE,
 };
+use windows_sys::Win32::Devices::Display::{
+    DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_MODE_INFO,
+    DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL,
+    DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED,
+    DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_TARGET_DEVICE_NAME, DisplayConfigGetDeviceInfo,
+    QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
+};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE, LUID};
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
@@ -391,6 +398,56 @@ impl Adapter {
     }
 }
 
+/// The names of the monitors that are connected, except the screen of a laptop, which its battery
+/// feeds. Two equal ones get a number.
+pub fn monitors() -> Vec<String> {
+    const OF_LAPTOPS: [i32; 4] = [
+        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL,
+        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS,
+        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED,
+        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED,
+    ];
+    let mut paths = [DISPLAYCONFIG_PATH_INFO::default(); 32];
+    let mut modes = [DISPLAYCONFIG_MODE_INFO::default(); 96];
+    let (mut path_count, mut mode_count) = (paths.len() as u32, modes.len() as u32);
+    let status = unsafe {
+        QueryDisplayConfig(
+            QDC_ONLY_ACTIVE_PATHS,
+            &mut path_count,
+            paths.as_mut_ptr(),
+            &mut mode_count,
+            modes.as_mut_ptr(),
+            std::ptr::null_mut(),
+        )
+    };
+    if status != 0 {
+        return Vec::new();
+    }
+    let mut names: Vec<String> = Vec::new();
+    for path in &paths[..path_count as usize] {
+        let mut target = DISPLAYCONFIG_TARGET_DEVICE_NAME::default();
+        target.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+        target.header.size = std::mem::size_of_val(&target) as u32;
+        target.header.adapterId = path.targetInfo.adapterId;
+        target.header.id = path.targetInfo.id;
+        let status = unsafe { DisplayConfigGetDeviceInfo(&mut target.header) };
+        if status != 0 || OF_LAPTOPS.contains(&target.outputTechnology) {
+            continue;
+        }
+        let name = from_wide(&target.monitorFriendlyDeviceName);
+        let name = if name.is_empty() { "Monitor" } else { &name };
+        names.push(one_more(&names, &name.replace(['|', ';'], " ")));
+    }
+    names
+}
+
+/// `name`, or `name 2` and so on if it is already there.
+fn one_more(names: &[String], name: &str) -> String {
+    let all = std::iter::once(name.to_string()).chain((2..).map(|n| format!("{name} {n}")));
+    let mut free = all.filter(|each| !names.contains(each));
+    free.next().unwrap()
+}
+
 pub fn dedicated_gpus() -> Vec<Adapter> {
     // Integrated GPUs only reserve a little memory, and the CPU package already includes them.
     const MIN_DEDICATED_BYTES: u64 = 1536 << 20;
@@ -463,6 +520,15 @@ mod tests {
             &[0u8][..]
         });
         s
+    }
+
+    #[test]
+    fn equal_monitors_get_a_number() {
+        let mut names: Vec<String> = Vec::new();
+        for name in ["LG", "Dell", "LG", "LG"] {
+            names.push(one_more(&names, name));
+        }
+        assert_eq!(names, ["LG", "Dell", "LG 2", "LG 3"]);
     }
 
     #[test]

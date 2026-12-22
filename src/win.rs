@@ -1,6 +1,7 @@
 //! Small helpers shared by the modules that talk to Windows.
 
 use std::ffi::c_void;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
@@ -16,7 +17,8 @@ use windows_sys::Win32::System::Performance::{
     PdhOpenQueryW,
 };
 use windows_sys::Win32::System::Power::{
-    CallNtPowerInformation, GetSystemPowerStatus, SYSTEM_POWER_STATUS, SystemExecutionState,
+    CallNtPowerInformation, GetSystemPowerStatus, SYSTEM_BATTERY_STATE, SYSTEM_POWER_STATUS,
+    SystemBatteryState, SystemExecutionState,
 };
 use windows_sys::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_READ, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey,
@@ -172,6 +174,50 @@ pub fn on_battery() -> bool {
     unsafe { GetSystemPowerStatus(&mut status) != 0 && status.ACLineStatus == 0 }
 }
 
+/// Whether Windows turned the screens off to save power. The window of the tray is told about it.
+pub static SCREENS_OFF: AtomicBool = AtomicBool::new(false);
+
+/// The battery of a laptop.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Battery {
+    /// What it gives, which is all that the laptop uses. None while it is plugged in.
+    pub watts: Option<f64>,
+    /// How full it is, from 0 to 100.
+    pub percent: f64,
+}
+
+impl Battery {
+    /// None without a battery.
+    pub fn read() -> Option<Self> {
+        let mut state = SYSTEM_BATTERY_STATE::default();
+        let status = unsafe {
+            CallNtPowerInformation(
+                SystemBatteryState,
+                std::ptr::null(),
+                0,
+                (&raw mut state).cast(),
+                std::mem::size_of::<SYSTEM_BATTERY_STATE>() as u32,
+            )
+        };
+        if status == 0 { Self::of(&state) } else { None }
+    }
+
+    fn of(state: &SYSTEM_BATTERY_STATE) -> Option<Self> {
+        if state.BatteryPresent == 0 || state.MaxCapacity == 0 {
+            return None;
+        }
+        // Milliwatts, below zero while it gives them. Windows says 0x80000000 when it does not know.
+        let rate = state.Rate as i32;
+        let away = state.Discharging != 0 && state.AcOnLine == 0;
+        let known = away && rate < 0 && rate != i32::MIN;
+        let percent = f64::from(state.RemainingCapacity) / f64::from(state.MaxCapacity) * 100.0;
+        Some(Self {
+            watts: known.then(|| -f64::from(rate) / 1000.0),
+            percent: percent.min(100.0),
+        })
+    }
+}
+
 /// Reads a string value from the registry.
 pub fn registry_string(root: HKEY, key: &str, value: &str) -> Option<String> {
     let (key, value) = (wide(key), wide(value));
@@ -320,4 +366,36 @@ impl Drop for CounterArray {
 unsafe fn from_pwstr(p: *const u16) -> String {
     let len = (0..).take_while(|&i| unsafe { *p.add(i) } != 0).count();
     String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(p, len) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_battery_only_counts_while_it_gives() {
+        let on = SYSTEM_BATTERY_STATE {
+            BatteryPresent: 1,
+            Discharging: 1,
+            MaxCapacity: 50_000,
+            RemainingCapacity: 40_000,
+            Rate: -12_345_i32 as u32,
+            ..Default::default()
+        };
+        let read = Battery::of(&on).unwrap();
+        assert_eq!((read.watts, read.percent), (Some(12.345), 80.0));
+        let unknown = SYSTEM_BATTERY_STATE {
+            Rate: 0x8000_0000,
+            ..on
+        };
+        assert_eq!(Battery::of(&unknown).unwrap().watts, None);
+        let plugged = SYSTEM_BATTERY_STATE {
+            AcOnLine: 1,
+            Discharging: 0,
+            Rate: 30_000,
+            ..on
+        };
+        assert_eq!(Battery::of(&plugged).unwrap().watts, None);
+        assert_eq!(Battery::of(&SYSTEM_BATTERY_STATE::default()), None);
+    }
 }

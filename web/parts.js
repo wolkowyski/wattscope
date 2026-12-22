@@ -128,8 +128,8 @@ const PANELS = {
 
   gpu(stage, index) {
     const engines = el("div", { className: "gauges" }), gauges = [], memory = el("div", { className: "vram" }), blocks = [];
-    const vram = el("p", { className: "stage-label" }), shared = gauge(L("Memoria compartida", "Shared memory"));
-    stage.append(el("div", { className: "split" }, engines, el("div", {}, vram, memory, shared.node)));
+    const vram = el("p", { className: "stage-label" }), shared = gauge(L("Memoria compartida", "Shared memory")), limit = gauge(L("Límite de consumo", "Power limit"));
+    stage.append(el("div", { className: "split" }, engines, el("div", {}, vram, memory, shared.node, limit.node)));
     return (s, part) => {
       const g = detail?.gpus[index];
       const list = g?.engines ?? [];
@@ -145,13 +145,18 @@ const PANELS = {
       setText(vram, g ? L(`Memoria de video: ${gb(g.vram[0])} de ${gb(g.vram[1])}`, `Video memory: ${gb(g.vram[0])} of ${gb(g.vram[1])}`) : "");
       shared.node.hidden = !g;
       if (g) shared.set(g.shared[0] / g.shared[1], gb(g.shared[0]));
+      limit.node.hidden = !g?.limit || part.watts == null;
+      if (g?.limit) limit.set(part.watts / g.limit, `${nf0.format(part.watts)} ${L("de", "of")} ${nf0.format(g.limit)} W`);
       return {
         title: meta.gpus[index],
         facts: [[L("Temperatura", "Temperature"), celsius(g?.temp)], [L("Frecuencia", "Clock"), g?.mhz ? `${nf0.format(g.mhz)} MHz` : "—"],
           g?.rpm && [L("Ventiladores", "Fans"), `${nf0.format(g.rpm)} RPM`],
+          g?.limit && [L("Le queda", "Room to spare"), `${nf0.format(Math.max(g.limit - (part.watts ?? 0), 0))} W`],
           g?.hot && [L("Punto más caliente", "Hot spot"), celsius(g.hot)], g?.mem_temp && [L("Memoria de video", "Video memory"), celsius(g.mem_temp)]],
         note: [
           part.note,
+          g?.brake === "heat" && L("Ahora la frena la temperatura: con mejor refrigeración rendiría más.", "Right now the temperature holds it back: with better cooling it would do more."),
+          g?.brake === "power" && L("Ahora la frena su límite de consumo, que es lo normal cuando trabaja a fondo.", "Right now its power limit holds it back, which is usual at full work."),
           L(`Cada bloque es ${step} GB de memoria. La compartida es RAM común que la placa toma prestada.`, `Each block is ${step} GB of memory. The shared one is ordinary RAM that the card borrows.`),
           L("Las placas no informan el uso de cada núcleo, sino el de cada motor.", "Cards do not report the usage of each core, but of each engine."),
         ],
@@ -249,7 +254,8 @@ const PANELS = {
         facts: [],
         note: [
           !meta.config.fans && headers > 0 && L("Se cuenta uno por conector: si tenés varios en cadena, ponelos en «Armar».", "One per header is counted: if you have several in a chain, add them in “Build”."),
-          L("El consumo de un ventilador crece con el cubo de su velocidad. El rango cubre las fichas de modelos comunes de 120 y 140 mm, así sirve para cualquier marca.", "The consumption of a fan grows with the cube of its speed. The range covers the datasheets of common 120 and 140 mm models, so it works for any brand."),
+          L("El consumo de un ventilador crece con el cubo de su velocidad. El rango cubre las fichas de modelos comunes de 120 y 140 mm, y las luces según su color.", "The consumption of a fan grows with the cube of its speed. The range covers the datasheets of common 120 and 140 mm models, and the lights by their colour."),
+          !remote && !groups.some((g) => g.label?.some(Boolean)) && L("Para achicarlo, copiá en «Armar» lo que dice la etiqueta de los tuyos.", "To make it smaller, copy in “Build” what the label of yours says."),
         ],
       };
     };
@@ -422,9 +428,10 @@ function guessPlace(header, i) {
   return ["front", "rear", "front", "top", "bottom"][i % 5];
 }
 const readFans = (text) => (text || "").split(";").filter(Boolean).map((group) => {
-  const [header, count, place, lights, flow] = group.split("|");
-  return { header, count: Number(count), place, lights: lights !== "0", colour: lights[0] === "#" ? lights : "", flow, said: true };
+  const [header, count, place, lights, flow = "", motor = "", most = "", leds = ""] = group.split("|");
+  return { header, count: Number(count), place, lights: lights !== "0", colour: lights[0] === "#" ? lights : "", flow, label: [motor, most, leds], said: true };
 });
+const writeFans = (groups) => groups.map((g) => [g.header, g.count, g.place, g.lights ? g.colour || 1 : 0, g.flow ?? "", ...(g.label ?? [])].join("|").replace(/\|+$/, "")).join(";");
 /** The headers that HWiNFO sees, with what the user said of each one, and the fans that only the user knows. A chain that goes through several walls of the case is several groups with the same header. */
 function fanGroups(s) {
   const own = readFans(meta.config.fans);

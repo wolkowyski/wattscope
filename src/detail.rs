@@ -8,7 +8,7 @@ use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORY
 
 use crate::inventory::{Adapter, Disk, RamModule, Smbios};
 use crate::json;
-use crate::sources::HwinfoReading;
+use crate::sources::{CardLimit, HwinfoReading};
 use crate::win::CounterArray;
 
 const MB: f64 = 1024.0 * 1024.0;
@@ -49,9 +49,11 @@ impl Detail {
     }
 
     /// `adapters` follow the order of the cards on the page; None if Windows does not list it.
+    /// `limits` are the ones of the first cards, the NVIDIA ones.
     pub fn json(
         &mut self,
         adapters: &[Option<Adapter>],
+        limits: &[CardLimit],
         smbios: &Smbios,
         disks: &[Disk],
         hwinfo: &HwinfoReading,
@@ -59,7 +61,7 @@ impl Detail {
         format!(
             r#"{{"cpu":{},"gpus":{},"ram":{},"disks":{},"board":{}}}"#,
             self.cpu(hwinfo),
-            self.gpus(adapters, hwinfo),
+            self.gpus(adapters, limits, hwinfo),
             self.ram(smbios, hwinfo),
             self.disks(disks, hwinfo),
             json::list(
@@ -94,13 +96,19 @@ impl Detail {
         )
     }
 
-    fn gpus(&self, adapters: &[Option<Adapter>], hwinfo: &HwinfoReading) -> String {
+    fn gpus(
+        &self,
+        adapters: &[Option<Adapter>],
+        limits: &[CardLimit],
+        hwinfo: &HwinfoReading,
+    ) -> String {
         let (engines, dedicated, shared) = (
             read(&self.engines),
             read(&self.dedicated),
             read(&self.shared),
         );
-        json::list(adapters.iter().map(|adapter| {
+        json::list(adapters.iter().enumerate().map(|(i, adapter)| {
+            let limit = limits.get(i).copied().unwrap_or_default();
             let Some(a) = adapter else {
                 return "null".into();
             };
@@ -115,7 +123,7 @@ impl Detail {
             };
             let state = a.state();
             format!(
-                r#"{{"engines":{},"vram":[{:.0},{:.0}],"shared":[{:.0},{:.0}],"temp":{},"hot":{},"mem_temp":{},"rpm":{},"mhz":{},"max_mhz":{}}}"#,
+                r#"{{"engines":{},"vram":[{:.0},{:.0}],"shared":[{:.0},{:.0}],"temp":{},"hot":{},"mem_temp":{},"rpm":{},"mhz":{},"max_mhz":{},"limit":{},"brake":{}}}"#,
                 json::list(
                     engine_usage(engines.iter().filter(|(name, _)| a.owns(name)))
                         .iter()
@@ -131,6 +139,8 @@ impl Detail {
                 json::number(state.fan_rpm, 0),
                 json::number(state.mhz, 0),
                 json::number(state.max_mhz, 0),
+                json::number(limit.watts, 0),
+                json::text_or_null(limit.brake),
             )
         }))
     }

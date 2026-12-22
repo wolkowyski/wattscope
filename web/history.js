@@ -8,7 +8,7 @@ $("kind").querySelector(`[value="${kind}"]`).checked = true;
 /** What each group of `Ledger` is called and painted with. */
 const GROUPS = [
   { name: "CPU", color: "--cpu" }, { name: "GPU", color: "--gpu" }, { name: "RAM", color: "--ram" },
-  { name: L("Resto y fuente", "Rest and supply"), color: "--others" },
+  { get name() { return meta?.config.monitors ? L("Resto, fuente y monitor", "Rest, supply and monitor") : L("Resto y fuente", "Rest and supply"); }, color: "--others" },
   { name: L("Sin separar", "Not told apart"), color: "--ink-2" },
 ];
 const MARGIN = { l: 52, r: 8, t: 12, b: 26 };

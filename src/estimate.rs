@@ -4,7 +4,7 @@
 use std::iter::Sum;
 use std::ops::{Add, Mul};
 
-use crate::config::{FanGroup, Place};
+use crate::config::{FanGroup, Label, Monitor, Place};
 use crate::inventory::{Disk, DiskKind, RamModule};
 
 /// Watts, from the least to the most it can reasonably be.
@@ -91,6 +91,44 @@ pub fn fan(rpm: f64) -> Range {
 
 /// A fan at an ordinary speed, when nothing reports it.
 const UNSEEN_FAN: Range = Range::new(0.3, 1.5);
+/// The volts of a motor and of its lights.
+const MOTOR_V: f64 = 12.0;
+const LIGHTS_V: f64 = 5.0;
+
+/// A fan whose label is known. Its amperes are the ones at full speed, and makers round them up:
+/// the same model can declare almost twice as many at most as in ordinary use.
+fn labelled_fan(rpm: Option<f64>, label: Label) -> Range {
+    let usual = rpm.map_or(UNSEEN_FAN, fan);
+    let Some(rated) = label.motor.map(|a| a * MOTOR_V) else {
+        return usual;
+    };
+    match rpm.zip(label.rpm) {
+        Some((rpm, most)) => {
+            let turning = rated * (rpm / most).min(1.0).powi(3);
+            Range::new(turning * 0.5, (turning + 0.5).min(rated))
+        }
+        // It cannot use more than what it declares, and nothing else is known.
+        None => Range::new(usual.lo.min(rated), usual.hi.min(rated)),
+    }
+}
+
+/// How much of the light of full white a colour has. Each LED has three, and the lights that go
+/// through all the colours have on average half of them on.
+fn share_of_white(colour: Option<&str>) -> f64 {
+    let channel = |i: usize| {
+        let digits = colour?.get(1 + 2 * i..3 + 2 * i)?;
+        u8::from_str_radix(digits, 16).ok().map(f64::from)
+    };
+    let sum: Option<f64> = (0..3).map(channel).sum();
+    sum.map_or(0.5, |sum| sum / 765.0)
+}
+
+/// What the lights of a fan use: from a dim colour to all of its brightness, which nobody reports.
+fn lights(label: Label, colour: Option<&str>) -> Range {
+    let white = label.lights.map_or(LIGHTS.hi, |a| a * LIGHTS_V);
+    let hi = white * share_of_white(colour);
+    Range::new(LIGHTS.lo.min(hi), hi)
+}
 /// Between one and six of them, when nobody said how many there are.
 pub const UNKNOWN_FANS: Range = Range::new(0.3, 9.0);
 /// From slowed down to the maximum that makers declare for a closed loop's pump.
@@ -100,12 +138,43 @@ const LIGHTS: Range = Range::new(0.2, 2.5);
 
 /// Two light strips along the glass, 0.8 m in all: from a dim colour to the 12 W per metre that the
 /// ones with the most LEDs declare. One with 30 per metre was measured at 4.1 W, all in white.
-pub const STRIPS: Range = Range::new(0.3, 9.6);
+const STRIPS: Range = Range::new(0.3, 9.6);
+
+pub fn strips(colour: Option<&str>) -> Range {
+    Range::new(
+        STRIPS.lo,
+        (STRIPS.hi * share_of_white(colour)).max(STRIPS.lo),
+    )
+}
+
+/// Off or asleep, every monitor that is sold today declares less than half a watt.
+const MONITOR_ASLEEP: Range = Range::new(0.0, 0.5);
+
+/// Around what its specifications say. With little brightness it uses less than the usual figure:
+/// how much less, makers do not say, and half is our own margin. The maximum is 25 to 40 % more in
+/// the ones that declare both.
+pub fn monitor(monitor: &Monitor, on: bool) -> Range {
+    if !on {
+        return MONITOR_ASLEEP;
+    }
+    let most = monitor.max_w.unwrap_or(monitor.normal_w * 1.4);
+    Range::new(monitor.normal_w * 0.5, most.max(monitor.normal_w))
+}
 
 /// Fans and pump. `seen` has the name and RPM of each header of the motherboard that HWiNFO sees
 /// spinning; `groups` is what the user said about them, because several fans can hang from the
-/// same header. None if nobody knows anything about them.
-pub fn cooling(groups: &[FanGroup], seen: &[(String, f64)], water: bool) -> Option<Range> {
+/// same header, and `colour` is the one of the lights of the PC. None if nobody knows anything
+/// about them.
+pub fn cooling(
+    groups: &[FanGroup],
+    seen: &[(String, f64)],
+    water: bool,
+    colour: Option<&str>,
+) -> Option<Range> {
+    let lit = |g: &FanGroup| {
+        let each = lights(g.label, g.colour.as_deref().or(colour));
+        each * if g.lights { g.fans() } else { 0.0 }
+    };
     let nobody_said = groups.is_empty() && seen.is_empty();
     if nobody_said && !water {
         return None;
@@ -115,7 +184,7 @@ pub fn cooling(groups: &[FanGroup], seen: &[(String, f64)], water: bool) -> Opti
         let chain = groups.iter().filter(|g| g.is_header(name));
         let all = chain.map(|g| match g.place {
             Place::Pump => PUMP,
-            _ => fan(*rpm) * g.fans() + g.lights(LIGHTS),
+            _ => labelled_fan(Some(*rpm), g.label) * g.fans() + lit(g),
         });
         all.reduce(Range::add).unwrap_or(fan(*rpm))
     });
@@ -125,8 +194,8 @@ pub fn cooling(groups: &[FanGroup], seen: &[(String, f64)], water: bool) -> Opti
         .map(|g| match g.place {
             Place::Pump => PUMP,
             // HWiNFO sees the others spin and not this one: it is stopped.
-            _ if !seen.is_empty() && !g.header.is_empty() => g.lights(LIGHTS),
-            _ => UNSEEN_FAN * g.fans() + g.lights(LIGHTS),
+            _ if !seen.is_empty() && !g.header.is_empty() => lit(g),
+            _ => labelled_fan(None, g.label) * g.fans() + lit(g),
         });
     let pump = water && !groups.iter().any(|g| g.place == Place::Pump);
     let rest = [nobody_said.then_some(UNKNOWN_FANS), pump.then_some(PUMP)];
@@ -146,6 +215,12 @@ pub fn ram_module(module: &RamModule) -> Range {
 /// its own sensor does not see.
 pub fn motherboard(cpu_w: f64) -> Range {
     Range::new(8.0 + cpu_w * 0.05, 20.0 + cpu_w * 0.15)
+}
+
+/// A Radeon that only tells what its chip uses: with the memory and the regulators, the same card
+/// was measured at 17 % more.
+pub fn around_the_chip(watts: f64) -> Range {
+    Range::new(watts * 1.1, watts * 1.3)
 }
 
 /// Windows gives the share of the limit; against an NVIDIA sensor it was within 5 %.
@@ -191,12 +266,13 @@ mod tests {
             count,
             place,
             lights,
-            colour: None,
+            colour: Some("#ffffff".into()),
             out: None,
+            label: Label::default(),
         };
         let seen = [("CPU".to_string(), 1000.0), ("System 1".into(), 1000.0)];
-        assert_eq!(cooling(&[], &[], false), None);
-        assert_eq!(cooling(&[], &seen, false), Some(fan(1000.0) * 2.0));
+        assert_eq!(cooling(&[], &[], false, None), None);
+        assert_eq!(cooling(&[], &seen, false, None), Some(fan(1000.0) * 2.0));
         let groups = [
             group("CPU", 2, Place::Top, false),
             group("CPU", 1, Place::Rear, false),
@@ -205,11 +281,53 @@ mod tests {
             group("", 4, Place::Side, false),        // hangs from a hub that nobody reads
         ];
         let all = fan(1000.0) * 3.0 + PUMP + LIGHTS * 2.0 + UNSEEN_FAN * 4.0;
-        let found = cooling(&groups, &seen, true).unwrap();
+        let found = cooling(&groups, &seen, true, None).unwrap();
         assert!((found.lo - all.lo).abs() < 1e-9 && (found.hi - all.hi).abs() < 1e-9);
         // With HWiNFO closed they are still there, at an unknown speed.
-        let dark = cooling(&groups[..2], &[], true).unwrap();
+        let dark = cooling(&groups[..2], &[], true, None).unwrap();
         assert_eq!(dark, UNSEEN_FAN * 3.0 + PUMP);
+    }
+
+    #[test]
+    fn a_label_makes_the_margin_smaller() {
+        // A Seasonic MagFlow declares 0.10 A in ordinary use and 0.18 A at most, at 12 V.
+        let label = Label {
+            motor: Some(0.18),
+            rpm: Some(2000.0),
+            lights: Some(0.4),
+        };
+        let full = labelled_fan(Some(2000.0), label);
+        assert!(full.lo <= 1.2 && (full.hi - 2.16).abs() < 1e-9, "{full:?}");
+        let slow = labelled_fan(Some(1000.0), label);
+        assert!(
+            slow.hi < fan(1000.0).hi && slow.lo > fan(1000.0).lo,
+            "{slow:?}"
+        );
+        // Without its highest speed, it only says what it cannot go over.
+        let no_rpm = Label { rpm: None, ..label };
+        assert_eq!(labelled_fan(Some(3000.0), no_rpm).hi, 0.18 * 12.0);
+        assert_eq!(labelled_fan(None, Label::default()), UNSEEN_FAN);
+
+        let most = |colour| lights(label, colour).hi;
+        assert_eq!((most(Some("#ffffff")), most(None)), (2.0, 1.0));
+        assert!((most(Some("#ff0000")) - 2.0 / 3.0).abs() < 1e-9);
+        assert_eq!(lights(label, Some("#000000")), Range::new(0.0, 0.0));
+    }
+
+    #[test]
+    fn a_monitor_stays_around_its_specifications() {
+        let benq = Monitor {
+            name: "BenQ GW2790T".into(),
+            normal_w: 25.0,
+            max_w: Some(35.0),
+        };
+        assert_eq!(monitor(&benq, true), Range::new(12.5, 35.0));
+        let unknown = Monitor {
+            max_w: None,
+            ..benq
+        };
+        assert_eq!(monitor(&unknown, true).hi, 35.0);
+        assert!(monitor(&unknown, false).hi <= 0.5);
     }
 
     #[test]

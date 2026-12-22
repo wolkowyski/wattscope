@@ -6,9 +6,10 @@ use std::time::Duration;
 
 use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 
-use crate::inventory::{cpu_name, dedicated_gpus, disks, smbios};
+use crate::inventory::{cpu_name, dedicated_gpus, disks, monitors, smbios};
+use crate::radeon::Radeon;
 use crate::sources::{CpuEnergyMeter, DiskActivity, Hwinfo, Nvml};
-use crate::win::registry_string;
+use crate::win::{Battery, registry_string};
 
 const WINDOWS_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
 const CPU_KEY: &str = r"HARDWARE\DESCRIPTION\System\CentralProcessor\0";
@@ -72,6 +73,13 @@ pub fn report() -> String {
         }
         Err(e) => lines.push(format!("- NVML not available: {e}")),
     }
+    match Radeon::open() {
+        Ok(radeon) => {
+            let names = radeon.names();
+            lines.extend(names.map(|n| format!("- ADL, {n}: {:?}", radeon.watts(n, 0))));
+        }
+        Err(e) => lines.push(format!("- ADL not available: {e}")),
+    }
     for a in dedicated_gpus() {
         let share = a
             .state()
@@ -90,6 +98,13 @@ pub fn report() -> String {
             m.kind, m.size_gb, m.speed, m.part
         ));
     }
+
+    lines.push("\n## Battery and monitors\n".into());
+    lines.push(match Battery::read() {
+        Some(b) => format!("- Battery: {}, {:.0} %", watts(b.watts), b.percent),
+        None => "- No battery".into(),
+    });
+    lines.extend(monitors().iter().map(|name| format!("- {name}")));
 
     lines.push("\n## Disks\n".into());
     let busy = activity

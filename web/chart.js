@@ -222,12 +222,12 @@ function drawChart() {
   ctx.strokeStyle = tone("--ink");
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(xx, pad.t); ctx.lineTo(xx, H - pad.b); ctx.stroke();
-  const about = latest?.plug == null && p.series.others ? "≈ " : "";
+  const about = latest?.whole == null && p.series.others ? "≈ " : "";
   const row = (name, value, className = "") => el("div", { className }, el("span", {}, ...[name].flat()), el("span", {}, value));
   tip.replaceChildren(
     el("div", {}, !live ? step < 60 ? clock(p.from) : `${clock(p.from)} ${L("a", "to")} ${clock(p.from + step * 1000)}` : ago ? L(`hace ${ago} s`, `${ago} s ago`) : L("ahora", "now")),
     ...bands.toReversed().map((ser) => row([swatch(ser), ser.name], [fmtW(p.series[ser.key]), p.heat?.[WARM.indexOf(ser)] != null && celsius(p.heat[WARM.indexOf(ser)])].filter(Boolean).join(", "))),
-    row(latest?.plug == null && p.series.others ? L("Total sin la fuente", "Total without the supply") : L("Total", "Total"), `${about}${fmtW(p.stack)}`, "total"),
+    row(latest?.whole == null && p.series.others ? L("Total sin la fuente", "Total without the supply") : L("Total", "Total"), `${about}${fmtW(p.stack)}`, "total"),
     ...(live ? [] : [row(L("Pico", "Peak"), `${about}${fmtW(p.hi)}`)]),
     ...(inFront ? [row(L("En uso", "In use"), inFront[0])] : []),
   );

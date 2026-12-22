@@ -38,14 +38,14 @@ let flowRate = Number(localStorage.getItem("wattscope.motion") ?? 30), flowing =
 function flow(now = performance.now()) {
   flowing = flowRate > 0 && reliefPower > 0 && page !== "obs" && goesByItself();
   if (!flowing) return;
-  const passed = now - flowedAt, seconds = Math.min(passed, 400) / 1000, late = passed > 2.5 * 1000 / flowRate && passed < 1000;
+  const passed = now - flowedAt, seconds = Math.min(passed, 400) / 1000, late = passed > Math.max(2.5 * 1000 / flowRate, 250 * (samples.at(-1)?.battery?.[0] ? 1 : 0)) && passed < 1000;
   flowedAt = now;
   // A video card that cannot keep up gets fewer dots to work out, and then fewer pictures.
   lateFrames = Math.max(lateFrames + (late ? 1 : -0.1), 0);
   if (lateFrames > 15) { lateFrames = 0; if (coarse > 0.5) coarse -= 0.25; else flowRate = Math.min(flowRate, 10); }
   ground.paint(seconds);
   if (onScreen.has("view")) relief.paint(seconds);
-  paced(flowRate, flow);
+  paced(samples.at(-1)?.battery?.[0] ? Math.min(flowRate, 10) : flowRate, flow); // on a battery, less
 }
 const onScreen = new Set(); // what does not show does not move either
 const watcher = new IntersectionObserver((entries) => {

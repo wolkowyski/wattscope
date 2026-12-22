@@ -23,8 +23,8 @@ function cable(key) {
   }
   return c;
 }
-/** `line` is the path without its arrowhead, whose point is at `x`, `y`. */
-function layCable(key, part, line, x, y, down = false) {
+/** `line` is the path without its arrowhead, whose point is at `x`, `y`. `way`: where it points, 1 for down and -1 for up. */
+function layCable(key, part, line, x, y, way = 0) {
   const c = cable(key), w = cableWidth(part), h = w / 2 + 3.5;
   c.kind = part.kind;
   c.speed = 6 + Math.sqrt(Math.max(part.watts ?? 0, 0)) * 3;
@@ -35,7 +35,7 @@ function layCable(key, part, line, x, y, down = false) {
   c.core.style.strokeWidth = w;
   c.core.style.strokeDashoffset = "";
   c.dots.style.strokeWidth = w * 0.4;
-  c.head.setAttribute("d", down ? `M${x} ${y}l${-h} ${-TIP}h${2 * h}z` : `M${x} ${y}l${-TIP} ${-h}v${2 * h}z`);
+  c.head.setAttribute("d", way ? `M${x} ${y}l${-h} ${-TIP * way}h${2 * h}z` : `M${x} ${y}l${-TIP} ${-h}v${2 * h}z`);
 }
 /* A rise is seen to travel: from the outlet to the supply, along its strand and to the part, which
    lights up for a moment. Only what stands out: a card that goes up and down all the time does not. */
@@ -80,8 +80,12 @@ function drawCables() {
   const spine = (outlet.l + outlet.r) / 2;
   // Where the bundle leaves the supply: its middle, across the direction of travel.
   const middle = vertical ? Math.max(spine, psu.l + total / 2 + 8) : (run.t + run.b) / 2;
-  if (vertical) layCable("feed", feed, `M${spine} ${outlet.b + 2}V${psu.t - TIP}`, spine, psu.t, true);
+  if (vertical) layCable("feed", feed, `M${spine} ${outlet.b + 2}V${psu.t - TIP}`, spine, psu.t, 1);
   else layCable("feed", feed, `M${outlet.r + 2} ${middle}H${psu.l - TIP}`, psu.l, middle);
+
+  // The monitor hangs from the outlet too, and not from the supply. On a narrow window its figure is enough.
+  const { screen } = wiring;
+  if (screen && !vertical) { const end = box($("screen-box")).b + 6; layCable("screen", screen, `M${spine} ${outlet.t - 2}V${end + TIP}`, spine, end, -1); }
 
   // Going down, the first part takes the outer strand on the right, so none cross.
   let edge = vertical ? middle + total / 2 : middle - total / 2;
@@ -110,7 +114,7 @@ function drawCables() {
     ? `M${middle - half} ${psu.b - 1}h${2 * half}v6h${-2 * half}z`
     : `M${psu.r - 1} ${middle - half}h6v${2 * half}h-6z`);
   for (const [key, c] of cables) {
-    if (key === "feed" || key === "socket" || parts.some((p) => p.key === key)) continue;
+    if (key === "feed" || key === "socket" || (key === "screen" && screen && !vertical) || parts.some((p) => p.key === key)) continue;
     c.group.remove();
     cables.delete(key);
   }
@@ -325,7 +329,10 @@ function efficiency({ plug, total, loss }) {
 const psuTitle = () => !meta.psu ? null : meta.psu.source !== "tier" ? meta.psu.name
   : L(`${meta.psu.name} de ${meta.psu.watts} W`, `${meta.psu.watts} W ${meta.psu.name}`);
 function renderPsu(s) {
-  if (meta.psu) setText($("psu-model"), psuTitle());
+  const charge = s?.battery, title = $("psu-box").querySelector("h3 span");
+  setText(title, charge?.[0] != null ? L("Batería", "Battery") : L("Fuente", "Supply"));
+  if (charge) setText($("psu-model"), charge[0] != null ? L(`Le queda el ${charge[1]} %`, `${charge[1]} % left`) : L(`Cargador externo. Batería al ${charge[1]} %`, `External charger. Battery at ${charge[1]} %`));
+  else if (meta.psu) setText($("psu-model"), psuTitle());
   else if (meta.portable) setText($("psu-model"), L("Cargador externo", "External charger"));
   else if (!$("psu-model").firstElementChild) $("psu-model").replaceChildren(el("a", { href: "#setup" }, L("Decime cuál es", "Tell me which one it is")));
   const loss = s?.loss, load = meta.psu && s?.total?.map((w) => w / meta.psu.watts);
@@ -353,32 +360,36 @@ function setLines(node, ...pieces) {
 function renderDiagram(s) {
   const list = renderTree(s);
   renderPsu(s);
-  const plugged = s?.plug != null, estimate = s?.outlet;
+  const plugged = s?.plug != null, estimate = s?.outlet, screens = s?.monitor, away = s?.battery?.[0], half = ([lo, hi]) => (lo + hi) / 2;
   wiring = { parts: list, feed: {
     kind: plugged ? "meas" : estimate ? "est" : "none", color: "--ink",
-    watts: s?.plug ?? (estimate && (estimate[0] + estimate[1]) / 2),
-  } };
+    watts: s?.plug ?? (estimate && half(estimate) - (screens ? half(screens) : 0)),
+  }, screen: screens && { kind: "est", color: "--ink", watts: half(screens) } };
+  $("screen-box").hidden = !screens;
+  if (screens) setText($("screen-watts"), `≈ ${fmtRange(screens)}`);
   if (!s) return drawCables();
-  const anything = s.sum > 0;
+  const anything = s.sum > 0 || away > 0;
   $("no-sensors").hidden = plugged || anything;
   $("diagram").dataset.hero = plugged ? "outlet" : "parts";
 
   $("ac-fig").hidden = !plugged;
   $("ac-range").hidden = plugged || !estimate;
   $("ac-none").hidden = plugged || !!estimate;
+  setText($("ac-none"), away ? L("Desenchufada", "Unplugged") : L("Sin medir", "Not measured"));
   if (plugged) rollTo("ac", s.plug);
   if (estimate) setText($("ac-range"), `≈ ${fmtRange(estimate)}`);
   setText($("ac-note"), plugged
     ? (s.plug < s.sum * 0.9 ? L("menos que los sensores: ¿la PC está conectada a ese enchufe?", "less than the sensors: is the PC connected to that plug?") : L("medidos en el enchufe", "measured at the outlet"))
     : s.plug_error ? L(`el enchufe inteligente ${s.plug_error}`, `the smart plug ${s.plug_error}`)
-    : estimate ? L("estimados, con la fuente incluida", "estimated, with the supply included")
-    : anything ? L("es más que lo que ven los sensores", "it is more than the sensors see") : "");
+    : estimate ? screens ? L("estimados, con la fuente y el monitor", "estimated, with the supply and the monitor") : L("estimados, con la fuente incluida", "estimated, with the supply included")
+    : anything && !away ? L("es más que lo que ven los sensores", "it is more than the sensors see") : "");
 
   $("dc-fig").hidden = !anything;
-  if (anything) rollTo("dc", s.sum);
+  if (anything) rollTo("dc", away ?? s.sum);
   $("dc-none").hidden = anything;
   const extra = s.rest ?? (s.total && s.total.map((w) => w - s.sum));
   if (!anything) setText($("dc-note"), L("ningún sensor informa watts", "no sensor reports watts"));
+  else if (away) setText($("dc-note"), L("medidos por la batería, con la pantalla incluida", "measured by the battery, with the screen included"));
   else setLines($("dc-note"), L("medidos por los sensores", "measured by the sensors"), ...(!extra ? [] : plugged
     ? [L(", más ", ", plus "), [fmtRange(extra)], L(" del resto", " of the rest")]
     : [L(", más ", ", plus "), [`≈ ${fmtRange(extra)}`], L(" estimados", " estimated")]));

@@ -292,9 +292,33 @@ function renderForm() {
     $("plug-ip").value = meta.config.plug_ip;
     $("plug-ip").disabled = !meta.config.plug;
   }
+  if (!remote) renderMonitors();
   const fans = countFans(readFans(meta.config.fans)), { cooler } = meta.config, box = { "": "Mid tower", full: "Full tower", dual: L("Pecera", "Fish tank"), mini: L("Gabinete chico", "Small case") }[meta.config.case];
   setText($("cooling-say"), !fans && !cooler && !meta.config.case ? L("Todavía sin armar: el dibujo es de ejemplo.", "Not built yet: the drawing is an example.")
     : [box, cooler === "water" ? L("refrigeración líquida", "liquid cooling") : L("cooler de aire", "air cooler"), fans && L(`${fans} ventiladores`, `${fans} fans`)].filter(Boolean).join(", "));
+}
+/* The monitors that Windows sees, with the watts that only their specifications say. */
+const readMonitors = () => (meta.config.monitors || "").split(";").filter(Boolean).map((one) => one.split("|"));
+let monitorsDrawn = "";
+function renderMonitors() {
+  const list = $("monitors"), now = JSON.stringify([meta.monitors, meta.config.monitors]);
+  if (now === monitorsDrawn || list.contains(document.activeElement)) return;
+  monitorsDrawn = now;
+  const told = new Map(readMonitors().map(([name, ...watts]) => [name, watts]));
+  if (!meta.monitors.length) return list.replaceChildren(el("li", {}, L("Windows no ve ningún monitor conectado.", "Windows sees no monitor connected.")));
+  list.replaceChildren(...meta.monitors.map((name) => {
+    const field = (text, value) => { const input = el("input", { type: "number", min: 1, max: 1000, step: "any", inputMode: "decimal", value: value ?? "" }); input.addEventListener("change", saveMonitors); return el("label", { className: "field" }, el("span", {}, text), input); };
+    const [normal, most] = told.get(name) ?? [], node = el("li", { className: "fields" }, el("b", {}, name), field(L("Consumo normal (W)", "Ordinary use (W)"), normal), field(L("Máximo (W), si figura", "Highest (W), if it says"), most));
+    node.dataset.name = name;
+    return node;
+  }));
+}
+function saveMonitors() {
+  const wrong = [...$("monitors").querySelectorAll("input")].find((input) => !input.validity.valid);
+  if (wrong) return sayOption($("monitor-field"), "error", wrong.validationMessage);
+  // The ones that are not connected now keep their figures.
+  const others = readMonitors().filter(([name]) => !meta.monitors.includes(name)), here = [...$("monitors").children].map((node) => [node.dataset.name, ...[...node.querySelectorAll("input")].map((input) => input.value)]);
+  saveSet($("monitor-field"), { monitors: [...others, ...here.filter(([, normal]) => normal)].map((one) => one.join("|")).join(";") });
 }
 /** Saves some values of a row and says there how it went. */
 async function saveSet(set, values) {
@@ -326,8 +350,9 @@ function renderSources(s) {
     ["Windows Energy Meter", ...on(s.cpu[0] != null && s.cpu[2] !== "HWiNFO", L("El procesador, total y por núcleo", "The processor, in all and by core"), L("No responde en esta PC", "It does not answer on this PC"))],
     ...gpus.map(([[w, kind, from], name]) => [kind === "meas" ? L(`Driver de ${from}`, `Driver of ${from}`) : L("Driver de video", "Video driver"), ...(kind === "est" ? ["est", L(`${name}: solo su porcentaje`, `${name}: only its share`)] : on(w != null, name, L(`${name}: no informa los watts`, `${name}: it does not report the watts`)))]),
     ["HWiNFO", ...on(s.hwinfo === "on", upper(hwinfoSees(s)), s.hwinfo === "silent" ? L("Abierto, sin compartir sus datos", "Open, without sharing its data") : L("Cerrado", "Closed"))],
+    ...(s.battery ? [[L("Batería", "Battery"), ...on(s.battery[0] != null, L("Todo lo que usa la notebook", "All that the laptop uses"), L("Mide cuando la desenchufás", "It measures when you unplug it"))]] : []),
     [L("Enchufe inteligente", "Smart plug"), ...on(s.plug != null, L("El total real", "The real total"), meta.config.plug ? L("No responde", "It does not answer") : L("Sin cargar", "Not set up"))],
-    [L("Datos publicados", "Published figures"), "est", L("Discos, ventiladores, placa madre y fuente", "Disks, fans, motherboard and supply")],
+    [L("Datos publicados", "Published figures"), "est", meta.config.monitors ? L("Discos, ventiladores, placa madre, fuente y monitor", "Disks, fans, motherboard, supply and monitor") : L("Discos, ventiladores, placa madre y fuente", "Disks, fans, motherboard and supply")],
   ];
   const list = $("sources-list"), text = JSON.stringify(rows);
   if (list.dataset.drawn === text) return;

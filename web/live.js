@@ -93,12 +93,13 @@ function connect() {
     const gpus = s.gpus.map((g) => g[0]).filter((w) => w != null);
     s.sum = s.measured; // what the sensors add up to
     const middle = (part) => part[0] ?? 0;
+    s.whole = s.plug ?? s.battery?.[0]; // what something that sees all of the PC measures
     s.series = {
       cpu: s.cpu[0], gpu: gpus.length ? gpus.reduce((a, b) => a + b, 0) : null, ram: s.ram[0],
-      others: s.plug != null ? Math.max(s.plug - s.sum, 0) : s.total && middle(s.disks) + middle(s.fans) + middle(s.board),
+      others: s.whole != null ? Math.max(s.whole - s.sum, 0) : s.total && middle(s.disks) + middle(s.fans) + middle(s.board),
     };
-    s.stack = s.plug ?? (s.total ? (s.total[0] + s.total[1]) / 2 : s.sum);
-    s.measured = watts = s.plug ?? s.sum; // energy and cost leave out what is estimated, like the history
+    s.stack = s.whole ?? (s.total ? (s.total[0] + s.total[1]) / 2 : s.sum);
+    s.measured = watts = s.whole ?? s.sum; // energy and cost leave out what is estimated, like the history
     if (s.hour) Ledger.put(hours, s.hour);
     if (s.front !== frontsSeen && programsOn()) {
       frontsSeen = s.front;

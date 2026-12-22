@@ -107,8 +107,10 @@ type NvmlDevice = *mut c_void;
 pub struct Nvml {
     cards: Vec<Card>,
     get_power: unsafe extern "C" fn(NvmlDevice, *mut u32) -> i32,
-    /// Older drivers do not have it.
+    /// Older drivers do not have them.
     get_energy: Option<unsafe extern "C" fn(NvmlDevice, *mut u64) -> i32>,
+    get_limit: Option<unsafe extern "C" fn(NvmlDevice, *mut u32) -> i32>,
+    get_brakes: Option<unsafe extern "C" fn(NvmlDevice, *mut u64) -> i32>,
     pub names: Vec<String>,
 }
 
@@ -118,6 +120,26 @@ struct Card {
     averages: bool,
     /// Millijoules that its counter had in the previous reading.
     last: Option<(u64, Instant)>,
+}
+
+/// How far a card can go, and what holds it back right now.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CardLimit {
+    pub watts: Option<f64>,
+    /// `power` or `heat`; None if it goes as fast as it wants.
+    pub brake: Option<&'static str>,
+}
+
+impl CardLimit {
+    // From nvml.h.
+    const POWER: u64 = 0x4 | 0x80;
+    const HEAT: u64 = 0x20 | 0x40;
+
+    fn brake_of(reasons: u64) -> Option<&'static str> {
+        // The heat matters more: a limit of power is how every card works at full.
+        let heat = (reasons & Self::HEAT != 0).then_some("heat");
+        heat.or((reasons & Self::POWER != 0).then_some("power"))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -175,6 +197,14 @@ impl Nvml {
                 sym(b"nvmlDeviceGetTotalEnergyConsumption\0")
                     .ok()
                     .map(|f| std::mem::transmute(f));
+            let get_limit: Option<unsafe extern "C" fn(NvmlDevice, *mut u32) -> i32> =
+                sym(b"nvmlDeviceGetEnforcedPowerLimit\0")
+                    .ok()
+                    .map(|f| std::mem::transmute(f));
+            let get_brakes: Option<unsafe extern "C" fn(NvmlDevice, *mut u64) -> i32> =
+                sym(b"nvmlDeviceGetCurrentClocksThrottleReasons\0")
+                    .ok()
+                    .map(|f| std::mem::transmute(f));
             let get_architecture: Option<unsafe extern "C" fn(NvmlDevice, *mut u32) -> i32> =
                 sym(b"nvmlDeviceGetArchitecture\0")
                     .ok()
@@ -212,9 +242,28 @@ impl Nvml {
                 cards,
                 get_power,
                 get_energy,
+                get_limit,
+                get_brakes,
                 names,
             })
         }
+    }
+
+    /// One per card, in the order of `names`.
+    pub fn limits(&self) -> Vec<CardLimit> {
+        let read = |card: &Card| {
+            let mut mw = 0;
+            let limit = self.get_limit;
+            let limit = limit.filter(|f| unsafe { f(card.device, &mut mw) } == 0);
+            let mut reasons = 0;
+            let brakes = self.get_brakes;
+            let brakes = brakes.filter(|f| unsafe { f(card.device, &mut reasons) } == 0);
+            CardLimit {
+                watts: limit.map(|_| f64::from(mw) / 1000.0),
+                brake: brakes.and_then(|_| CardLimit::brake_of(reasons)),
+            }
+        };
+        self.cards.iter().map(read).collect()
     }
 
     /// One value per card, in the order of `names`; None if it stopped answering.
@@ -531,6 +580,17 @@ mod tests {
 
     fn channels(list: &[(&str, f64)]) -> Vec<(String, f64)> {
         list.iter().map(|(n, v)| (n.to_string(), *v)).collect()
+    }
+
+    #[test]
+    fn heat_holds_a_card_back_before_its_limit() {
+        let brake = CardLimit::brake_of;
+        assert_eq!([brake(0), brake(0x1), brake(0x100)], [None; 3]); // at rest, nothing holds it
+        assert_eq!((brake(0x4), brake(0x80)), (Some("power"), Some("power")));
+        assert_eq!(
+            (brake(0x20 | 0x4), brake(0x40)),
+            (Some("heat"), Some("heat"))
+        );
     }
 
     #[test]

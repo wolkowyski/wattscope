@@ -70,6 +70,36 @@ pub struct FanGroup {
     pub colour: Option<String>,
     /// Whether they blow the air out of the case. Without it, the usual one for that wall.
     pub out: Option<bool>,
+    pub label: Label,
+}
+
+/// What the label or the specifications of a fan say, as far as the user copied it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Label {
+    /// Amperes of the motor, at 12 V.
+    pub motor: Option<f64>,
+    /// The highest speed.
+    pub rpm: Option<f64>,
+    /// Amperes of the lights, at 5 V.
+    pub lights: Option<f64>,
+}
+
+impl Label {
+    /// The most that somebody can type in each one, so that a slip does not go far.
+    const MOST: [f64; 3] = [5.0, 20_000.0, 5.0];
+
+    fn parse<'a>(mut fields: impl Iterator<Item = &'a str>) -> Option<Self> {
+        let mut all = [None; 3];
+        for (each, most) in all.iter_mut().zip(Self::MOST) {
+            let field = fields.next().unwrap_or_default();
+            if !field.is_empty() {
+                let value: f64 = field.parse().ok()?;
+                *each = Some((value > 0.0 && value <= most).then_some(value)?);
+            }
+        }
+        let [motor, rpm, lights] = all;
+        Some(Self { motor, rpm, lights })
+    }
 }
 
 impl FanGroup {
@@ -77,8 +107,8 @@ impl FanGroup {
 
     const FLOWS: [(&'static str, bool); 2] = [("in", false), ("out", true)];
 
-    /// `header|count|place|lights|flow`, where the lights are 0, 1 or a colour, and the last one
-    /// may be missing.
+    /// `header|count|place|lights|flow|motor|rpm|lights`, where the first lights are 0, 1 or a
+    /// colour. What follows them may be blank or missing.
     fn parse(text: &str) -> Option<Self> {
         let mut fields = text.split('|');
         let group = Self {
@@ -87,11 +117,16 @@ impl FanGroup {
             place: pick(&Place::ALL, fields.next()?)?,
             ..Self::lit(fields.next()?)?
         };
-        let out = match fields.next() {
-            Some(flow) => Some(pick(&Self::FLOWS, flow)?),
-            None => None,
+        let out = match fields.next().unwrap_or_default() {
+            "" => None,
+            flow => Some(pick(&Self::FLOWS, flow)?),
         };
-        let group = Self { out, ..group };
+        let label = Label::parse(fields)?;
+        let group = Self {
+            out,
+            label,
+            ..group
+        };
         (1..=Self::MAX_COUNT)
             .contains(&group.count)
             .then_some(group)
@@ -108,6 +143,7 @@ impl FanGroup {
             lights: lights != "0",
             colour,
             out: None,
+            label: Label::default(),
         })
     }
 
@@ -115,9 +151,17 @@ impl FanGroup {
         let place = id_of(&Place::ALL, self.place);
         let plain = if self.lights { "1" } else { "0" };
         let lights = self.colour.as_deref().unwrap_or(plain);
-        let out = self.out.map(|out| format!("|{}", id_of(&Self::FLOWS, out)));
-        let (header, count, out) = (&self.header, self.count, out.unwrap_or_default());
-        format!("{header}|{count}|{place}|{lights}{out}")
+        let out = self.out.map_or("", |out| id_of(&Self::FLOWS, out));
+        let Label {
+            motor,
+            rpm,
+            lights: leds,
+        } = self.label;
+        let [motor, rpm, leds] =
+            [motor, rpm, leds].map(|v| v.map_or(String::new(), |v| v.to_string()));
+        let (header, count) = (&self.header, self.count);
+        let all = format!("{header}|{count}|{place}|{lights}|{out}|{motor}|{rpm}|{leds}");
+        all.trim_end_matches('|').into()
     }
 
     /// The separators of the settings file cannot be part of a name.
@@ -128,10 +172,41 @@ impl FanGroup {
     pub fn fans(&self) -> f64 {
         f64::from(self.count)
     }
+}
 
-    /// `each` is what the lights of one fan use.
-    pub fn lights(&self, each: crate::estimate::Range) -> crate::estimate::Range {
-        each * if self.lights { self.fans() } else { 0.0 }
+/// A monitor and what its specifications say that it uses.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Monitor {
+    /// As Windows names it.
+    pub name: String,
+    pub normal_w: f64,
+    pub max_w: Option<f64>,
+}
+
+impl Monitor {
+    const MAX_W: f64 = 1000.0;
+
+    /// `name|normal|max`, and the last one may be blank.
+    fn parse(text: &str) -> Option<Self> {
+        let mut fields = text.split('|');
+        let name = fields.next().filter(|n| !n.is_empty())?.into();
+        let mut watts = || match fields.next().unwrap_or_default() {
+            "" => Some(None),
+            field => {
+                let value: f64 = field.parse().ok()?;
+                (value > 0.0 && value <= Self::MAX_W).then_some(Some(value))
+            }
+        };
+        Some(Self {
+            name,
+            normal_w: watts()??,
+            max_w: watts()?,
+        })
+    }
+
+    fn text(&self) -> String {
+        let max = self.max_w.map_or(String::new(), |w| w.to_string());
+        format!("{}|{}|{max}", self.name, self.normal_w)
     }
 }
 
@@ -200,6 +275,7 @@ pub struct Config {
     pub gpu_w: Option<f64>,
     pub plug: Option<(PlugKind, Ipv4Addr)>,
     pub fans: Vec<FanGroup>,
+    pub monitors: Vec<Monitor>,
     /// The processor has a closed loop instead of a heatsink.
     pub water: bool,
     /// In the order of `LOOKS`.
@@ -276,6 +352,10 @@ impl Config {
                 "fans" => {
                     let groups = value.split(';').map(FanGroup::parse).collect();
                     config.fans = Option::ok_or_else(groups, unknown)?;
+                }
+                "monitors" => {
+                    let all = value.split(';').map(Monitor::parse).collect();
+                    config.monitors = Option::ok_or_else(all, unknown)?;
                 }
                 "cooler" => config.water = value == "water",
                 "every" => {
@@ -371,6 +451,11 @@ impl Config {
         fans
     }
 
+    /// The colour of the lights of the PC; without one, they go through all of them.
+    pub fn colour(&self) -> Option<&str> {
+        Some(self.look("lights")).filter(|c| is_colour(c))
+    }
+
     /// There are light strips along the edges of the case, and they are on.
     pub fn has_strips(&self) -> bool {
         self.look("strips") == ON && !self.is_dark()
@@ -438,6 +523,7 @@ impl Config {
     pub fn entries(&self) -> Vec<(&'static str, String)> {
         let number = |v: Option<f64>| v.map_or(String::new(), |v| v.to_string());
         let fans: Vec<String> = self.fans.iter().map(FanGroup::text).collect();
+        let monitors: Vec<String> = self.monitors.iter().map(Monitor::text).collect();
         let looks = LOOKS.iter().map(|(name, _)| *name).zip(self.looks.clone());
         let on = |yes: bool| if yes { ON } else { "" }.to_string();
         let old_tariffs = self.old_tariffs.iter().map(|(day, p)| format!("{day}|{p}"));
@@ -460,6 +546,7 @@ impl Config {
             ),
             ("cooler", if self.water { "water" } else { "" }.into()),
             ("fans", fans.join(";")),
+            ("monitors", monitors.join(";")),
             ("every", self.every().as_secs().to_string()),
             ("lang", self.lang.map_or("", Lang::id).into()),
             ("tariff", number(self.tariff)),
@@ -542,8 +629,8 @@ mod tests {
     #[test]
     fn what_is_saved_reads_back_the_same() {
         let text = "psu=platinum\npsu_w=850\ngpu_w=\nplug=tasmota\nplug_ip=192.168.0.50\n\
-                    cooler=water\nfans=System 1|3|top|1;System 1|2|rear|#2fa8ff|in;|6|side|0|out\n\
-                    every=5\nlang=en\ntariff=112.5\nold_tariffs=2026-10-01|80;2026-12-01|98.5\ncurrency=ARS\n\
+                    cooler=water\nfans=System 1|3|top|1;System 1|2|rear|#2fa8ff|in;|6|side|0|out|0.18|2000|0.4;Hub|1|top|1||0.2\n\
+                    monitors=LG ULTRAGEAR|32.5|48;Dell|20|\nevery=5\nlang=en\ntariff=112.5\nold_tariffs=2026-10-01|80;2026-12-01|98.5\ncurrency=ARS\n\
                     programs=on\nauto=cs2.exe|game two.exe\nhot_cpu=90\nhot_gpu=84.5\nwarn_alone=60\nwarn_resting=on\nbudget=12000\n\
                     window=own\ntray=icon\nupdates=on\nwelcome=done\nphone_control=on\nphone=abcdefgh23456789\n\
                     radiator=side\ncase=dual\nboard=matx\nskin=white\nlights=#2fa8ff\nslots=4\ncard=upright\nstrips=on\n";
@@ -556,7 +643,7 @@ mod tests {
         assert_eq!(
             Config::default().text(),
             "psu=\npsu_w=\ngpu_w=\nplug=\nplug_ip=\n\
-             cooler=\nfans=\nevery=1\nlang=\ntariff=\nold_tariffs=\ncurrency=\n\
+             cooler=\nfans=\nmonitors=\nevery=1\nlang=\ntariff=\nold_tariffs=\ncurrency=\n\
              programs=\nauto=\nhot_cpu=\nhot_gpu=\nwarn_alone=\nwarn_resting=\nbudget=\nwindow=\ntray=\nupdates=\nwelcome=\nphone_control=\nphone=\n\
              radiator=\ncase=\nboard=\nskin=\nlights=\nslots=\ncard=\nstrips=\n"
         );
@@ -656,6 +743,11 @@ cooler=water"
             "fans=CPU|2|attic|0",
             "fans=CPU|2|top|blue",
             "fans=CPU|2|top|1|up",
+            "fans=CPU|2|top|1||-1",
+            "fans=CPU|2|top|1|in|9",
+            "monitors=Dell",
+            "monitors=|20|",
+            "monitors=Dell|20|2000",
             "every=0",
             "case=attic",
             "slots=9",

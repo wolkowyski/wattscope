@@ -16,13 +16,14 @@ use crate::config::{Config, PlugKind};
 use crate::detail::Detail;
 use crate::estimate::{self, Range};
 use crate::history::{Energy, History};
-use crate::inventory::{Adapter, Disk, Smbios, cpu_name, dedicated_gpus, disks, smbios};
+use crate::inventory::{Adapter, Disk, Smbios, cpu_name, dedicated_gpus, disks, monitors, smbios};
 use crate::json;
 use crate::lang;
 use crate::load::Load;
 use crate::plug;
 use crate::programs::{self, Programs};
 use crate::psu::{Psu, Source, TIERS, loss_of_unknown};
+use crate::radeon::{Radeon, RadeonWatts};
 use crate::running::{Program, Running};
 use crate::say;
 use crate::session::Sessions;
@@ -32,7 +33,9 @@ use crate::sources::{
 use crate::trend::{Heat, Watts};
 use crate::trial::{Seen, Trials};
 use crate::update::{self, Newest};
-use crate::win::{clock_skew, country, is_alone, on_battery, start_of_month, start_of_today};
+use crate::win::{
+    Battery, SCREENS_OFF, clock_skew, country, is_alone, on_battery, start_of_month, start_of_today,
+};
 
 const SAMPLES: usize = 300;
 /// The shortest time between two readings: rates mean nothing over less.
@@ -101,6 +104,10 @@ struct Reading {
     /// Busy fraction of each disk, in the order of the inventory.
     busy: Vec<Option<f64>>,
     hwinfo: HwinfoReading,
+    /// The ones that the user told about. They hang from the outlet and not from the supply.
+    monitors: Option<Range>,
+    /// Only of a laptop.
+    battery: Option<Battery>,
 }
 
 impl Reading {
@@ -115,8 +122,17 @@ impl Reading {
             .sum()
     }
 
+    /// What something that sees the whole PC measures: a smart plug, or the battery of a laptop
+    /// while it feeds it.
+    fn whole(&self, plug: Option<f64>) -> Option<f64> {
+        plug.or_else(|| self.battery?.watts)
+    }
+
     /// Everything the supply feeds. None if a part that can use a lot has no figure at all.
     fn total(&self) -> Option<Range> {
+        if let Some(w) = self.battery.and_then(|b| b.watts) {
+            return Some(Range::exact(w));
+        }
         let decisive = self.gpus.iter().chain([&self.cpu, &self.board]);
         let decisive: Vec<Range> = decisive.map(|p| p.range()).collect::<Option<_>>()?;
         let small = [self.ram, self.disks, self.fans];
@@ -124,15 +140,15 @@ impl Reading {
         Some(decisive.into_iter().chain(small).sum())
     }
 
-    /// The groups of the chart. The rest is what the smart plug sees and no sensor explains, or
-    /// without a plug, the middle of the estimates.
-    fn groups(&self, total: Option<Range>, plug: Option<f64>) -> Watts {
+    /// The groups of the chart. The rest is what the smart plug or the battery see and no sensor
+    /// explains, or without them, the middle of the estimates.
+    fn groups(&self, total: Option<Range>, whole: Option<f64>) -> Watts {
         let middle = |p: &Part| p.range().map(Range::middle);
         let gpus = self.gpus.iter().filter_map(middle).reduce(|a, b| a + b);
         let gpus = gpus.map(|w| w + self.gpus_missed);
         let small = [self.disks, self.fans, self.board];
-        let rest = match plug {
-            Some(ac) => Some((ac - self.measured() - self.gpus_missed).max(0.0)),
+        let rest = match whole {
+            Some(all) => Some((all - self.measured() - self.gpus_missed).max(0.0)),
             None => total.map(|_| small.iter().filter_map(middle).sum()),
         };
         [middle(&self.cpu), gpus, middle(&self.ram), rest]
@@ -163,7 +179,8 @@ impl Reading {
     /// What was used since the last reading, `seconds` ago.
     fn energy(&self, seconds: f64, groups: &Watts, balance: &Balance, plug: Option<f64>) -> Energy {
         let missed = Range::exact(self.gpus_missed);
-        let measured = plug.unwrap_or(self.measured() + self.gpus_missed);
+        let whole = self.whole(plug);
+        let measured = whole.unwrap_or(self.measured() + self.gpus_missed);
         let outlet = plug.map(Range::exact);
         let outlet = outlet.or_else(|| balance.outlet.map(|o| o + missed));
         Energy::of(seconds, measured, outlet, groups)
@@ -181,7 +198,15 @@ struct Balance {
     rest: Option<Range>,
 }
 
-fn balance(measured: f64, total: Option<Range>, psu: Option<&Psu>, plug: Option<f64>) -> Balance {
+/// `monitors` are fed by the outlet too, and a smart plug may or may not see them: with one, it is
+/// what the user reads.
+fn balance(
+    measured: f64,
+    total: Option<Range>,
+    psu: Option<&Psu>,
+    plug: Option<f64>,
+    monitors: Option<Range>,
+) -> Balance {
     if let Some(ac) = plug {
         let loss = psu.map(|p| p.loss_from_ac(ac));
         let known = Range::exact(measured) + loss.unwrap_or_default();
@@ -197,7 +222,7 @@ fn balance(measured: f64, total: Option<Range>, psu: Option<&Psu>, plug: Option<
     let loss = psu.map_or_else(|| loss_of_unknown(total), |p| p.loss(total));
     Balance {
         loss: Some(loss),
-        outlet: Some(total + loss),
+        outlet: Some(total + loss + monitors.unwrap_or_default()),
         rest: None,
     }
 }
@@ -206,7 +231,9 @@ fn balance(measured: f64, total: Option<Range>, psu: Option<&Psu>, plug: Option<
 struct Sensors {
     cpu: Option<CpuEnergyMeter>,
     nvml: Option<Nvml>,
-    /// Dedicated cards NVML does not cover; they only report a share of their limit.
+    radeon: Option<Radeon>,
+    /// Dedicated cards NVML does not cover. A Radeon tells its watts, if its driver is there; the
+    /// rest only report a share of their limit.
     other_gpus: Vec<Adapter>,
     /// Every card in the order of the page, as Windows sees it; None if it does not list it.
     adapters: Vec<Option<Adapter>>,
@@ -216,6 +243,8 @@ struct Sensors {
     disks: Vec<Disk>,
     /// Disk numbers seen by the counters, to notice when one is plugged in or removed.
     disk_numbers: Vec<u32>,
+    monitors: Vec<String>,
+    monitors_at: Option<Instant>,
 }
 
 impl Sensors {
@@ -232,6 +261,9 @@ impl Sensors {
         Self {
             cpu: CpuEnergyMeter::open().ok(),
             adapters: adapters.collect(),
+            radeon: (!other_gpus.is_empty())
+                .then(|| Radeon::open().ok())
+                .flatten(),
             other_gpus,
             nvml,
             disk_activity: DiskActivity::open().ok(),
@@ -239,10 +271,12 @@ impl Sensors {
             smbios: smbios(),
             disks: disks(),
             disk_numbers: Vec::new(),
+            monitors: Vec::new(),
+            monitors_at: None,
         }
     }
 
-    /// The flag tells that the disks changed and the page needs a new inventory.
+    /// The flag tells that the disks or the monitors changed and the page needs a new inventory.
     fn read(&mut self, config: &Config) -> (Reading, bool) {
         let cpu = self.cpu.as_ref().and_then(CpuEnergyMeter::read);
         let hwinfo = self.hwinfo.read();
@@ -255,10 +289,16 @@ impl Sensors {
             .unwrap_or_default();
         let mut numbers: Vec<u32> = activity.iter().map(|a| a.0).collect();
         numbers.sort_unstable();
-        let changed = numbers != self.disk_numbers;
+        let mut changed = numbers != self.disk_numbers;
         if changed {
             self.disk_numbers = numbers;
             self.disks = disks();
+        }
+        if self.monitors_at.is_none_or(|at| at.elapsed() >= LOOK) {
+            self.monitors_at = Some(Instant::now());
+            let now = monitors();
+            changed |= now != self.monitors;
+            self.monitors = now;
         }
         let busy = |d: &Disk| activity.iter().find(|(i, _)| *i == d.index).map(|a| a.1);
         let busy: Vec<Option<f64>> = self.disks.iter().map(busy).collect();
@@ -277,7 +317,12 @@ impl Sensors {
         };
         // The figures for fans and motherboards come from desktops.
         let desktop = !self.smbios.portable;
-        let fans = match estimate::cooling(&config.lit_fans(), &hwinfo.fans, config.water) {
+        let fans = match estimate::cooling(
+            &config.lit_fans(),
+            &hwinfo.fans,
+            config.water,
+            config.colour(),
+        ) {
             Some(range) => Part::Estimated(range),
             None if desktop => Part::Estimated(estimate::UNKNOWN_FANS),
             None => Part::Unknown,
@@ -286,7 +331,9 @@ impl Sensors {
             Some(cpu) if desktop => {
                 let own = estimate::motherboard(cpu.lo);
                 // The strips hang from it.
-                let strips = config.has_strips().then_some(estimate::STRIPS);
+                let strips = config
+                    .has_strips()
+                    .then(|| estimate::strips(config.colour()));
                 Part::Estimated(strips.map_or(own, |s| own + s))
             }
             _ => Part::Unknown,
@@ -307,8 +354,29 @@ impl Sensors {
             board,
             busy,
             hwinfo,
+            monitors: self.monitor_watts(config),
+            battery: Battery::read().filter(|_| self.smbios.portable),
         };
         (reading, changed)
+    }
+
+    /// The connected ones whose figures the user filled in.
+    fn monitor_watts(&self, config: &Config) -> Option<Range> {
+        let on = !SCREENS_OFF.load(Ordering::Relaxed);
+        let connected = config.monitors.iter();
+        let connected = connected.filter(|m| self.monitors.contains(&m.name));
+        connected
+            .map(|m| estimate::monitor(m, on))
+            .reduce(|a, b| a + b)
+    }
+
+    /// Of the cards that NVML does not cover, the ones that nothing measures.
+    fn without_watts(&self) -> usize {
+        let told = |name| {
+            let mut names = self.radeon.iter().flat_map(Radeon::names);
+            names.any(|own| own == name)
+        };
+        self.other_gpus.iter().filter(|a| !told(&a.name)).count()
     }
 
     /// Every card, and what a single reading of them missed.
@@ -318,8 +386,15 @@ impl Sensors {
         let nvidia = nvidia.into_iter();
         let nvidia = nvidia.map(|w| w.map_or(Part::Unknown, |w| Part::Measured(w.now, "NVIDIA")));
         // The user types a single limit: with two of these cards it would be a guess.
-        let limit = config.gpu_w.filter(|_| self.other_gpus.len() == 1);
-        let others = self.other_gpus.iter().map(|a| {
+        let limit = config.gpu_w.filter(|_| self.without_watts() == 1);
+        let others = self.other_gpus.iter().enumerate().map(|(i, a)| {
+            let before = self.other_gpus[..i].iter().filter(|b| b.name == a.name);
+            let own = self.radeon.as_ref();
+            match own.and_then(|r| r.watts(&a.name, before.count())) {
+                Some(RadeonWatts::Board(w)) => return Part::Measured(w, "AMD"),
+                Some(RadeonWatts::Chip(w)) => return Part::Estimated(estimate::around_the_chip(w)),
+                None => {}
+            }
             let watts = limit.and_then(|limit| Some(a.state().power_fraction? * limit));
             watts.map_or(Part::Unknown, |w| Part::Estimated(estimate::video_card(w)))
         });
@@ -406,17 +481,18 @@ impl Sensors {
             .map(|(k, v)| format!("{}:{}", json::text(k), json::text(v)))
             .collect();
         format!(
-            r#"{{"version":{},"history":{edition},"lang":{},"cpu":{},"gpus":{},"gpu_needs_limit":{},"board":{},"portable":{},"country":{},"ram":{},"disks":{},"tiers":{},"psu":{psu},"window":{window},"update":{},"config":{{{}}}}}"#,
+            r#"{{"version":{},"history":{edition},"lang":{},"cpu":{},"gpus":{},"gpu_needs_limit":{},"board":{},"portable":{},"country":{},"ram":{},"disks":{},"monitors":{},"tiers":{},"psu":{psu},"window":{window},"update":{},"config":{{{}}}}}"#,
             json::text(update::CURRENT),
             json::text(lang::current().id()),
             json::text_or_null(cpu_name().as_deref()),
             json::list(self.gpu_names().iter().map(|n| json::text(n))),
-            self.other_gpus.len() == 1,
+            self.without_watts() == 1,
             json::text_or_null(self.smbios.board.as_deref()),
             self.smbios.portable,
             json::text_or_null(country().as_deref()),
             json::list(ram),
             json::list(disks),
+            json::list(self.monitors.iter().map(|m| json::text(m))),
             json::list(tiers),
             newest.json(),
             config.join(",")
@@ -1015,12 +1091,20 @@ fn sampler(hub: &Hub) {
         let (reading, disks_changed) = sensors.read(&config);
         let measured = reading.measured();
         let total = reading.total();
-        let balance = balance(measured, total, config.psu.as_ref(), plug);
-        let best = plug.unwrap_or(measured);
+        let balance = match reading.battery.and_then(|b| b.watts) {
+            Some(w) if plug.is_none() => Balance {
+                rest: Some(Range::exact(w).minus(Range::exact(measured))),
+                ..Balance::default()
+            },
+            _ => balance(measured, total, config.psu.as_ref(), plug, reading.monitors),
+        };
+        let whole = reading.whole(plug);
+        let best = whole.unwrap_or(measured);
         let watched = hub.watchers.load(Ordering::Relaxed) > 0;
         let details = watched.then(|| {
             detail.get_or_insert_with(Detail::open).json(
                 &sensors.adapters,
+                &sensors.nvml.as_ref().map(Nvml::limits).unwrap_or_default(),
                 &sensors.smbios,
                 &sensors.disks,
                 &reading.hwinfo,
@@ -1061,7 +1145,7 @@ fn sampler(hub: &Hub) {
         let alone = load.is_none() && is_alone(LEFT_ALONE);
         let mut guard = hub.state.lock().unwrap();
         let s = &mut *guard;
-        let used = reading.groups(total, plug);
+        let used = reading.groups(total, whole);
         s.seen = Seen {
             now: now.as_secs(),
             watts: best,
@@ -1078,7 +1162,7 @@ fn sampler(hub: &Hub) {
             s.trials.0 = s.seq + 1;
         }
         if let Some(seconds) = known.map(|e| e.as_secs_f64()) {
-            let groups = reading.groups(total, plug);
+            let groups = reading.groups(total, whole);
             let energy = reading.energy(seconds, &groups, &balance, plug);
             if config.programs {
                 let front = front.as_ref().filter(|_| !alone);
@@ -1141,7 +1225,7 @@ fn sampler(hub: &Hub) {
             |r: Option<Range>| r.map_or("null".into(), |r| format!("[{:.2},{:.2}]", r.lo, r.hi));
         let fans = reading.hwinfo.fans.iter();
         let sample = format!(
-            r#"{{"t":{},"front":{},"cpu":{},"cores":{},"gpus":{},"ram":{},"disks":{},"fans":{},"board":{},"busy":{},"rpm":{},"heat":{},"hwinfo":{},"hwinfo_ms":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"rest":{},"used":[{}],"hour":{},"plug_error":{}}}"#,
+            r#"{{"t":{},"front":{},"cpu":{},"cores":{},"gpus":{},"ram":{},"disks":{},"fans":{},"board":{},"busy":{},"rpm":{},"heat":{},"hwinfo":{},"hwinfo_ms":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"rest":{},"used":[{}],"hour":{},"plug_error":{},"monitor":{},"battery":{}}}"#,
             now.as_millis(),
             s.programs.changes(),
             reading.cpu.json(),
@@ -1168,6 +1252,12 @@ fn sampler(hub: &Hub) {
             s.history.total().text(4),
             s.history.latest_json(),
             json::text_or_null(plug_error.as_deref()),
+            range(reading.monitors),
+            reading.battery.map_or("null".into(), |b| format!(
+                "[{},{:.0}]",
+                json::number(b.watts, 2),
+                b.percent
+            )),
         );
         s.samples.push_back((seq, sample));
         if s.samples.len() > SAMPLES {
@@ -1257,6 +1347,8 @@ mod tests {
             board: Part::Estimated(Range::new(10.0, 20.0)),
             busy: vec![],
             hwinfo: HwinfoReading::default(),
+            monitors: None,
+            battery: None,
         }
     }
 
@@ -1285,7 +1377,10 @@ mod tests {
         r.gpus_missed = 6.0; // the card used more between two readings than at the second one
         let used = |plug| {
             let (total, measured) = (r.total(), r.measured());
-            let (groups, balance) = (r.groups(total, plug), balance(measured, total, None, plug));
+            let (groups, balance) = (
+                r.groups(total, plug),
+                balance(measured, total, None, plug, None),
+            );
             (r.energy(3600.0, &groups, &balance, plug), balance)
         };
         let (energy, balance) = used(None);
@@ -1305,27 +1400,66 @@ mod tests {
         let cpu = Part::Measured(35.0, "x");
         assert_eq!(reading(Part::Unknown, vec![]).total(), None);
         assert_eq!(reading(cpu, vec![Part::Unknown]).total(), None);
-        assert_eq!(balance(35.0, None, None, None), Balance::default());
+        assert_eq!(balance(35.0, None, None, None, None), Balance::default());
     }
 
     #[test]
     fn the_outlet_is_estimated_only_without_a_plug() {
         let total = Some(Range::new(80.0, 100.0));
-        let b = balance(65.0, total, None, None);
+        let b = balance(65.0, total, None, None, None);
         let (loss, outlet) = (b.loss.unwrap(), b.outlet.unwrap());
         assert_eq!((outlet.lo, outlet.hi), (80.0 + loss.lo, 100.0 + loss.hi));
         assert_eq!(b.rest, None);
 
-        let b = balance(100.0, total, None, Some(150.0));
+        let b = balance(100.0, total, None, Some(150.0), None);
         assert_eq!((b.outlet, b.loss), (None, None));
         assert_eq!(b.rest, Some(Range::exact(50.0)));
         let psu = Psu::find("gold", Some(650.0)).unwrap();
-        let b = balance(100.0, total, Some(&psu), Some(150.0));
+        let b = balance(100.0, total, Some(&psu), Some(150.0), None);
         let (loss, rest) = (b.loss.unwrap(), b.rest.unwrap());
         assert!(loss.lo > 5.0 && (rest.lo + loss.hi - 50.0).abs() < 1e-9);
         // A plug that reads less than the sensors never produces a negative rest.
-        let b = balance(100.0, total, None, Some(80.0));
+        let b = balance(100.0, total, None, Some(80.0), None);
         assert_eq!(b.rest, Some(Range::default()));
+    }
+
+    #[test]
+    fn a_monitor_hangs_from_the_outlet_and_not_from_the_supply() {
+        let total = Some(Range::new(80.0, 100.0));
+        let screen = Range::new(10.0, 35.0);
+        let (alone, both) = (
+            balance(65.0, total, None, None, None),
+            balance(65.0, total, None, None, Some(screen)),
+        );
+        assert_eq!(both.loss, alone.loss);
+        assert_eq!(both.outlet, Some(alone.outlet.unwrap() + screen));
+        // A plug measures what is connected to it, whatever that is.
+        let plug = balance(65.0, total, None, Some(150.0), Some(screen));
+        assert_eq!((plug.outlet, plug.rest), (None, Some(Range::exact(85.0))));
+    }
+
+    #[test]
+    fn a_battery_measures_the_whole_laptop() {
+        let mut r = reading(Part::Measured(12.0, "x"), vec![]);
+        r.board = Part::Unknown; // laptops have no estimate for it
+        assert_eq!((r.total(), r.whole(None)), (None, None));
+        let battery = |watts| {
+            Some(Battery {
+                watts,
+                percent: 80.0,
+            })
+        };
+        r.battery = battery(None);
+        assert_eq!((r.total(), r.whole(None)), (None, None)); // plugged in
+        r.battery = battery(Some(20.0));
+        assert_eq!(
+            (r.total(), r.whole(None)),
+            (Some(Range::exact(20.0)), Some(20.0))
+        );
+        let groups = r.groups(r.total(), r.whole(None));
+        assert_eq!(groups[3], Some(6.0));
+        let energy = r.energy(3600.0, &groups, &Balance::default(), None);
+        assert_eq!((energy.measured, energy.known), (20.0, 0.0)); // nothing came from the outlet
     }
 
     #[test]
