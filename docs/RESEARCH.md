@@ -125,7 +125,7 @@ Las lecturas no son simultáneas. Sirve como respaldo para placas sin librería 
 |---|---|---|
 | HWiNFO | 0,67 % | 67 MB |
 | LibreHardwareMonitor | 0,32 % | 53 MB |
-| **wattscope 0.4** con la página abierta | 0,4 % de un núcleo | 34 MB (17 MB son `nvml.dll`) |
+| **wattscope** con la página abierta | 0,4 % de un núcleo | 34 MB (17 MB son `nvml.dll`) |
 
 ### Efecto de la página en la medición
 
@@ -138,6 +138,41 @@ Con la página visible en un monitor de 240 Hz, promedio de la GPU en W durante 
 | Quieta | 37 | 68 | 33 | 33 |
 
 La prueba no es concluyente, porque otros programas también usaban la GPU, pero sugiere que animar más rápido la despierta más seguido. Por eso el reloj quedó en 12 cuadros por segundo y se detiene cuando la página no tiene el foco.
+
+**Relieve del fondo (0.5).** Mediana de la GPU durante 20 s, con los demás programas quietos: 31,0 W con el relieve y 31,0 W sin él; 31,1 W con la PC en 3D a la vista. Cada cuadro a ventana completa le lleva 0,9 ms a una RTX 3090. En una de cada cuatro cargas de la página la placa subió a unos 120 W durante 2 o 3 segundos; no se comprobó la causa. Falta medirlo en una GPU integrada.
+
+**PC en 3D con WebGL (0.6).** Mediana de la GPU en W durante 8 s, alternando el dibujo quieto con distintas velocidades y con otros programas abiertos:
+
+| Modo | En cada tanda |
+|---|---|
+| Sin dibujar | 36,0; 35,1; 34,8; 80,0; 34,9 |
+| 30 cuadros/s | 34,4; 42,4 |
+| 15 cuadros/s | 35,5; 67,8 |
+| 10 cuadros/s | 35,4 |
+| 30 cuadros/s a media resolución | 37,1 |
+
+Los saltos aparecen también sin dibujar, así que vienen de los demás programas. Con la GPU en reposo, dibujar a 30 cuadros por segundo no agregó nada que se pueda distinguir. Cada cuadro llevó entre 0,9 y 1,7 ms (`EXT_disjoint_timer_query_webgl2`, 1759 × 729 px). Falta medirlo en una GPU integrada y en un teléfono.
+
+## El firewall de Windows y el celular
+
+El 2026-12-22 un iPhone 14 leyó el código, pero la página quedó cargando para siempre. Lo que se encontró en la PC:
+
+- La red es privada, el puerto responde desde la propia PC y el teléfono está en la misma red.
+- Los tres perfiles del firewall bloquean lo que entra y tienen **apagados los avisos** (`NotifyOnListen: False`). Entre las 516 reglas no hay ninguna de wattscope. Con los avisos apagados, [Windows bloquea igual, pero no pregunta](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2008-R2-and-2008/cc771920(v=ws.10)): el teléfono espera una respuesta que no llega.
+- `INetFwMgr::IsPortAllowed` no sirve para detectarlo: contestó que sí hasta para un programa inventado. Por eso se leen las reglas del registro, que cualquier usuario puede ver.
+- Las aplicaciones de la tienda tienen reglas que no nombran ningún programa (se reconocen por `PFN` y `LUOwn`). Sin descartarlas, todo parecía permitido.
+- Tailscale agrega su propia regla para lo que llega por su red, según [su código](https://github.com/tailscale/tailscale).
+- En el iPhone, una página agregada a la pantalla de inicio [no comparte las cookies de Safari](https://developer.apple.com/videos/play/wwdc2023/10120/).
+
+Con el permiso dado, el mismo iPhone cargó la página entera por wifi, con la PC en 3D y sin trabas.
+
+## Acceso desde fuera de casa
+
+Consultado el 2026-12-22, en resúmenes de búsqueda de la documentación oficial. Falta probarlo con una cuenta real.
+
+- El plan [Personal de Tailscale](https://tailscale.com/pricing) es gratis para uso no comercial, para hasta 6 usuarios.
+- Da direcciones del rango [100.64.0.0/10](https://tailscale.com/docs/concepts/tailscale-ip-addresses), y cada equipo llega a 100.100.100.100. Con esos dos datos wattscope reconoce si está conectado, sin hablar con el servicio.
+- El tráfico entre equipos va cifrado con WireGuard.
 
 ## Proyectos de referencia
 
@@ -163,6 +198,8 @@ Del código GPL no se copia nada: se estudian el enfoque y los resultados, y se 
 | 6 | Enchufe inteligente real | Hasta ahora solo se probó con un simulador que responde como indica la documentación de Shelly |
 | 7 | Huella durante horas | Contadores del proceso |
 | 8 | El total estimado contra un medidor real | Medidor de enchufe, en reposo y con carga |
+| 9 | Acceso desde fuera de casa con Tailscale, desde un Android, y la página agregada a la pantalla de inicio | Por wifi ya se probó con un iPhone 14 |
+| 10 | La PC en 3D en una GPU integrada | Cuadros por segundo y consumo; en un teléfono, el gasto de batería |
 
 ## Correcciones a análisis externos
 

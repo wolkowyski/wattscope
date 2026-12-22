@@ -6,7 +6,7 @@ Muestra cuánta electricidad usa tu PC con Windows ahora mismo: qué consume cad
 
 ![Diagrama en vivo: del enchufe a la fuente y de ahí a cada componente, con los watts medidos](docs/img/flow.png)
 
-![La PC dibujada como un plano técnico, con las piezas separadas y pintadas según su temperatura](docs/img/parts.png)
+![La PC en 3D sobre un mapa de relieve, con el consumo de cada parte señalado](docs/img/parts.png)
 
 ## Cómo usarlo
 
@@ -32,24 +32,45 @@ Para actualizar alcanza con abrir el ejecutable nuevo: cierra el anterior y sigu
 | Fuente | Estimado: lo que pierde en calor | Eficiencia y curva según la carga |
 | Total en el enchufe | Medido con un enchufe inteligente; si no, estimado | Costo, historial, sesiones y máximos de cada parte |
 
-La PC se ve como un plano técnico: se gira, se separan sus piezas y se pinta por consumo, temperatura o uso. Las partes son las tuyas. El gabinete, el cooler y los ventiladores se dibujan como los cargues en **Tu PC**, porque Windows no los informa.
+La PC se ve en 3D: se gira, se separan sus piezas y se pinta por consumo, temperatura o uso. El relieve de atrás muestra lo mismo: cuanto más alta la montaña, más consume esa parte. Las partes son las tuyas. Lo que Windows no informa se elige con **Armar**: el gabinete (mid tower, full tower o pecera), el tamaño de la placa madre, el cooler, las luces y dónde va cada ventilador.
 
-El gráfico va de los últimos 5 minutos a las últimas 24 horas, y los sensores se leen cada 1 a 10 segundos, a elección. La página y el ícono están en español y en inglés.
+![Armar la PC: el gabinete, el cooler y los ventiladores de cada conector, con los lugares libres a la vista](docs/img/build.png)
+
+El gráfico va de los últimos 5 minutos a las últimas 24 horas, y los sensores se leen cada 1 a 10 segundos, a elección. La página y el ícono están en español y en inglés, y el costo se calcula en la moneda que elijas.
 
 El historial y la energía acumulada suman solo lo medido. En una notebook no se estima el total, porque la pantalla usa mucho y no hay datos para calcularla.
+
+## Desde el celular
+
+En la sección **Celular** se activa el acceso desde el teléfono, que viene apagado. Se escanea un código y se ve la misma página: consumo, temperaturas, costo y la sesión que se está midiendo. Desde ahí solo se mira, no se puede cambiar nada.
+
+- **En casa:** el teléfono tiene que estar en el mismo wifi. El firewall de Windows bloquea a los programas nuevos, a veces sin avisar: si pasa, la página lo dice y tiene un botón para darle permiso. Es lo único que pide permisos de administrador, una sola vez, y el permiso vale solo para wattscope y para tu red.
+- **Fuera de casa:** con [Tailscale](https://tailscale.com/download) en la PC y en el teléfono, con la misma cuenta. Es un servicio de otra empresa, gratis para uso personal, que los une en una red privada y cifrada. No hay que abrir puertos ni publicar la PC en internet.
 
 ## Mejoras opcionales
 
 - **HWiNFO:** abrilo y activá *Shared Memory Support* en su configuración para sumar la RAM DDR5, las temperaturas y las RPM. La versión gratuita lo apaga cada 12 horas; la página avisa cuando pasa.
 - **Fuente de alimentación:** buscá la tuya en **Tu PC** entre más de 11.000 modelos medidos por el laboratorio de 80 PLUS. Con eso se achica el margen del total.
-- **Ventiladores:** la placa madre ve conectores, no ventiladores. Si tenés varios en cadena, poné en **Tu PC** cuántos cuelgan de cada uno, dónde están y si tienen luces. Ahí también se elige la refrigeración líquida.
+- **Ventiladores:** la placa madre ve conectores, no ventiladores. Si tenés varios en cadena, tocá **Armar** en el dibujo de la PC y poné los que cuelgan de cada conector en su lugar. La estimación los cuenta a todos.
 - **Enchufe inteligente:** mide el total real por la red local, sin nube ni contraseña. Se probó con un simulador, todavía no con un equipo real.
 
 ## Privacidad
 
-- No hay cuentas ni telemetría. La página solo se puede abrir desde la misma PC.
-- La configuración y el historial son dos archivos de texto en `%LOCALAPPDATA%\wattscope`. La variable `WATTSCOPE_DATA` permite usar otra carpeta.
-- Para borrar todo: destildá *Iniciar con Windows*, cerralo y eliminá esa carpeta y el ejecutable.
+- No hay cuentas ni telemetría. La página solo se puede abrir desde la misma PC, salvo que actives el acceso desde el celular; en ese caso hace falta una clave, que se puede cambiar o apagar en cualquier momento.
+- La configuración, el historial y la última sesión son archivos de texto en `%LOCALAPPDATA%\wattscope`. La variable `WATTSCOPE_DATA` permite usar otra carpeta.
+- Para borrar todo: destildá *Iniciar con Windows*, cerralo y eliminá esa carpeta y el ejecutable. Si le diste permiso en el firewall, la regla se llama `wattscope`.
+
+## En qué equipos anda
+
+| | Probado | Debería andar, sin probar |
+|---|---|---|
+| Procesador | AMD Ryzen de escritorio | Intel y AMD de escritorio y notebook que informen su energía a Windows 11 |
+| Placa de video | NVIDIA (RTX 3090) | Otras NVIDIA; AMD e Intel, con el límite cargado a mano |
+| Memoria | DDR5 con HWiNFO | DDR4 y anteriores, estimadas |
+| Enchufe inteligente | Simulador | Shelly y Tasmota reales |
+| Celular | iPhone 14 con Safari, por wifi | Android; fuera de casa, con Tailscale |
+
+Si lo probás en otro equipo, contalo en un [issue](https://github.com/wolkowyski/wattscope/issues): así esta tabla crece con datos reales.
 
 ## Reportar un problema
 
@@ -66,6 +87,12 @@ cargo run --release
 ```powershell
 cargo test
 ```
+
+```powershell
+node --test web/pc.test.js web/page.test.js
+```
+
+La última comprueba que en el dibujo de la PC ninguna pieza atraviese a otra, en todos los gabinetes, placas y refrigeraciones, y que la página tenga lo mismo en los dos idiomas. Usa Node, sin paquetes.
 
 La lista de fuentes sale de la [exportación oficial de 80 PLUS](https://www.clearesult.com/80plus/certified-psus/all-certified-psus). Para actualizarla, descargala y corré `py scripts/psu_list.py <archivo>`.
 

@@ -6,7 +6,7 @@ Shows how much electricity your Windows PC uses right now: what each part draws,
 
 ![Live diagram: from the outlet to the power supply, and from there to each part, with the watts of each one](docs/img/flow.png)
 
-![The PC as a technical drawing, with its parts taken apart and coloured by temperature](docs/img/parts.png)
+![The PC in 3D over a relief map, with what each part uses](docs/img/parts.png)
 
 ## How to use it
 
@@ -32,25 +32,32 @@ To update, just open the new file: it closes the old one and carries on with you
 | Power supply | Estimated: what it loses as heat | Efficiency, and its curve by load |
 | Total at the outlet | Measured with a smart plug; otherwise estimated | Cost, history, sessions and the highest reading of each part |
 
-The PC is drawn as a blueprint that you can turn, take apart and colour by power, temperature or usage. The parts are yours; the case, the cooler and the fans follow what you fill in in **Your PC**, because Windows does not report them.
+The PC is shown in 3D: you can turn it, take it apart and colour it by power, temperature or usage. The relief behind it shows the same: the higher the hill, the more that part uses. The parts are yours. What Windows does not report is chosen with **Build**: the case (mid tower, full tower or fish tank), the size of the motherboard, the cooler, the lights and where each fan goes.
 
 The history and the accumulated energy only add up what is measured. On a laptop the total is not estimated, because the screen uses a lot and there is no data to work it out.
+
+## On your phone
+
+The **Phone** section turns on the access from a phone, which is off by default. Scan a code and you see the same page: power, temperatures, cost and the session being measured. From there you can only look: nothing can be changed.
+
+- **At home:** the phone has to be on the same wifi. The firewall of Windows blocks new programs, sometimes without a word: if that happens, the page says so and has a button to give it permission. It is the only thing that asks for administrator rights, once, and the permission is only for wattscope and for your network.
+- **Away from home:** with [Tailscale](https://tailscale.com/download) on the PC and the phone, signed in to the same account. It is a service of another company, free for personal use, that joins them in a private, encrypted network. No ports to open, and the PC is not published on the internet.
 
 ## Optional improvements
 
 - **HWiNFO:** open it and turn on *Shared Memory Support* in its settings to add DDR5 memory, temperatures and RPM. The free version turns it off every 12 hours; the page tells you when it happens.
 - **Power supply:** look yours up in **Your PC** among more than 11,000 models measured by the 80 PLUS laboratory. It makes the margin of the total smaller.
-- **Fans:** the motherboard sees headers, not fans. If you have several in a chain, fill in how many hang from each header, where they are and whether they have lights. Liquid cooling is chosen there too.
+- **Fans:** the motherboard sees headers, not fans. If you have several in a chain, press **Build** on the drawing of the PC and put the ones of each header in their place. The estimate counts them all.
 - **Smart plug:** measures the real total over the local network, without cloud or password. It was tested with a simulator, not yet with a real device.
 
 ## Privacy
 
-- No accounts and no telemetry. The page can only be opened from the same PC.
-- The settings and the history are two text files in `%LOCALAPPDATA%\wattscope`.
-- To remove everything: untick *Start with Windows*, close it, and delete that folder and the program.
+- No accounts and no telemetry. The page can only be opened from the same PC, unless you turn on the access from a phone; that one needs a key, which can be changed or turned off at any time.
+- The settings, the history and the last session are text files in `%LOCALAPPDATA%\wattscope`.
+- To remove everything: untick *Start with Windows*, close it, and delete that folder and the program. If you gave it permission in the firewall, the rule is called `wattscope`.
 
 ## Development
 
-With [Rust](https://rustup.rs) installed: `cargo run --release`, and `cargo test` for the tests. The [architecture](docs/ARCHITECTURE.md) and the [measurements and sources](docs/RESEARCH.md) are documented in Spanish.
+With [Rust](https://rustup.rs) installed: `cargo run --release`, and `cargo test` and `node --test web/pc.test.js web/page.test.js` for the tests. The [architecture](docs/ARCHITECTURE.md) and the [measurements and sources](docs/RESEARCH.md) are documented in Spanish.
 
 [MIT](LICENSE) license.

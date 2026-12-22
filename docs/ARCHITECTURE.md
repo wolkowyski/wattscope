@@ -17,11 +17,11 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 |---|---|
 | Nada inventado | Lo que no tiene sensor se muestra como un rango con ≈, calculado con datos publicados o declarados por la propia parte. Nunca entra en el historial. |
 | Liviano | Un ejecutable, una sola dependencia de Rust, una lectura por segundo o menos, menos de 1 % de un núcleo y unos 35 MB de RAM. |
-| Sin administrador | Solo interfaces que Windows y los drivers ya exponen. Los programas de terceros son opcionales. |
-| Local | Sin nube, cuentas ni telemetría. El servidor escucha únicamente en `127.0.0.1`. |
+| Sin administrador | Solo interfaces que Windows y los drivers ya exponen. Los programas de terceros son opcionales. La única excepción es dejar pasar al celular por el firewall, que se pide aparte y solo si el usuario lo quiere. |
+| Local | Sin nube, cuentas ni telemetría. El servidor escucha únicamente en `127.0.0.1`, salvo que el usuario deje entrar a su celular. |
 | Degradar sin romper | Si falta una fuente se usa la siguiente; si no hay más, se estima; si tampoco hay con qué, «Sin sensor». |
 
-**Fuera de alcance por ahora:** Linux y macOS, varias PCs, acceso desde el celular, alertas y control de hardware.
+**Fuera de alcance por ahora:** Linux y macOS, varias PCs, alertas y control de hardware.
 
 ## 3. Vista general
 
@@ -45,13 +45,17 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `estimate` | Rangos para lo que no tiene sensor |
 | `psu` | Lista de fuentes de alimentación y lo que pierden |
 | `detail` | Uso, frecuencias y temperaturas; solo se lee con la página abierta |
-| `config`, `history` | Los dos archivos que se guardan |
+| `config`, `history` | La configuración y el historial, en disco |
 | `trend`, `peaks` | Las últimas 24 horas para el gráfico y los máximos de cada parte, en memoria |
+| `session` | Principio, fin, energía y máximos de la sesión que mide el usuario |
 | `lang` | Idioma del ícono, los avisos y los errores |
-| `http` | Página, flujo en vivo, historial, lista de fuentes, configuración e informe |
+| `http` | Página, flujo en vivo, historial, lista de fuentes, configuración e informe; y la puerta de solo lectura para celulares |
 | `tray` | Ícono, menú e inicio con Windows |
+| `firewall` | Si el firewall de Windows deja entrar a los celulares, y pedir ese permiso |
 | `win` | Ayudas comunes para llamar a Windows |
 | `web/index.html` | Toda la interfaz, incluida en el ejecutable |
+| `web/pc.js` | La PC en 3D: dónde va cada pieza y cómo se dibuja |
+| `web/pair.html` | Lo que ve un celular hasta que muestra su clave |
 
 ## 4. Decisiones
 
@@ -95,6 +99,8 @@ El historial acumula lo medido: el enchufe si responde, y si no la suma de senso
 
 **El gráfico de 24 horas** sale de la memoria, con un punto cada 10 segundos (unos 400 KB). Después de reiniciar, lo anterior vuelve desde el archivo con un punto cada 5 minutos. El servidor agrupa los puntos para que nunca viajen más de unos 360, y como un promedio esconde los picos, cada uno lleva además su mínimo y su máximo.
 
+**La sesión** la guarda el recolector y no el navegador: así sigue con la página cerrada, y la PC y el celular ven la misma. Son dos marcas (hora y Wh acumulados) en `session.txt`, que solo se escribe al empezar y al terminar.
+
 **Por qué texto y no SQLite:** solo se guarda energía por hora, son unos 5 MB por año, no suma dependencias y casi no escribe en disco.
 
 ### 4.4 Proceso, bandeja y página
@@ -108,23 +114,48 @@ El historial acumula lo medido: el enchufe si responde, y si no la suma de senso
 
 ### 4.5 La página no debe ensuciar la medición
 
-Las animaciones comparten un reloj de 12 cuadros por segundo. Se detienen si la página no tiene el foco o está oculta, y cada una se detiene también cuando su parte de la página no está a la vista. Una animación CSS infinita se redibuja a la frecuencia del monitor, y a 240 Hz eso aparecía en el consumo de la GPU que se está mostrando. Con «reducir movimiento» activado en Windows se quitan la entrada y los puntos en circulación.
+Las animaciones comparten un reloj de 12 cuadros por segundo, y la PC en 3D tiene el suyo, de 30, porque a 12 los ventiladores se verían a los saltos. Se detienen si la página no tiene el foco o está oculta, y cada una se detiene también cuando su parte de la página no está a la vista. Una animación CSS infinita se redibuja a la frecuencia del monitor, y a 240 Hz eso aparecía en el consumo de la GPU que se está mostrando. Con «reducir movimiento» activado en Windows se quitan la entrada y los puntos en circulación.
 
-### 4.6 La PC como plano técnico
+El relieve del fondo lo dibuja un shader, porque en la GPU cuesta mucho menos que en el procesador, a 3 cuadros por segundo (6 detrás de la PC): se mueve tan lento que no se nota. Si el navegador no tiene WebGL, o lo haría con el procesador, no se dibuja y todo lo demás funciona igual.
 
-Es un SVG, sin bibliotecas ni WebGL. La vista no tiene perspectiva, como en un plano, y por eso cada cara de una caja es un dibujo plano que pasa por una sola matriz: las líneas quedan nítidas, y pasar el mouse o hacer clic funcionan solos. Se vuelve a calcular únicamente al girarla o separar las piezas; en reposo solo giran los ventiladores.
+La PC en 3D solo se mueve si está a la vista y la ventana tiene el foco; si no, se redibuja cuando hay un dato nuevo. En la RTX 3090 cada cuadro lleva entre 0,9 y 1,7 ms, y a 30 por segundo no se notó diferencia en su consumo. En un equipo que no llega a ese ritmo baja sola la resolución, hasta el 40 %.
 
-- **Qué va adelante:** entre dos cajas que no se tocan siempre hay un espacio en algún eje, y ese eje dice cuál puede tapar a la otra. Con eso se ordenan de atrás hacia adelante.
-- **Qué es real:** cuántas partes hay y de qué tipo, las ranuras de la RAM, cada núcleo y lo que indica el color. El gabinete, el cooler y los ventiladores se dibujan como los carga el usuario; el lugar de lo demás es de ejemplo, y la página lo aclara. Si nadie dijo qué ventiladores hay, se dibujan tres de ejemplo, punteados y quietos.
-- **Color:** una sola escala, de frío a caliente, para los watts, la temperatura o el uso. Lo que no tiene ese dato queda sin relleno.
+**Tamaño.** Todas las medidas están en `rem`, y el `rem` crece con el ancho de la ventana (de 16 a 25 px). Los dibujos usan la misma unidad, así que la página llena la ventana igual en una notebook que en un monitor grande.
+
+### 4.6 La PC en 3D
+
+Es WebGL 2 sin bibliotecas, en `web/pc.js`. Tiene dos partes separadas a propósito:
+
+- **`layout`** decide qué piezas hay y dónde va cada una, en milímetros y sin dibujar nada. Como es pura geometría, `web/pc.test.js` arma 180 PCs (tres gabinetes, tres tamaños de placa, aire o líquida con el radiador en cada pared, una o dos placas de video, con y sin ventiladores) y comprueba que ninguna pieza atraviese a otra. En el primer boceto la placa de video chocaba con los ventiladores, y a ojo no se encuentran todos los casos.
+- **`start`** la dibuja: un sombreado con reflejos, un mapa de sombras que solo se rehace cuando algo cambia de lugar, y hasta ocho luces de color. Las piezas son cajas biseladas, discos y mangueras hechos por código; no se descarga ningún modelo.
+
+Otras decisiones:
+
+- **Qué es real:** cuántas partes hay y de qué tipo, las ranuras de la RAM, cada núcleo, el modelo de la placa de video, la velocidad de cada ventilador (25 veces más lenta, para que se vea) y lo que indica el color. El tamaño de la placa madre se deduce de su nombre. El gabinete, el cooler, las luces y el lugar de cada ventilador los elige el usuario en **Armar**; el resto es de ejemplo, y la página lo aclara.
+- **Una cadena de ventiladores puede pasar por varias paredes,** así que cada conector tiene uno o más grupos (lugar, cantidad, luces). La estimación usa los mismos datos que el dibujo.
+- **Color:** con «Real» se ven los colores y las luces. Para el consumo, la temperatura o el uso hay una sola escala, de frío a caliente, y las luces se apagan porque la ensuciarían. Lo que no tiene ese dato queda gris.
+- **Relieve:** las curvas de nivel de atrás no son un adorno: cada parte es una montaña con la altura del mismo dato que da el color.
+- **Qué se tocó:** se busca la primera caja que atraviesa el rayo que sale de la cámara. Las líneas que van de cada nombre a su parte usan lo mismo para apuntar a un lugar que se vea; si está toda tapada, terminan en un círculo vacío.
+- **Sin WebGL 2,** o si lo haría con el procesador, no hay dibujo: los nombres y sus datos ocupan su lugar.
 
 ### 4.7 Dos idiomas
 
 Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, inglés)` en la página, el atributo `data-en` en lo fijo y `say!` en Rust. No hay archivos de traducción que se desincronicen. La primera vez decide el navegador, que suele saber mejor que Windows en qué idioma lee cada uno, y queda guardado con el resto de la configuración.
 
-### 4.8 Seguridad
+### 4.8 Acceso desde el celular
 
-- Solo escucha en `127.0.0.1`. Rechaza pedidos con un `Host` u `Origin` ajeno, porque cualquier página abierta en el navegador puede llamar a esa dirección.
+- **Es la misma página, no una app aparte.** No hay que publicar nada en una tienda, funciona en Android y en iPhone, y se actualiza con el programa. Se puede agregar a la pantalla de inicio.
+- **Otra puerta.** El celular entra por otro puerto (el de siempre más 10) que existe solo mientras el usuario lo quiere. Lo que llega por ahí únicamente puede leer: no cambia la configuración, no pide el informe técnico y no recibe la clave ni la IP del enchufe.
+- **Clave de 80 bits** con el generador de Windows. Viaja en el código QR después del `#`, la parte de la dirección que el navegador no manda, y se cambia por una cookie que ningún script puede leer. Cambiarla corta también a los que ya estaban mirando.
+- **En casa va sin cifrar** (HTTP), porque un certificado para una IP privada haría que todos los navegadores muestren una advertencia. Alguien conectado al mismo wifi que supiera interceptarlo podría ver el consumo.
+- **Fuera de casa, con Tailscale.** Une los equipos en una red privada cifrada con WireGuard. wattscope no habla con ese servicio: solo se fija si la PC tiene una dirección de esa red y arma el código con ella. Un servidor propio en el medio habría significado pagarlo, mantenerlo y hacer pasar por ahí los datos de la gente.
+- **El firewall de Windows** bloquea lo que llega a un programa sin permiso. Si sus avisos están apagados, lo hace sin decir nada y el teléfono queda cargando para siempre. wattscope lee las reglas (para eso no hace falta ningún permiso) y, si falta la suya, lo explica y ofrece un botón. Recién ahí Windows pide confirmación y el programa se abre un instante como administrador, solo para agregarla: este ejecutable, este puerto, redes privadas, y desde la misma red o la de Tailscale. En una red pública no se ofrece, porque ahí conviene que esté cerrado.
+- **En la pantalla de inicio** el iPhone trata a la página como una app aparte, sin las cookies del navegador. Por eso su dirección de inicio lleva la clave: cuando se abre, entra sola.
+- **Código QR propio**, de unas 50 líneas, para no sumar una dependencia. Se comparó cuadro por cuadro con otro generador en las cinco versiones que usa.
+
+### 4.9 Seguridad
+
+- Sin el acceso desde el celular, solo escucha en `127.0.0.1`. Rechaza pedidos con un `Host` u `Origin` ajeno, porque cualquier página abierta en el navegador puede llamar a esa dirección.
 - Content-Security-Policy sin recursos externos; los nombres de dispositivos se insertan como texto, nunca como HTML.
 - La IP del enchufe tiene que ser de la red local.
 - `nvml.dll` se carga solo desde `System32`, y las demás DLL también, para que un archivo plantado junto al ejecutable no se cargue.
@@ -144,10 +175,15 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D9 | **Estimar con un rango** lo que no tiene sensor | La versión 0.1 no mostraba nada y dejaba al usuario sin idea del total. Un valor típico suelto, como en el prototipo, parecía una medición | No mostrar nada; un número único |
 | D10 | Lista de 80 PLUS incluida en el ejecutable | Son mediciones de laboratorio con exportación oficial. Pesa 400 KB, funciona sin internet y no hace falta ninguna IA ni servicio | Buscar en internet cada vez; Cybenetics, que no permite extraer sus datos sin permiso escrito |
 | D11 | Usar la distribución real de cada certificación, no su mínimo | El mínimo solo existe desde el 20 % de carga, y una PC en reposo trabaja por debajo | Mínimos de la norma |
-| D12 | PC en 3D con SVG y vista sin perspectiva | Líneas nítidas, clic y mouse sin código extra, y nada para dibujar mientras está quieta | Three.js (biblioteca y WebGL); transformaciones 3D de CSS (bordes borrosos) |
+| D12 | PC en 3D con SVG y vista sin perspectiva. **La reemplazó D15** | Líneas nítidas, clic y mouse sin código extra, y nada para dibujar mientras está quieta | Three.js (biblioteca y WebGL); transformaciones 3D de CSS (bordes borrosos) |
+| D13 | Celular: la misma página por una segunda puerta de solo lectura | Una sola interfaz para mantener, sin tiendas ni cuentas | App nativa; abrir el puerto de siempre a la red |
+| D14 | Fuera de casa, Tailscale | Gratis para uso personal, cifrado y sin abrir puertos | Servidor propio (costo y privacidad); túnel público (deja la PC a la vista de internet); abrir el puerto en el router |
+| D15 | PC en 3D con WebGL 2 escrito a mano | El SVG no podía mostrar volumen, luces ni sombras, y para que cada uno arme su PC se tiene que parecer a la suya. Son unas 750 líneas propias, sin bibliotecas | Seguir con SVG; Three.js (una dependencia grande para usar una parte mínima); modelos 3D descargados (peso, licencias, y no se pueden armar) |
+| D16 | Pedir el permiso del firewall con un botón | Sin la regla, el celular queda cargando y nadie sabe por qué. Se pide solo al tocar el botón y con la regla más chica posible | Instalador con permisos; explicar los pasos en texto; abrir el puerto para cualquier programa |
 
 ## 6. Próximos pasos posibles
 
 1. GPU AMD medida con ADLX, e investigar el equivalente de Intel.
 2. En notebooks, el total con la descarga de la batería que informa Windows.
-3. Acceso desde el celular en la red local, apagado por defecto y con clave.
+3. Avisos (temperatura alta, gasto del mes), también en el celular.
+4. Comparar dos sesiones y marcar en el gráfico qué programa estaba en uso.
