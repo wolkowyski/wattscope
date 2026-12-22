@@ -136,7 +136,7 @@ a:hover { text-decoration-color: currentColor; text-decoration-thickness: 2px; }
 a:active { color: var(--ink-2); }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.remote .only-pc { display: none !important; }
+.remote .only-pc, .remote:not(.control) .only-control { display: none !important; }
 .ground { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
 .wrap { max-width: 70rem; margin: 0 auto; padding: 0 var(--s4); }
 section { margin-top: 5.5rem; scroll-margin-top: 5rem; }
@@ -725,6 +725,16 @@ select { font: inherit; color: var(--ink); }
   #screen .glance { grid-template: auto auto auto 1fr / minmax(0, 1fr); } #screen .g-main { padding: 12vh 7vw 3vh; } #screen .g-watts { font-size: 38vw; } #screen .g-parts { padding: 0 7vw 6vh; gap: 3vh; }
   #screen .g-parts li { grid-template-columns: 9vw auto 1fr auto; gap: 1vh 4vw; } #screen .g-parts .icon { width: 9vw; height: 9vw; } #screen .g-parts li > b { font-size: 11vw; } #screen .g-parts li > span:last-of-type { min-width: 15vw; }
 }
+/* The first thing on a phone, with the same figures. */
+.board .glance { container-type: normal; grid-template-columns: 1fr; height: auto; gap: var(--s3); padding: var(--s3); } .board .g-watts { font-size: 5.5rem; } .board .g-main > p:not(.g-watts) { font-size: var(--t-base); }
+.board .g-parts li { grid-template-columns: 1.75rem auto 1fr auto; gap: .25rem .75rem; } .board .g-parts .icon { width: 1.75rem; height: 1.75rem; } .board .g-name { display: block; color: var(--ink-2); } .board .g-parts li > b { font-size: var(--t-lg); font-weight: 300; text-align: right; } .board .g-parts li > span:last-of-type { min-width: 3.25rem; font-size: var(--t-md); font-weight: 300; text-align: right; color: var(--ink); } .board .g-bar { height: .3125rem; }
+.pocket .page > section:first-child { margin-top: var(--s3); }
+/* A drawing that waits to be opened: only its title, which is the button. */
+.folded > :not(.edge, .title), .folded .edge > :not(h2) { display: none; } .folded .edge { border-bottom: 0; }
+.fold { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); width: 100%; padding: 0; border: 0; font: inherit; text-align: left; } .fold:hover { background: none; color: inherit; }
+.fold::after { content: ""; flex: none; width: 1.125rem; height: 1.125rem; background: linear-gradient(currentColor 0 0) center / 100% 2px no-repeat, linear-gradient(currentColor 0 0) center / 2px 100% no-repeat; } .fold[aria-expanded="true"]::after { background-size: 100% 2px, 2px 0; }
+.pocket :is(.edge h2, #inside h2) { flex: 1; }
+
 /* On a stream, one line over whatever is behind: the plate of the meter keeps it readable. */
 :is(#obs, #stream) .glance { --ink: var(--plate-ink); --ink-2: var(--plate-ink-2); --wash: #40474b; --cpu: #7cbcff; --gpu: #ff9d6b; --ram: #4fd8b6; container-type: normal; display: inline-flex; align-items: center; gap: 1.25rem; width: auto; height: auto; padding: .625rem 1.25rem; border-radius: var(--radius-m); background: var(--plate); color: var(--ink); font-size: 1rem; }
 :is(#obs, #stream) .g-watts { font-size: 2.75rem; } :is(#obs, #stream) .g-main { grid-template-columns: auto auto; column-gap: 1rem; align-items: center; } :is(#obs, #stream) .g-watts { grid-row: span 2; } :is(#obs, #stream) .g-main > p:only-of-type { grid-row: auto; }
@@ -762,6 +772,9 @@ select { font: inherit; color: var(--ink); }
 .phone-text ol { display: grid; gap: var(--s2); margin: 0; padding-left: 1.3em; }
 .phone-text > :is(ol, .note) { justify-self: stretch; }
 .phone .save { margin-top: var(--s1); }
+.travels { display: grid; grid-template-columns: auto 1fr; gap: var(--s2); align-items: start; font-size: var(--t-sm); color: var(--ink-2); } .travels .icon, .devices .icon { width: 1.25rem; height: 1.25rem; } .travels[data-safe="true"] .icon { color: var(--ok); }
+.devices { justify-self: stretch; } .devices h3 { font-size: var(--t-base); } .devices ul { margin: var(--s1) 0 0; padding: 0; list-style: none; }
+.devices li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--s2) var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--rule); font-size: var(--t-sm); } .devices li b { font-size: var(--t-base); font-weight: 600; } .devices li span { color: var(--ink-2); }
 /* The outline of a phone, with the code on its screen. */
 .handset { display: grid; gap: var(--s2); justify-items: center; width: 16.75rem; min-height: 25rem; align-content: center; padding: 2.125rem 1.25rem 1.375rem; border: .1875rem solid var(--ink); border-radius: 1.875rem; background: var(--sheet); position: relative; text-align: center; font-size: var(--t-sm); }
 .handset::before { content: ""; position: absolute; top: .875rem; width: 3.5rem; height: .375rem; border-radius: .1875rem; background: var(--ink); }
@@ -917,7 +930,7 @@ footer .icon { width: 1.25rem; height: 1.25rem; color: var(--ink-2); }
   main { order: 2; grid-column: 1 / -1; min-width: 0; }
   .foot { grid-template-columns: 1fr 1fr; } .plate-name { grid-column: 1 / -1; }
   section { margin-top: var(--s6); scroll-margin-top: 4rem; }
-  .phone { grid-template-columns: 1fr; } .handset { justify-self: center; }
+  .phone { grid-template-columns: 1fr; } .devices li { grid-template-columns: auto 1fr auto; } .devices li span:nth-of-type(n+2) { grid-column: 2 / -1; } .handset { justify-self: center; }
   .marks { grid-template-columns: 1fr 1fr; } .marks div:nth-child(3) { border-left: 0; } .marks div:nth-child(n+3) { border-top: 1px solid var(--rule); }
   .diagram { display: flex; flex-direction: column; align-items: stretch; }
   .src { display: flex; align-items: center; gap: var(--s2); padding: 0; }

@@ -2,6 +2,8 @@
 // The collector keeps them, so one goes on with the page closed and a phone sees the same ones.
 let sessions = { since: 0, parts: {}, running: null, edition: 0 }, saved = [], savedAt = null, wholeLog = false;
 const starters = document.querySelectorAll("[data-session]"); // the button is on two pages
+/** This device can begin, finish and name them: a phone, only if it was allowed on the PC. */
+const canControl = () => !remote || meta?.config.phone_control === "on";
 function duration(ms) {
   const min = Math.floor(ms / 60000);
   if (min < 1) return `${Math.floor(ms / 1000)} s`;
@@ -12,7 +14,7 @@ const usedBy = ({ start, energy }) => Ledger.sum([[start / 1000, ...energy]], ra
 const averageOf = (all, ms) => ms > 0 ? `${nf0.format(all.measured / (ms / 3.6e6))} W` : "—";
 async function askSession(...lines) {
   const res = await fetch("/session", { method: "POST", body: lines.join("\n") }).catch(() => null);
-  if (!res?.ok) setText($("session-text"), NO_ANSWER);
+  if (!res?.ok) setText($("session-text"), res?.status === 403 ? L("La PC ya no deja manejar las sesiones desde acá.", "The PC no longer lets sessions be controlled from here.") : NO_ANSWER);
   return res?.ok;
 }
 for (const button of starters) button.addEventListener("click", () => {
@@ -108,7 +110,7 @@ let logDrawn = "", compared = []; // `compared`: when the ones that are side by 
 const sessionDay = (one) => new Date(one.start).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "numeric" });
 function logRow(one) {
   const all = usedBy(one), ms = one.end - one.start, [outlet, outletCost] = amountOf(all);
-  const name = el("input", { type: "text", value: one.name, maxLength: 60, placeholder: L("Sin nombre", "No name"), readOnly: remote, ariaLabel: L("Nombre de la sesión", "Name of the session") });
+  const name = el("input", { type: "text", value: one.name, maxLength: 60, placeholder: L("Sin nombre", "No name"), readOnly: !canControl(), ariaLabel: L("Nombre de la sesión", "Name of the session") });
   name.addEventListener("change", () => askSession("name", one.start, name.value));
   name.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });
   const drop = el("button", { type: "button", className: "only-pc" }, L("Borrar", "Delete"));
@@ -135,7 +137,7 @@ function logRow(one) {
 /** The ones of the period in sight, or all of them. `now`: even if somebody is using the list. */
 function renderLog(now = false) {
   const every = $("log-which").querySelector(":checked").value === "all", [from, to] = [sightMarks()[0], sightMarks().at(-1)].map((t) => t * 1000);
-  const list = every ? saved : saved.filter((one) => one.start < to && one.end > from), drawn = JSON.stringify([list.map((one) => [one.start, one.name]), rates, currencyInput.value, wholeLog, every, compared]);
+  const list = every ? saved : saved.filter((one) => one.start < to && one.end > from), drawn = JSON.stringify([list.map((one) => [one.start, one.name]), rates, currencyInput.value, wholeLog, every, compared, canControl()]);
   if (drawn === logDrawn || !money || (!now && $("log").contains(document.activeElement))) return;
   logDrawn = drawn;
   $("log-box").hidden = !saved.length;

@@ -2,10 +2,17 @@
 // pc.js decides where each part goes and draws it. What it draws, how it is painted and the hand
 // that turns it are here.
 const plan = $("plan"), view = $("view"), planTip = $("plan-tip");
-const pc3d = Pc3d.start(plan);
-view.classList.toggle("flat", !pc3d); // without WebGL the names and their figures take its place
+let pc3d = null;
+/** On a phone it waits until somebody opens it. */
+function wakeScene() {
+  pc3d = Pc3d.start(plan);
+  view.classList.toggle("flat", !pc3d); // without WebGL the names and their figures take its place
+  scene.made = "";
+  if (pc3d) pc3d.onback = () => { scene.made = ""; render(); }; // the driver restarted and took the pieces with it
+}
 const TILT = [-0.12, 1.35], ZOOM = [0.7, 2.6];
 const scene = { layout: null, leaders: new Map(), spots: new Map(), apart: reducedMotion.matches ? 0 : 1, near: 0, focus: null, air: localStorage.getItem("wattscope.air") === "on" ? 1 : 0, gone: new Float32Array(17), yaw: 0, pitch: 0, zoom: 1, time: 0, made: "", moving: {}, hover: null, hot: null, flares: new Map(), building: false, header: null };
+if (!pocket) wakeScene();
 const svg = (tag, attributes = {}, ...children) => {
   const node = document.createElementNS(SVG, tag);
   for (const [k, v] of Object.entries(attributes)) node.setAttribute(k, v);
@@ -123,7 +130,6 @@ function animate() {
   requestAnimationFrame(tick);
 }
 addEventListener("focus", animate);
-if (pc3d) pc3d.onback = () => { scene.made = ""; render(); }; // the driver restarted and took the pieces with it
 
 /* Each name has a line to its part. While the drawing moves, the line follows a spot of the part;
    when it stops, all of them are planned together so that they cross as little as possible. */

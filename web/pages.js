@@ -25,6 +25,7 @@ function showPage(name) {
 function goTo(section) {
   const name = section.closest("[data-page]").dataset.page;
   section.closest(".off")?.classList.remove("off"); // somebody hid it, and now asks for it
+  if (isFolded(section.id)) fold(section.id, true);
   if (name !== page) {
     showPage(name);
     aim = section;

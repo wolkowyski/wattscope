@@ -182,9 +182,9 @@ async function askWindows() {
 }
 function renderPhone() {
   if (remote || !meta) return;
-  const key = meta.config.phone, link = away ? door?.away : door?.home, count = samples.at(-1)?.phones ?? 0;
+  const key = meta.config.phone, link = away ? door?.away : door?.home, control = meta.config.phone_control === "on";
   const stuck = !!key && door?.open === false && Date.now() - phoneAsked > 5000;
-  const now = JSON.stringify([key, door, away, count, stuck, phoneError, asking]);
+  const now = JSON.stringify([key, door, away, control, stuck, phoneError, asking, door?.devices?.map(({ since }) => momentSince(since))]);
   if (now === phoneDrawn) return;
   phoneDrawn = now;
   const focused = document.activeElement?.dataset?.act;
@@ -194,9 +194,13 @@ function renderPhone() {
   const tailscale = el("a", { href: "https://tailscale.com/download", target: "_blank", rel: "noopener noreferrer" }, "Tailscale");
   const scan = L("Abrí la cámara y apuntá al código.", "Open the camera and point it at the code.");
   const keep = L("Si querés, elegí «Agregar a la pantalla de inicio» en el navegador: queda como una app.", "If you like, choose “Add to home screen” in the browser: it stays like an app.");
+  /** How what the phone sees travels: with a lock, or without it. */
+  const travels = (safe, text) => { const p = el("p", { className: "travels" }, icon(safe ? "lock" : "open"), el("span", {}, text)); p.dataset.safe = safe; return p; };
   const text = [], screen = [];
   if (!key) {
-    text.push(el("p", {}, L("Mirá desde el teléfono cuánto gasta la PC, sus temperaturas y cómo va la sesión. Sirve para dejarla trabajando y saber qué pasa. Desde ahí solo se mira: no se puede cambiar nada.", "See on your phone how much the PC uses, its temperatures and how the session goes. It is for leaving it at work and knowing what happens. From there you can only look: nothing can be changed.")),
+    text.push(el("p", {}, L("Mirá desde el teléfono cuánto gasta la PC, sus temperaturas y cómo va la sesión. Sirve para dejarla trabajando y saber qué pasa. Desde ahí se mira, y nada más, salvo que vos dejes manejar las sesiones.", "See on your phone how much the PC uses, its temperatures and how the session goes. It is for leaving it at work and knowing what happens. From there you can look, and nothing else, unless you let it control the sessions.")),
+      travels(false, L("En tu casa los datos van por el wifi sin cifrar: quien ya esté dentro de tu red podría verlos, y también la clave. Son los consumos, las temperaturas y los nombres de tus partes y sesiones; nunca archivos ni contraseñas.", "At home the data goes over the wifi without encryption: somebody who is already in your network could see it, and the key too. It is the consumption, the temperatures and the names of your parts and sessions; never files or passwords.")),
+      travels(true, L("Fuera de casa va por Tailscale, que lo cifra de punta a punta. En tu casa también lo podés usar así.", "Away from home it goes through Tailscale, which encrypts it from end to end. You can use it like that at home too.")),
       act("on", L("Activar", "Turn on"), () => setPhone("new"), "primary"),
       note(L("Está apagado: nadie puede entrar. Si al activarlo Windows pregunta por la red, aceptá para las redes privadas.", "It is off: nobody can come in. If Windows asks about the network when you turn it on, accept for private networks.")));
     screen.push(L("Apagado", "Off"));
@@ -220,7 +224,14 @@ function renderPhone() {
     } else if (!away) text.push(steps(L("Conectá el teléfono al mismo wifi que la PC.", "Connect the phone to the same wifi as the PC."), scan, keep));
     else if (link) text.push(steps(L("Dejá Tailscale prendido en la PC y en el teléfono.", "Leave Tailscale on in the PC and the phone."), scan, keep));
     else text.push(steps([L("Instalá ", "Install "), tailscale, L(" en la PC y en el teléfono.", " on the PC and the phone.")], L("Entrá en los dos con la misma cuenta.", "Sign in to both with the same account."), L("Cuando esté conectado, el código aparece acá solo.", "Once it is connected, the code shows up here by itself.")));
-    text.push(el("p", {}, el("b", {}, count === 0 ? L("Ningún teléfono mirando ahora", "No phone looking right now") : count === 1 ? L("Un teléfono mirando ahora", "One phone looking right now") : L(`${count} teléfonos mirando ahora`, `${count} phones looking right now`))),
+    const allow = el("input", { type: "checkbox", checked: control });
+    allow.dataset.act = "control";
+    allow.addEventListener("change", async () => { phoneError = await saveConfig({ ...meta.config, phone_control: allow.checked ? "on" : "" }).then(() => "", reasonOf); renderPhone(); });
+    const devices = door?.devices ?? [], KINDS = { Mac: L("Mac o iPad", "Mac or iPad"), "": L("Otro equipo", "Another device") };
+    text.push(...(shut ? [] : [travels(away, away ? L("Cifrado de punta a punta por Tailscale.", "Encrypted from end to end by Tailscale.") : L("Sin cifrar, dentro de tu wifi. Para que vaya cifrado también en tu casa, usá el código de «Fuera de casa».", "Not encrypted, inside your wifi. To have it encrypted at home too, use the code of “Away from home”."))]),
+      el("div", { className: "devices" }, el("h3", {}, devices.length ? L("Mirando ahora", "Looking right now") : L("Nadie está mirando ahora", "Nobody is looking right now")),
+        ...(devices.length ? [el("ul", {}, ...devices.map(({ ip, kind, since, encrypted }) => el("li", {}, icon(encrypted ? "lock" : "open"), el("b", {}, KINDS[kind] ?? kind), el("span", {}, ip), el("span", {}, L(isToday(since) ? `desde las ${clock(since)}` : `desde el ${moment(since)}`, `since ${moment(since)}`)), el("span", {}, encrypted ? L("cifrado", "encrypted") : L("sin cifrar", "not encrypted")))))] : [])),
+      el("label", { className: "check" }, allow, L("Dejar que los celulares empiecen, terminen y nombren sesiones", "Let phones begin, finish and name sessions")),
       el("p", { className: "save" }, act("new", L("Cambiar la clave", "Change the key"), () => setPhone("new")), act("off", L("Apagar", "Turn off"), () => setPhone(""))),
       ...(shut ? [] : [note(away ? L("Tailscale es un servicio de otra empresa, gratis para uso personal. Une tus equipos en una red privada y cifrada: no hay que abrir nada en el router ni publicar la PC en internet.", "Tailscale is a service of another company, free for personal use. It joins your devices in a private, encrypted network: nothing has to be opened in the router and the PC is not published on the internet.")
         : L("¿No carga? Fijate que el teléfono no esté en la red de invitados, que suele estar separada, ni usando una VPN. Cambiar la clave deja afuera a los teléfonos que ya entraron.", "It does not load? Check that the phone is not on the guest network, which is usually apart, nor using a VPN. Changing the key keeps out the phones that already came in."))]));

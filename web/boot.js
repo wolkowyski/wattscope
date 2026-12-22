@@ -17,6 +17,9 @@ document.documentElement.lang = lang;
 // A phone comes in through another address, and there the page can only look.
 const remote = !["127.0.0.1", "localhost"].includes(location.hostname);
 document.documentElement.classList.toggle("remote", remote);
+// In the hand, the page has another order: first a few big figures, and the drawings only if they are opened.
+const pocket = remote && matchMedia("(max-width: 860px)").matches;
+document.documentElement.classList.toggle("pocket", pocket);
 if (remote) {
   if (/^#\w{16}$/.test(location.hash)) history.replaceState(null, "", "/"); // the key, already used
   // In the home screen it is an app of its own: this tells the phone how to open it.

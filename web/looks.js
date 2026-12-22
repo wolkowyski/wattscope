@@ -17,7 +17,7 @@ looksBox.addEventListener("change", (e) => {
 
 /* Which sections there are on two of the pages, and in which order. */
 const BLOCKS = {
-  now: [["flow", L("Por dónde pasa la energía", "Where the power goes")], ["today", L("Hoy, este mes y la sesión", "Today, this month and the session")], ["inside", L("La PC en 3D y cada parte", "The PC in 3D and each part")], ["chart-section", L("La potencia en el tiempo", "Power over time")]],
+  now: [...(pocket ? [["board", L("Los números grandes", "The big figures")], ["today", L("Hoy, este mes y la sesión", "Today, this month and the session")], ["chart-section", L("La potencia en el tiempo", "Power over time")]] : []), ["flow", L("Por dónde pasa la energía", "Where the power goes")], ...(pocket ? [] : [["today", L("Hoy, este mes y la sesión", "Today, this month and the session")]]), ["inside", L("La PC en 3D y cada parte", "The PC in 3D and each part")], ...(pocket ? [] : [["chart-section", L("La potencia en el tiempo", "Power over time")]])],
   history: [["period", L("El consumo del período", "The consumption of the period")], ["programs", L("Programas", "Programs")], ["sessions", L("Sesiones", "Sessions")], ["routine", L("Cuándo la usás y a qué equivale", "When you use it and what it is equal to")]],
 };
 /** `{ now: [[id, shows]], history: … }`: what was chosen, with any section that is new at the end. */

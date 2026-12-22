@@ -28,6 +28,7 @@ function rectOf(node) {
   return { l: r.left / U, r: r.right / U, t: r.top / U, b: r.bottom / U, w: r.width / U, h: r.height / U };
 }
 const LIVE_S = 300; // what the browser itself remembers
+const LIGHT_S = 3; // how often another device gets a reading
 const REV_PER_KWH = 600; // a typical household meter constant, for the disc
 const RIM = 960;         // must match --rim
 const number = (digits) => new Intl.NumberFormat(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits });

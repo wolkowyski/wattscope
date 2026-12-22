@@ -226,6 +226,8 @@ pub struct Config {
     welcomed: bool,
     /// The key that lets phones in. Without it, nothing outside this PC can connect.
     pub phone: Option<String>,
+    /// From a phone, sessions can be begun, finished and named. Otherwise it only looks.
+    pub phone_control: bool,
 }
 
 impl Config {
@@ -319,6 +321,7 @@ impl Config {
                 "tray" => config.plain_icon = value == PLAIN_ICON,
                 "updates" => config.updates = value == ON,
                 "welcome" => config.welcomed = value == WELCOMED,
+                "phone_control" => config.phone_control = value == ON,
                 "phone" if value == NEW_KEY => config.phone = Some(new_key()),
                 "phone" => {
                     let valid = value.len() == KEY_LENGTH
@@ -463,6 +466,7 @@ impl Config {
             ("tray", if self.plain_icon { PLAIN_ICON } else { "" }.into()),
             ("updates", on(self.updates)),
             ("welcome", if self.welcomed { WELCOMED } else { "" }.into()),
+            ("phone_control", on(self.phone_control)),
             ("phone", self.phone.clone().unwrap_or_default()),
         ];
         rest.into_iter().chain(looks).collect()
@@ -517,7 +521,7 @@ mod tests {
                     cooler=water\nfans=System 1|3|top|1;System 1|2|rear|#2fa8ff|in;|6|side|0|out\n\
                     every=5\nlang=en\ntariff=112.5\nold_tariffs=2026-10-01|80;2026-12-01|98.5\ncurrency=ARS\n\
                     programs=on\nauto=cs2.exe|game two.exe\nhot_cpu=90\nhot_gpu=84.5\nwarn_alone=60\nwarn_resting=on\nbudget=12000\n\
-                    window=own\ntray=icon\nupdates=on\nwelcome=done\nphone=abcdefgh23456789\n\
+                    window=own\ntray=icon\nupdates=on\nwelcome=done\nphone_control=on\nphone=abcdefgh23456789\n\
                     radiator=side\ncase=dual\nboard=matx\nskin=white\nlights=#2fa8ff\nslots=4\ncard=upright\nstrips=on\n";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.text(), text);
@@ -529,7 +533,7 @@ mod tests {
             Config::default().text(),
             "psu=\npsu_w=\ngpu_w=\nplug=\nplug_ip=\n\
              cooler=\nfans=\nevery=1\nlang=\ntariff=\nold_tariffs=\ncurrency=\n\
-             programs=\nauto=\nhot_cpu=\nhot_gpu=\nwarn_alone=\nwarn_resting=\nbudget=\nwindow=\ntray=\nupdates=\nwelcome=\nphone=\n\
+             programs=\nauto=\nhot_cpu=\nhot_gpu=\nwarn_alone=\nwarn_resting=\nbudget=\nwindow=\ntray=\nupdates=\nwelcome=\nphone_control=\nphone=\n\
              radiator=\ncase=\nboard=\nskin=\nlights=\nslots=\ncard=\nstrips=\n"
         );
     }

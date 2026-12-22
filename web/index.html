@@ -31,6 +31,7 @@
   <symbol id="i-flag" viewBox="0 0 48 48"><path d="M10 43V6M10 8h27l-6 9 6 9H10"/></symbol>
   <symbol id="i-licence" viewBox="0 0 48 48"><path d="M12 5h18l8 8v30H12zM30 5v8h8M19 22h12M19 29h12M19 36h7"/></symbol>
   <symbol id="i-lock" viewBox="0 0 48 48"><rect x="9" y="21" width="30" height="22" rx="4"/><path d="M15 21v-6a9 9 0 0 1 18 0v6M24 30v5"/></symbol>
+  <symbol id="i-open" viewBox="0 0 48 48"><rect x="9" y="21" width="30" height="22" rx="4"/><path d="M15 21v-6a9 9 0 0 1 17-4M24 30v5"/></symbol>
   <symbol id="i-lamp" viewBox="0 0 48 48"><path d="M17 33c0-4-6-7-6-15a13 13 0 0 1 26 0c0 8-6 11-6 15zM18 38h12M21 43h6"/></symbol>
   <symbol id="i-fridge" viewBox="0 0 48 48"><rect x="11" y="4" width="26" height="38" rx="3"/><path d="M11 18h26M17 10v4M17 23v7M15 42v3M33 42v3"/></symbol>
   <symbol id="i-air" viewBox="0 0 48 48"><rect x="4" y="9" width="40" height="17" rx="3"/><path d="M11 20h26M14 32c0 4-3 4-3 8M24 32c0 4-3 4-3 8M34 32c0 4-3 4-3 8"/></symbol>
@@ -94,6 +95,8 @@
   </div>
 
   <div class="page" data-page="now">
+    <!-- Only on a phone: what it is for, before anything else. -->
+    <section id="board" class="sheet board" aria-label="Ahora" data-en-aria-label="Now" hidden></section>
     <section id="flow" class="sheet" aria-labelledby="flow-title">
       <div class="edge">
         <h2 id="flow-title" data-en="Where the power goes right now">Por dónde pasa la energía ahora</h2>
@@ -184,7 +187,7 @@
         <h2 data-en="Session">Sesión</h2>
         <p class="amount" id="brief-main"></p>
         <p id="brief-second"></p>
-        <button type="button" class="only-pc" data-session disabled data-en="Start">Empezar</button>
+        <button type="button" class="only-control" data-session disabled data-en="Start">Empezar</button>
       </div>
       <p class="note" id="disc"></p>
     </section>
@@ -364,7 +367,7 @@
             <h3 data-en="Measure a session">Medir una sesión</h3>
             <p id="session-text" role="status" data-en="To know how much a game, a render or a night of downloads uses.">Para saber cuánto gasta una partida, un render o una noche de descargas.</p>
           </div>
-          <button type="button" class="primary only-pc" data-session disabled data-en="Start">Empezar</button>
+          <button type="button" class="primary only-control" data-session disabled data-en="Start">Empezar</button>
         </div>
         <dl class="marks" id="marks" hidden></dl>
         <table class="records" id="records" hidden>

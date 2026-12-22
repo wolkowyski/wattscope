@@ -9,7 +9,7 @@ use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use crate::collector::Hub;
+use crate::collector::{Hub, Visitor};
 use crate::diagnose;
 use crate::firewall;
 use crate::history::Energy;
@@ -41,6 +41,7 @@ const APP_JS: &str = concat!(
     include_str!("../web/card.js"),
     include_str!("../web/looks.js"),
     include_str!("../web/guide.js"),
+    include_str!("../web/pocket.js"),
     include_str!("../web/glance.js"),
     include_str!("../web/live.js"),
 );
@@ -64,6 +65,9 @@ pub const NAME: &str = "wattscope ";
 const COOKIE: &str = "wattscope";
 const RESTORE: &str = "/restore";
 const PROGRAMS: &str = "/programs?";
+/// The news for a phone, without usage and temperatures or with them.
+const EVENTS: &str = "/events";
+const EVENTS_WITH_DETAIL: &str = "/events?detail";
 /// Connections from outside at the same time: plenty for a family, and not enough to do harm.
 const MAX_PHONES: usize = 24;
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -107,18 +111,23 @@ fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &str) -> std:
     respond_with(stream, status, kind, "", body.as_bytes())
 }
 
-fn stream_events(mut stream: TcpStream, hub: &Hub, key: Option<&str>) -> std::io::Result<()> {
+/// A visitor comes with the key it used.
+fn stream_events(
+    mut stream: TcpStream,
+    hub: &Hub,
+    from: Option<(Visitor, &str)>,
+    detail: bool,
+) -> std::io::Result<()> {
     stream.write_all(
         b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n",
     )?;
-    let _watching = hub.watch(key.is_some());
-    let mut sent = 0;
+    let (visitor, key) = from.unzip();
+    let mut reader = hub.read(visitor, detail);
     loop {
-        let (events, seq) = hub.events_after(sent, key.is_some());
+        let events = reader.next();
         if key.is_some() && hub.phone_key().as_deref() != key {
             return Ok(()); // its key was withdrawn while it was watching
         }
-        sent = seq;
         // The comment also detects closed tabs.
         let data = if events.is_empty() {
             ": keep-alive\n\n"
@@ -142,6 +151,8 @@ struct Request {
     origin: Option<String>,
     /// The key that this browser kept when it was let in.
     key: String,
+    /// What the browser says it is.
+    agent: String,
     body: String,
 }
 
@@ -166,6 +177,7 @@ impl Request {
             host: String::new(),
             origin: None,
             key: String::new(),
+            agent: String::new(),
             body: String::new(),
         };
         let mut length = 0u64;
@@ -181,6 +193,7 @@ impl Request {
             match name.to_ascii_lowercase().as_str() {
                 "host" => request.host = value.into(),
                 "origin" => request.origin = Some(value.into()),
+                "user-agent" => request.agent = value.into(),
                 "content-length" => length = value.parse().unwrap_or(0),
                 "cookie" => {
                     let mut cookies = value.split(';').filter_map(|c| c.trim().split_once('='));
@@ -273,12 +286,12 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
         return respond(&mut stream, "403 Forbidden", TEXT, "forbidden");
     }
     match (request.method.as_str(), request.path.as_str()) {
-        ("GET", "/events") => stream_events(stream, hub, None),
+        ("GET", "/events") => stream_events(stream, hub, None, true),
         ("POST", "/session") => {
             hub.change_sessions(|sessions, now| change_sessions(sessions, now, &request.body));
             respond(&mut stream, "200 OK", TEXT, "")
         }
-        ("GET", "/phone") => respond(&mut stream, "200 OK", JSON, &phone_json(port)),
+        ("GET", "/phone") => respond(&mut stream, "200 OK", JSON, &phone_json(hub, port)),
         ("POST", "/phone/allow") => match firewall::ask(port + crate::PHONES) {
             Ok(()) => respond(&mut stream, "200 OK", TEXT, ""),
             Err(e) => respond(&mut stream, "409 Conflict", TEXT, &e),
@@ -321,7 +334,22 @@ fn same_key(given: &str, key: &str) -> bool {
     given.len() == key.len() && differences.fold(0, |all, d| all | d) == 0
 }
 
-/// A phone shows its key once and gets a cookie that no script can read. With it, it can only look.
+/// The device that a browser says it is on. An iPad says that it is a Mac.
+fn device_of(agent: &str) -> &'static str {
+    const KNOWN: [(&str, &str); 6] = [
+        ("iPhone", "iPhone"),
+        ("iPad", "iPad"),
+        ("Android", "Android"),
+        ("Windows", "Windows"),
+        ("Macintosh", "Mac"),
+        ("Linux", "Linux"),
+    ];
+    let found = KNOWN.iter().find(|(sign, _)| agent.contains(sign));
+    found.map_or("", |(_, name)| name)
+}
+
+/// A phone shows its key once and gets a cookie that no script can read. With it, it can only look,
+/// unless the user also lets it begin and finish sessions.
 fn handle_phone(mut stream: TcpStream, hub: &Hub) -> std::io::Result<()> {
     stream.set_read_timeout(Some(TIMEOUT))?;
     stream.set_write_timeout(Some(TIMEOUT))?;
@@ -341,12 +369,27 @@ fn handle_phone(mut stream: TcpStream, hub: &Hub) -> std::io::Result<()> {
         return respond_with(&mut stream, "200 OK", TEXT, &cookie, b"");
     }
     let welcome = same_key(&request.key, &key);
+    let own = |origin: &String| *origin == format!("http://{}", request.host);
     match (method, path) {
         ("GET", "/icon.png") => respond_with(&mut stream, "200 OK", "image/png", "", ICON),
         ("GET", "/") if !welcome => respond(&mut stream, "200 OK", HTML, PAIR_HTML),
         ("GET", "/pair.js") => respond(&mut stream, "200 OK", SCRIPT, PAIR_JS),
         _ if !welcome => respond(&mut stream, "401 Unauthorized", TEXT, "key needed"),
-        ("GET", "/events") => stream_events(stream, hub, Some(&key)),
+        ("GET", EVENTS | EVENTS_WITH_DETAIL) => {
+            let ip = stream.peer_addr()?.ip();
+            let encrypted = matches!(ip, IpAddr::V4(ip) if is_tailscale(ip));
+            let visitor = Visitor::new(ip, device_of(&request.agent), encrypted);
+            let detail = path == EVENTS_WITH_DETAIL;
+            stream_events(stream, hub, Some((visitor, &key)), detail)
+        }
+        ("POST", "/session")
+            if hub.phone_controls()
+                && request.origin.as_ref().is_some_and(own)
+                && !request.body.starts_with("delete") =>
+        {
+            hub.change_sessions(|sessions, now| change_sessions(sessions, now, &request.body));
+            respond(&mut stream, "200 OK", TEXT, "")
+        }
         ("GET", "/app.json") => respond(&mut stream, "200 OK", JSON, &app_json(&key)),
         ("GET", path) if let Some(done) = look(&mut stream, hub, path) => done,
         _ => respond(&mut stream, "403 Forbidden", TEXT, "only on the PC"),
@@ -415,8 +458,9 @@ fn address_towards(ip: Ipv4Addr) -> Option<Ipv4Addr> {
     }
 }
 
-/// `{"open", "firewall", "home", "away"}`: whether phones can come in, and where they find this PC.
-fn phone_json(port: u16) -> String {
+/// `{"open", "firewall", "home", "away", "devices"}`: whether phones can come in, where they find
+/// this PC and which ones are looking.
+fn phone_json(hub: &Hub, port: u16) -> String {
     const ANYWHERE: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1); // reserved for documentation
     const TAILSCALE: Ipv4Addr = Ipv4Addr::new(100, 100, 100, 100); // every member answers there
     let link = |ip: Option<Ipv4Addr>| {
@@ -427,10 +471,11 @@ fn phone_json(port: u16) -> String {
     let away = address_towards(TAILSCALE).filter(|ip| is_tailscale(*ip));
     let open = PHONES_OPEN.load(Ordering::Relaxed);
     format!(
-        r#"{{"open":{open},"firewall":{},"home":{},"away":{}}}"#,
+        r#"{{"open":{open},"firewall":{},"home":{},"away":{},"devices":{}}}"#,
         json::text(firewall::state(port + crate::PHONES)),
         link(home),
-        link(away)
+        link(away),
+        hub.visitors_json()
     )
 }
 
@@ -449,6 +494,17 @@ mod tests {
         let near = |ip: &str| is_near(ip.parse().unwrap());
         assert!(near("192.168.1.7") && near("10.0.0.2") && near("100.101.102.103"));
         assert!(!near("8.8.8.8") && !near("100.128.0.1") && !near("::1"));
+    }
+
+    #[test]
+    fn each_device_is_known_by_what_its_browser_says() {
+        let iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15";
+        let android = "Mozilla/5.0 (Linux; Android 16; K) AppleWebKit/537.36";
+        assert_eq!(
+            (device_of(iphone), device_of(android)),
+            ("iPhone", "Android")
+        );
+        assert_eq!(device_of("curl/8.0"), "");
     }
 
     #[test]

@@ -48,7 +48,7 @@ const WARM = [SERIES[0], SERIES[1]];
 /** The points to draw and the seconds that each one covers. */
 function charted() {
   if (span !== LIVE_S) return trend?.span === span ? trend : { step: 10, points: [], loading: true };
-  return { step: Number(meta?.config.every ?? 1), points: samples.map((s) => ({ t: s.t, from: s.t, series: s.series, heat: s.heat, stack: s.stack, lo: s.stack, hi: s.stack })) };
+  return { step: Math.max(Number(meta?.config.every ?? 1), remote ? LIGHT_S : 1), points: samples.map((s) => ({ t: s.t, from: s.t, series: s.series, heat: s.heat, stack: s.stack, lo: s.stack, hi: s.stack })) };
 }
 
 function niceMax(v) {

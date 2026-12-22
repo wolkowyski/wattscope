@@ -4,9 +4,9 @@ function render() {
   if (!meta) return;
   const s = samples.at(-1);
   if (page === "now") {
-    renderDiagram(s);
+    if (!isFolded("flow")) renderDiagram(s);
     renderToday(s);
-    renderParts(s);
+    if (!isFolded("inside")) renderParts(s);
     renderStats(s);
     if (unrolled === 1) drawChart();
   } else if (page === "history") {
@@ -43,7 +43,7 @@ function setStatus(state, text, why = "") {
 function connect() {
   events?.close();
   setStatus("wait", L("Conectando", "Connecting"));
-  events = new EventSource("/events");
+  events = new EventSource(remote && wantsDetail() ? "/events?detail" : "/events");
   events.onopen = () => {
     samples = []; // the collector sends its recent samples again on every connection
     savedAt = null;
@@ -69,6 +69,7 @@ function connect() {
     takeRates();
     renderForm();
     renderOptions();
+    document.documentElement.classList.toggle("control", canControl());
     renderUpdate();
     if (switched) { known = null; programs.key = ""; loadFronts(); drawHistoryAgain(); }
     if (!remote && meta.config.phone) askDoor();
@@ -120,10 +121,11 @@ function connect() {
   };
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) return;
+  if (document.hidden) { if (pocket) events?.close(); return; } // what nobody sees does not use data
   render();
   if (remote && events?.readyState !== EventSource.OPEN) connect(); // a phone in the pocket loses it
 });
 retry.addEventListener("click", connect);
+if (pocket) unpack();
 route();
 connect();

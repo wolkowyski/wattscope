@@ -3,7 +3,7 @@
 //! from what was measured.
 
 use std::collections::VecDeque;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
@@ -47,6 +47,8 @@ const ASK: Duration = Duration::from_secs(24 * 3600);
 const ASK_AGAIN: Duration = Duration::from_secs(3600);
 /// How often to look at what the programs did. Their counters only grow, so nothing is missed.
 const LOOK: Duration = Duration::from_secs(5);
+/// A phone gets a reading this often: it is enough to look at, and a third of the data.
+const LIGHT: Duration = Duration::from_secs(3);
 
 // ---------- readings ----------
 
@@ -447,19 +449,99 @@ pub struct Hub {
     /// The settings changed, so the next reading should not wait.
     saved: Condvar,
     data_dir: PathBuf,
-    /// Pages open right now, and how many of them are in phones.
+    /// Pages open right now that want usage and temperatures.
     watchers: AtomicUsize,
-    phones: AtomicUsize,
+    /// The ones that came in through the door of the phones.
+    visitors: Mutex<Vec<Visitor>>,
 }
 
-/// While it lives, someone is looking at the page.
-pub struct Watching<'a>(&'a Hub, bool);
+/// Who is looking from another device.
+#[derive(Clone, PartialEq)]
+pub struct Visitor {
+    pub ip: IpAddr,
+    /// What its browser says it is.
+    pub kind: &'static str,
+    /// It goes through a network that encrypts what it carries.
+    pub encrypted: bool,
+    /// Unix time, in milliseconds: it also tells apart two pages of the same phone.
+    since: u128,
+}
 
-impl Drop for Watching<'_> {
+impl Visitor {
+    pub fn new(ip: IpAddr, kind: &'static str, encrypted: bool) -> Self {
+        let since = unix_time().as_millis();
+        Self {
+            ip,
+            kind,
+            encrypted,
+            since,
+        }
+    }
+}
+
+/// Somebody that is looking at the page, while it lives.
+pub struct Reader<'a> {
+    hub: &'a Hub,
+    /// Wants usage and temperatures, and not only the watts.
+    detail: bool,
+    visitor: Option<Visitor>,
+    /// The position of the latest news that it got, and when.
+    sent: (u64, Option<Instant>),
+}
+
+impl Drop for Reader<'_> {
     fn drop(&mut self) {
-        self.0.watchers.fetch_sub(1, Ordering::Relaxed);
-        let phones = usize::from(self.1);
-        self.0.phones.fetch_sub(phones, Ordering::Relaxed);
+        let one = usize::from(self.detail);
+        self.hub.watchers.fetch_sub(one, Ordering::Relaxed);
+        if let Some(visitor) = &self.visitor {
+            let mut all = self.hub.visitors.lock().unwrap();
+            if let Some(i) = all.iter().position(|v| v == visitor) {
+                all.swap_remove(i);
+            }
+        }
+    }
+}
+
+impl Reader<'_> {
+    /// Waits for news and returns them as Server-Sent Events. Empty after a few seconds without any.
+    pub fn next(&mut self) -> String {
+        let (sent, at) = self.sent;
+        let phone = self.visitor.is_some();
+        let early = || phone && at.is_some_and(|at| at.elapsed() < LIGHT);
+        let s = self.hub.state.lock().unwrap();
+        let nothing = |s: &mut State| s.seq == sent || early() && !s.has_news(sent);
+        let long = Duration::from_secs(5);
+        let wait = self.hub.updated.wait_timeout_while(s, long, nothing);
+        let (s, _) = wait.unwrap();
+        let mut events = String::new();
+        if s.meta_seq > sent {
+            let meta = if phone { &s.phone_meta } else { &s.meta };
+            events += &format!("event: meta\ndata: {meta}\n\n");
+        }
+        // A phone gets the latest one, and at the beginning, the ones before at the same pace.
+        let last = s.samples.back().map_or(0, |(seq, _)| *seq);
+        let each = LIGHT.as_secs().div_ceil(s.config.every().as_secs());
+        let wanted = |seq: u64| !phone || seq == last || sent == 0 && seq.is_multiple_of(each);
+        for (seq, json) in &s.samples {
+            if *seq > sent && wanted(*seq) {
+                events += &format!("data: {json}\n\n");
+            }
+        }
+        if s.sessions.0 > sent {
+            events += &format!("event: sessions\ndata: {}\n\n", s.sessions.1.json());
+        }
+        if s.alerts.0 > sent {
+            events += &format!("event: alerts\ndata: {}\n\n", s.alerts.1.json());
+        }
+        if s.trials.0 > sent {
+            let trials = s.trials.1.json(unix_time().as_secs());
+            events += &format!("event: trial\ndata: {trials}\n\n");
+        }
+        if self.detail && s.detail.0 > sent {
+            events += &format!("event: detail\ndata: {}\n\n", s.detail.1);
+        }
+        self.sent = (s.seq, Some(Instant::now()));
+        events
     }
 }
 
@@ -500,6 +582,14 @@ struct State {
     outlet: Option<(f64, Instant)>,
     plug_error: Option<String>,
     newest: Newest,
+}
+
+impl State {
+    /// Something other than one more reading happened after `sent`.
+    fn has_news(&self, sent: u64) -> bool {
+        let latest = [self.meta_seq, self.sessions.0, self.alerts.0, self.trials.0];
+        latest.iter().any(|seq| *seq > sent)
+    }
 }
 
 /// What the icon next to the clock can say.
@@ -585,7 +675,7 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
         saved: Condvar::new(),
         data_dir,
         watchers: AtomicUsize::new(0),
-        phones: AtomicUsize::new(0),
+        visitors: Mutex::new(Vec::new()),
     });
     for worker in [sampler, plug_reader, updater] {
         std::thread::spawn(move || worker(hub));
@@ -594,11 +684,48 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
 }
 
 impl Hub {
-    pub fn watch(&self, from_phone: bool) -> Watching<'_> {
-        self.watchers.fetch_add(1, Ordering::Relaxed);
-        let phones = usize::from(from_phone);
-        self.phones.fetch_add(phones, Ordering::Relaxed);
-        Watching(self, from_phone)
+    /// Somebody new is looking. `visitor` if it is from another device.
+    pub fn read(&self, visitor: Option<Visitor>, detail: bool) -> Reader<'_> {
+        self.watchers
+            .fetch_add(usize::from(detail), Ordering::Relaxed);
+        self.visitors.lock().unwrap().extend(visitor.clone());
+        Reader {
+            hub: self,
+            detail,
+            visitor,
+            sent: (0, None),
+        }
+    }
+
+    /// The devices that are looking, each one once: a phone with two pages open is one phone.
+    fn visitors(&self) -> Vec<Visitor> {
+        let mut all: Vec<Visitor> = Vec::new();
+        for v in self.visitors.lock().unwrap().iter() {
+            match all.iter_mut().find(|o| (o.ip, o.kind) == (v.ip, v.kind)) {
+                Some(same) => same.since = same.since.min(v.since),
+                None => all.push(v.clone()),
+            }
+        }
+        all.sort_by_key(|v| v.since);
+        all
+    }
+
+    /// `[{"ip", "kind", "since", "encrypted"}]`
+    pub fn visitors_json(&self) -> String {
+        json::list(self.visitors().iter().map(|v| {
+            format!(
+                r#"{{"ip":{},"kind":{},"since":{},"encrypted":{}}}"#,
+                json::text(&v.ip.to_string()),
+                json::text(v.kind),
+                v.since,
+                v.encrypted
+            )
+        }))
+    }
+
+    /// Whether a phone can begin, finish and name sessions.
+    pub fn phone_controls(&self) -> bool {
+        self.state.lock().unwrap().config.phone_control
     }
 
     pub fn summary(&self) -> Summary {
@@ -853,38 +980,6 @@ impl Hub {
         self.saved.notify_all();
         Ok(())
     }
-
-    /// Waits for news after `sent` and returns them as Server-Sent Events, with the new position.
-    /// Empty after a few seconds without any.
-    pub fn events_after(&self, sent: u64, to_phone: bool) -> (String, u64) {
-        let s = self.state.lock().unwrap();
-        let (s, _) = self
-            .updated
-            .wait_timeout_while(s, Duration::from_secs(5), |s| s.seq == sent)
-            .unwrap();
-        let mut events = String::new();
-        if s.meta_seq > sent {
-            let meta = if to_phone { &s.phone_meta } else { &s.meta };
-            events += &format!("event: meta\ndata: {meta}\n\n");
-        }
-        for (_, json) in s.samples.iter().filter(|(seq, _)| *seq > sent) {
-            events += &format!("data: {json}\n\n");
-        }
-        if s.sessions.0 > sent {
-            events += &format!("event: sessions\ndata: {}\n\n", s.sessions.1.json());
-        }
-        if s.alerts.0 > sent {
-            events += &format!("event: alerts\ndata: {}\n\n", s.alerts.1.json());
-        }
-        if s.trials.0 > sent {
-            let trials = s.trials.1.json(unix_time().as_secs());
-            events += &format!("event: trial\ndata: {trials}\n\n");
-        }
-        if s.detail.0 > sent {
-            events += &format!("event: detail\ndata: {}\n\n", s.detail.1);
-        }
-        (events, s.seq)
-    }
 }
 
 fn sampler(hub: &Hub) {
@@ -1068,7 +1163,7 @@ fn sampler(hub: &Hub) {
             s.history.total().text(4),
             s.history.latest_json(),
             json::text_or_null(plug_error.as_deref()),
-            hub.phones.load(Ordering::Relaxed),
+            hub.visitors().len(),
         );
         s.samples.push_back((seq, sample));
         if s.samples.len() > SAMPLES {
