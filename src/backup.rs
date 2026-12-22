@@ -45,7 +45,8 @@ fn read(text: &str) -> Option<Parts<'_>> {
     let text = text.trim_start_matches('\u{feff}').strip_prefix(TITLE)?;
     let part = |name: &str| {
         let (_, rest) = text.split_once(&format!("\n{MARK}{name}"))?;
-        let (_, rest) = rest.split_once('\n')?; // what is left of the line, for a file with \r\n
+        // From the end of the line, which goes too: it is also the start of the next name.
+        let rest = &rest[rest.find('\n')?..];
         Some(rest.split(&format!("\n{MARK}")).next()?.trim())
     };
     let config = Config::parse(part(config::FILE)?).ok()?;
@@ -147,6 +148,13 @@ mod tests {
         assert_eq!(make(&dir, &config).replace('\r', ""), text);
         restore(&dir, &text).unwrap();
         assert!(dir.join("history.bak").exists());
+
+        // Somebody who never used the programs nor the sessions has only the history.
+        forget(&dir).unwrap();
+        std::fs::write(dir.join(history::FILE), old).unwrap();
+        let text = make(&dir, &config);
+        restore(&dir, &text).unwrap();
+        assert_eq!(make(&dir, &config), text);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
