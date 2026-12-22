@@ -3,6 +3,7 @@
 //! certification do. Every result is a range, because no source is exact.
 
 use crate::estimate::Range;
+use crate::say;
 
 /// One `#brand` line, then `model|watts|rating and source|efficiency` lines. The efficiency is in
 /// tenths of a percent at each of `LOADS`, blank if it was not tested. Made by scripts/psu_list.py.
@@ -65,20 +66,25 @@ pub enum Source {
 
 impl Psu {
     /// `rated_w` is only needed for a tier: a listed model has its own.
-    pub fn find(id: &str, rated_w: Option<f64>) -> Result<Self, &'static str> {
+    pub fn find(id: &str, rated_w: Option<f64>) -> Result<Self, String> {
         if let Some(tier) = TIERS.iter().find(|t| t.id == id) {
             return Ok(Self::of_tier(
                 tier,
-                rated_w.ok_or("Falta la potencia de la fuente")?,
+                rated_w.ok_or_else(|| {
+                    say!(
+                        "Falta la potencia de la fuente",
+                        "The power of the supply is missing"
+                    )
+                })?,
             ));
         }
-        Self::listed(id).ok_or("Fuente desconocida")
+        Self::listed(id).ok_or_else(|| say!("Fuente desconocida", "Unknown power supply"))
     }
 
     fn of_tier(tier: &Tier, rated_w: f64) -> Self {
         Self {
             id: tier.id.into(),
-            name: format!("{} de {rated_w} W", tier.name),
+            name: tier.name.into(),
             rated_w,
             source: Source::Tier,
             efficiency: tier

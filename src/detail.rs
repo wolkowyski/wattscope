@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 
-use crate::inventory::{Adapter, Disk, Smbios, dedicated_gpus};
+use crate::inventory::{Adapter, Disk, Smbios};
 use crate::json;
 use crate::sources::HwinfoReading;
 use crate::win::CounterArray;
@@ -22,22 +22,14 @@ pub struct Detail {
     shared: Option<CounterArray>,
     disk_read: Option<CounterArray>,
     disk_write: Option<CounterArray>,
-    /// In the order of the cards on the page; None if Windows does not list it.
-    adapters: Vec<Option<Adapter>>,
     disk_temps: HashMap<u32, f64>,
     disk_temps_at: Option<Instant>,
 }
 
 impl Detail {
-    pub fn open(gpu_names: &[String]) -> Self {
+    pub fn open() -> Self {
         let counter = |path: &str| CounterArray::open(path).ok();
-        let mut left = dedicated_gpus();
-        let adapters = gpu_names.iter().map(|name| {
-            let same = |a: &Adapter| a.name.contains(name.as_str()) || name.contains(&a.name);
-            left.iter().position(same).map(|i| left.remove(i))
-        });
         Self {
-            adapters: adapters.collect(),
             threads: counter(r"\Processor Information(*)\% Processor Utility"),
             clocks: counter(r"\Processor Information(*)\Actual Frequency"),
             engines: counter(r"\GPU Engine(*)\Utilization Percentage"),
@@ -50,22 +42,23 @@ impl Detail {
         }
     }
 
-    pub fn json(&mut self, smbios: &Smbios, disks: &[Disk], hwinfo: &HwinfoReading) -> String {
+    /// `adapters` follow the order of the cards on the page; None if Windows does not list it.
+    pub fn json(
+        &mut self,
+        adapters: &[Option<Adapter>],
+        smbios: &Smbios,
+        disks: &[Disk],
+        hwinfo: &HwinfoReading,
+    ) -> String {
         format!(
             r#"{{"cpu":{},"gpus":{},"ram":{},"disks":{},"board":{}}}"#,
             self.cpu(hwinfo),
-            self.gpus(hwinfo),
+            self.gpus(adapters, hwinfo),
             ram(smbios, hwinfo),
             self.disks(disks, hwinfo),
             json::list(
                 hwinfo
-                    .temps
-                    .iter()
-                    .filter(|t| smbios
-                        .product
-                        .as_ref()
-                        .is_some_and(|p| t.sensor.contains(p)))
-                    .filter(|t| t.label != "CPU") // the CPU has its own, better one
+                    .board_temps(smbios.product.as_deref())
                     .map(|t| format!("[{},{:.0}]", json::text(&t.label), t.celsius))
             ),
         )
@@ -77,15 +70,6 @@ impl Detail {
         let average = |values: &[f64]| {
             (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
         };
-        let own = |label: &str| {
-            let mut all = hwinfo.temps.iter();
-            all.find(|t| t.sensor.starts_with("CPU [") && t.label == label)
-                .map(|t| t.celsius)
-        };
-        // AMD, then Intel.
-        let temp = ["CPU (Tctl/Tdie)", "CPU Package", "CPU Die (average)"]
-            .into_iter()
-            .find_map(own);
         let cores = hwinfo
             .temps
             .iter()
@@ -94,7 +78,7 @@ impl Detail {
             r#"{{"use":{},"mhz":{},"temp":{},"threads":{},"core_temps":{}}}"#,
             json::number(average(&usage), 1),
             json::number(average(&clocks), 0),
-            json::number(temp, 0),
+            json::number(hwinfo.cpu_temp(), 0),
             json::list(
                 usage.iter().enumerate().map(|(i, u)| {
                     format!("[{u:.0},{}]", json::number(clocks.get(i).copied(), 0))
@@ -104,13 +88,13 @@ impl Detail {
         )
     }
 
-    fn gpus(&self, hwinfo: &HwinfoReading) -> String {
+    fn gpus(&self, adapters: &[Option<Adapter>], hwinfo: &HwinfoReading) -> String {
         let (engines, dedicated, shared) = (
             read(&self.engines),
             read(&self.dedicated),
             read(&self.shared),
         );
-        json::list(self.adapters.iter().map(|adapter| {
+        json::list(adapters.iter().map(|adapter| {
             let Some(a) = adapter else {
                 return "null".into();
             };

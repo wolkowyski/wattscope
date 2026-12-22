@@ -14,14 +14,15 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
-    DispatchMessageW, GetCursorPos, GetMessageW, LoadIconW, MB_ICONERROR, MF_CHECKED, MF_SEPARATOR,
-    MF_STRING, MSG, MessageBoxW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
-    SW_SHOWNORMAL, SetForegroundWindow, SetMenuDefaultItem, SetTimer, TPM_RIGHTBUTTON,
-    TrackPopupMenu, WM_APP, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION, WM_TIMER,
-    WM_USER, WNDCLASSW,
+    DispatchMessageW, FindWindowW, GetCursorPos, GetMessageW, LoadIconW, MB_ICONERROR, MF_CHECKED,
+    MF_SEPARATOR, MF_STRING, MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW,
+    RegisterWindowMessageW, SW_SHOWNORMAL, SetForegroundWindow, SetMenuDefaultItem, SetTimer,
+    TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY,
+    WM_ENDSESSION, WM_TIMER, WM_USER, WNDCLASSW,
 };
 
 use crate::collector::Hub;
+use crate::say;
 use crate::win::{registry_string, wide};
 
 const WM_TRAY: u32 = WM_APP + 1;
@@ -32,6 +33,8 @@ const ICON: usize = 1;
 const OPEN: usize = 1;
 const AUTOSTART: usize = 2;
 const EXIT: usize = 3;
+/// Class of the hidden window, the same in every version.
+const WINDOW: &str = "wattscope";
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "wattscope";
 
@@ -53,7 +56,7 @@ pub fn run(hub: &'static Hub, url: String, welcome: bool) {
             url,
             taskbar_created,
         });
-        let class = wide("wattscope");
+        let class = wide(WINDOW);
         let instance = GetModuleHandleW(null());
         RegisterClassW(&WNDCLASSW {
             lpfnWndProc: Some(on_message),
@@ -79,10 +82,16 @@ pub fn run(hub: &'static Hub, url: String, welcome: bool) {
         add_icon(window);
         if welcome {
             let mut data = icon_data(window, NIF_INFO);
-            copy(&mut data.szInfoTitle, "wattscope está midiendo");
+            copy(
+                &mut data.szInfoTitle,
+                &say!("wattscope está midiendo", "wattscope is measuring"),
+            );
             copy(
                 &mut data.szInfo,
-                "Queda al lado del reloj. Desde ahí lo abrís o lo cerrás.",
+                &say!(
+                    "Queda al lado del reloj. Desde ahí lo abrís o lo cerrás.",
+                    "It stays next to the clock. Open it or close it from there."
+                ),
             );
             Shell_NotifyIconW(NIM_MODIFY, &data);
         }
@@ -92,6 +101,14 @@ pub fn run(hub: &'static Hub, url: String, welcome: bool) {
         while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
             DispatchMessageW(&message);
         }
+    }
+}
+
+/// Asks the wattscope that is already running to save and close, like its own menu does.
+pub fn close_running() {
+    let window = unsafe { FindWindowW(wide(WINDOW).as_ptr(), null()) };
+    if !window.is_null() {
+        unsafe { PostMessageW(window, WM_CLOSE, 0, 0) };
     }
 }
 
@@ -163,9 +180,18 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
             let mut data = icon_data(window, NIF_TIP | NIF_SHOWTIP);
             let watts = tray.hub.watts();
             if watts > 0.0 {
-                copy(&mut data.szTip, &format!("wattscope: {watts:.0} W medidos"));
+                copy(
+                    &mut data.szTip,
+                    &say!(
+                        "wattscope: {watts:.0} W medidos",
+                        "wattscope: {watts:.0} W measured"
+                    ),
+                );
             } else {
-                copy(&mut data.szTip, "wattscope: sin lecturas");
+                copy(
+                    &mut data.szTip,
+                    &say!("wattscope: sin lecturas", "wattscope: no readings"),
+                );
             }
             unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) };
         }
@@ -189,14 +215,14 @@ fn show_menu(window: HWND) {
         let item = |id: usize, text: &str, flags: u32| {
             AppendMenuW(menu, MF_STRING | flags, id, wide(text).as_ptr());
         };
-        item(OPEN, "Abrir wattscope", 0);
+        item(OPEN, &say!("Abrir wattscope", "Open wattscope"), 0);
         item(
             AUTOSTART,
-            "Iniciar con Windows",
+            &say!("Iniciar con Windows", "Start with Windows"),
             if autostart() { MF_CHECKED } else { 0 },
         );
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
-        item(EXIT, "Salir", 0);
+        item(EXIT, &say!("Salir", "Exit"), 0);
         SetMenuDefaultItem(menu, OPEN as u32, 0);
         let mut at = POINT { x: 0, y: 0 };
         GetCursorPos(&mut at);
@@ -211,6 +237,13 @@ fn show_menu(window: HWND) {
 /// Off until the user turns it on. Only counts if it points to this very file.
 fn autostart() -> bool {
     registry_string(HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE) == Some(autostart_command())
+}
+
+/// If the version that was replaced started with Windows, this one does it in its place.
+pub fn inherit_autostart() {
+    if registry_string(HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE).is_some() {
+        set_autostart(true);
+    }
 }
 
 fn autostart_command() -> String {

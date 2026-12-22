@@ -1,10 +1,9 @@
 <!DOCTYPE html>
-<html lang="es-AR">
+<html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>wattscope</title>
-<meta name="description" content="Cuánta electricidad usa esta PC ahora, solo con lo que miden sus sensores.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linecap='round' stroke-width='5.5'%3E%3Crect x='1' y='1' width='46' height='46' rx='11' fill='%2318283a'/%3E%3Cpath d='M18.5 11 13 22M29.5 11 35 22' stroke='%23f3f3ef'/%3E%3Cpath d='M24 29v9' stroke='%23e76624'/%3E%3C/svg%3E">
 <script>
   // Runs before the first paint so the page never flashes the other theme.
@@ -14,6 +13,9 @@
     document.documentElement.dataset.theme = dark ? "dark" : "light";
   }
   applyTheme();
+  // The collector knows which language was chosen; this is the one of the last visit.
+  const lang = localStorage.getItem("wattscope.lang") ?? (navigator.language.startsWith("es") ? "es" : "en");
+  document.documentElement.lang = lang;
 </script>
 <style>
   /*
@@ -27,11 +29,14 @@
     --ink: #18283a;
     --ink-2: #4c5a68;
     --rule: #b6c0c2;
-    --grid: #d2d9d8;
+    --grid: #dfe4e2;
+    --chart-grid: #d5dcda;
     --plate: #262b2e;
     --plate-ink: #eceeec;
     --plate-ink-2: #a9b2b7;
     --window: #121517;
+    --sheet: #f5f7f4; /* paper that lies on the desk: the diagram, the recorder, the bill */
+    --desk-solid: #e8ebe9; /* the same as --paper, for what overrides it */
     --drum: #f3f3ef;
     --drum-ink: #1b1f22;
     --signal: #b3261e;
@@ -74,8 +79,11 @@
     --ink: #dde4e8;
     --ink-2: #98a6b1;
     --rule: #33404a;
-    --grid: #1e282f;
+    --grid: #172027;
+    --chart-grid: #26323b;
     --plate: #2c3337;
+    --sheet: #182129;
+    --desk-solid: #12181d;
     --cpu: #338ced;
     --gpu: #e76624;
     --ram: #00a888;
@@ -86,10 +94,12 @@
   }
 
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; overflow-x: clip; }
+  html[lang="en"] body:not(.ready) { visibility: hidden; } /* until its texts are in place */
   body {
     margin: 0;
-    background: var(--paper);
+    /* Millimetre paper, faint enough to read over it. */
+    background: repeating-linear-gradient(var(--grid) 0 1px, transparent 1px 24px), repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 24px), var(--paper);
     color: var(--ink);
     font-family: var(--font);
     font-size: var(--t-base);
@@ -102,22 +112,35 @@
   a:active { color: var(--ink-2); }
   [hidden] { display: none !important; }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-  .wrap { max-width: 1160px; margin: 0 auto; padding: var(--s4) var(--s4) var(--s5); }
-  section { margin-top: var(--s6); }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 var(--s4) var(--s5); }
+  section { margin-top: var(--s6); scroll-margin-top: 80px; }
+  main > section:first-of-type { margin-top: var(--s4); }
   h2 { font-size: var(--t-md); font-weight: 600; }
   h3 { font-size: var(--t-base); font-weight: 600; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .note { font-size: var(--t-sm); color: var(--ink-2); }
 
   /* ---------- header ---------- */
-  header { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
+  header {
+    position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: var(--s3); min-height: 58px;
+    border-image: linear-gradient(var(--paper) calc(100% - 2px), var(--ink) 0) fill 0 / / 0 100vmax; /* as wide as the window */
+  }
   .brand { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-lg); font-weight: 700; font-stretch: condensed; letter-spacing: -0.01em; }
   .brand svg { width: 28px; height: 28px; }
-  .status { margin-left: auto; display: flex; align-items: center; gap: var(--s2); font-size: var(--t-sm); color: var(--ink-2); }
+  nav { display: flex; align-self: stretch; }
+  nav a { display: flex; align-items: center; padding: 0 10px; font-size: 15px; color: var(--ink-2); text-decoration: none; white-space: nowrap; }
+  nav a:hover { color: var(--ink); background: var(--grid); }
+  nav a:active { background: var(--rule); }
+  nav a:focus-visible { outline-offset: -4px; }
+  nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -6px var(--ink); }
+  .status { margin-left: auto; display: flex; align-items: center; gap: var(--s3); font-size: var(--t-sm); color: var(--ink-2); }
   .status p { display: flex; align-items: center; gap: var(--s2); }
   .status p::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--ink-2); }
   .status[data-state="live"] p::before { background: var(--ok); }
   .status[data-state="lost"] p::before { background: var(--critical); }
+  .bar-watts { font-size: var(--t-md); color: var(--ink); white-space: nowrap; }
+  .bar-watts:empty { display: none; }
+  .prefs { display: flex; gap: var(--s2); }
   button {
     font: inherit; font-size: var(--t-sm); color: var(--ink); cursor: pointer;
     background: transparent; border: 1px solid var(--ink); border-radius: var(--radius-s);
@@ -141,7 +164,14 @@
   .choice input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
 
   /* ---------- line-style key ---------- */
-  .flow-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
+  .section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); flex-wrap: wrap; }
+  .sheet { --paper: var(--sheet); background: var(--paper); border: 2px solid var(--ink); }
+  /* Its title runs along the edge, like in a drawing. */
+  .strip { display: flex; justify-content: space-between; flex-wrap: wrap; border-bottom: 1px solid var(--ink); }
+  .strip h2 { padding: var(--s2) var(--s3); }
+  .strip .key { padding: 0 var(--s3); align-items: center; }
+  .sheet .diagram { padding: var(--s4); }
+  .sheet .notice { margin: var(--s4) var(--s4) 0; }
   .key { display: flex; gap: var(--s4); margin: 0; padding: 0; list-style: none; font-size: var(--t-sm); color: var(--ink-2); }
   .key li { display: flex; align-items: center; gap: var(--s2); }
   .key i { width: 28px; border-top: 3px solid var(--ink); }
@@ -155,7 +185,6 @@
     grid-template-columns: auto minmax(170px, 1fr) minmax(200px, 240px) minmax(90px, .55fr) minmax(300px, 1.5fr);
     align-items: center;
     position: relative; /* the cables are laid out over it */
-    margin-top: var(--s5);
   }
   /* The measured total is the big figure: at the outlet with a smart plug, after the supply without. */
   .diagram[data-hero="parts"] {
@@ -268,6 +297,9 @@
   .box text { fill: var(--ink); stroke: #123a5c; stroke-width: 3; paint-order: stroke; }
   .box:is(.on, .hot) .skin { stroke: var(--c); stroke-width: 2.5; }
   .vague .skin { stroke-dasharray: 1 5; stroke-linecap: round; }
+  .hose { fill: none; stroke-linecap: butt; pointer-events: none; }
+  .hose path:first-child { stroke: var(--ink); }
+  .hose path:last-child { stroke: #0f3150; }
   .leaders { fill: none; pointer-events: none; }
   .leaders path { stroke: var(--c); stroke-width: 1.5; }
   .leaders circle { fill: var(--c); stroke: var(--paper); stroke-width: 1.5; }
@@ -370,7 +402,7 @@
   .curve .at { stroke: var(--glow); stroke-width: 1.5; }
 
   /* ---------- meter ---------- */
-  .meter-row { display: grid; grid-template-columns: auto 1fr; gap: var(--s5); align-items: center; margin-top: var(--s4); }
+  .meter-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s5); align-items: center; margin-top: var(--s4); }
   .meter {
     margin: 0; display: grid; justify-items: center; gap: var(--s3);
     background: var(--plate); color: var(--plate-ink);
@@ -404,13 +436,28 @@
     background-repeat: repeat-x;
   }
   .meter figcaption { font-size: var(--t-sm); color: var(--plate-ink-2); }
-  .meter-text { display: grid; gap: var(--s3); max-width: 58ch; }
-  .meter-text .lead { font-size: var(--t-md); }
-  .session {
-    display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap;
-    margin-top: var(--s5); padding: var(--s3) 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+  .bill {
+    --paper: var(--sheet); max-width: 560px; padding: var(--s3) var(--s4) var(--s4); background: var(--paper);
+    mask: conic-gradient(from -45deg at bottom, transparent, #000 1deg 89deg, transparent 90deg) 50% / 16px 100%; /* torn along the dotted line */
   }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: var(--s2) 0; text-align: right; font-weight: 400; border-bottom: 1px solid var(--rule); vertical-align: baseline; }
+  :is(th, td):first-child { text-align: left; padding-right: var(--s3); }
+  :is(th, td) + :is(th, td) { padding-left: var(--s3); }
+  thead :is(th, td) { font-size: var(--t-sm); color: var(--ink-2); padding-top: 0; }
+  .bill td { font-size: var(--t-md); white-space: nowrap; }
+  .bill .field { margin: var(--s3) 0 var(--s2); }
+
+  #disc { margin-top: var(--s3); }
+  .session { margin-top: var(--s5); padding: var(--s3) 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .session-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
   .session button { font-size: var(--t-base); padding: var(--s2) var(--s3); }
+  .records { margin-top: var(--s4); }
+  .records caption { text-align: left; font-size: var(--t-sm); color: var(--ink-2); padding-bottom: var(--s2); }
+  .records td { font-size: var(--t-md); font-weight: 300; }
+  .records td small { font-size: var(--t-sm); font-weight: 400; color: var(--ink-2); margin-left: var(--s2); }
+  .records tr:last-child > * { border-bottom: 0; }
+  .records th i { display: inline-block; width: 10px; height: 10px; margin-right: var(--s2); background: var(--c); }
   .bars-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s5); }
   .bars {
     display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s1); margin: var(--s3) 0 0; padding: 0;
@@ -424,8 +471,10 @@
   .bars li:last-child i { background: var(--ink); }
 
   /* ---------- form fields ---------- */
+  .group { display: grid; gap: var(--s3); min-width: 0; margin: 0; padding: var(--s2) 0 0; border: 0; border-top: 1px solid var(--rule); }
+  .group legend { padding: 0 var(--s2) 0 0; font-weight: 600; }
   .fields { display: flex; flex-wrap: wrap; gap: var(--s3); }
-  .field { display: grid; gap: var(--s1); flex: 1 1 150px; align-content: end; font-size: var(--t-sm); color: var(--ink-2); }
+  .field { display: grid; gap: var(--s1); flex: 1 1 180px; align-content: end; font-size: var(--t-sm); color: var(--ink-2); }
   .field.wide { flex-basis: 260px; }
   .field.inline { display: flex; align-items: center; gap: var(--s2); }
   .field.inline input { width: 110px; text-align: right; }
@@ -452,19 +501,39 @@
   .options li:not(.say):hover { background: var(--grid); }
   .options li[aria-selected="true"] { background: var(--ink); color: var(--paper); }
   .options li[aria-selected="true"] .dim { color: inherit; }
-  form { display: grid; gap: var(--s4); }
+  form { display: grid; gap: var(--s4); min-width: 0; }
+  .fan-table { display: grid; grid-template-columns: minmax(90px, 1fr) 72px minmax(130px, 1.3fr) auto 32px; gap: var(--s2) var(--s3); align-items: center; }
+  .fan-table > p { font-size: var(--t-sm); color: var(--ink-2); }
+  .fan-table :is(input[type="number"], select) {
+    width: 100%; min-width: 0; height: 36px; padding: 0 var(--s2); font: inherit; color: var(--ink);
+    background: var(--paper); border: 1px solid var(--ink-2); border-radius: var(--radius-s);
+  }
+  .fan-table :is(input, select):hover:enabled { border-color: var(--ink); }
+  .fan-table :disabled { border-color: var(--rule); color: var(--ink-2); }
+  .fan-table input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); justify-self: center; }
+  .lit { display: grid; justify-items: center; } .lit span { display: none; }
+  .fan-table b { font-weight: 600; } .fan-table b small { display: block; font-size: var(--t-sm); font-weight: 400; color: var(--ink-2); }
+  .fan-table button { padding: 0; width: 28px; height: 28px; font-size: var(--t-base); line-height: 1; }
   .save { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
   .save p[data-state="error"] { color: var(--critical); }
   .save p[data-state="ok"] { color: var(--ok); }
 
   /* ---------- chart recorder ---------- */
-  .chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
   .legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: 0; padding: 0; list-style: none; font-size: var(--t-sm); color: var(--ink-2); }
   .legend li { display: flex; align-items: center; gap: var(--s2); }
   .legend li span { color: var(--ink); }
   .sw { width: 12px; height: 12px; border-radius: var(--radius-s); background: var(--c); }
   .sw.hatched { background: repeating-linear-gradient(135deg, var(--c) 0 1.6px, transparent 1.6px 4.2px); }
-  .chart { position: relative; height: 280px; margin-top: var(--s3); border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+  .sw.line { height: 0; border-top: 2px solid var(--ink); border-radius: 0; background: none; }
+  /* A strip of recorder paper, with the holes that pull it. */
+  .recorder {
+    --paper: var(--sheet); --hole: radial-gradient(circle, var(--desk-solid) 4px, var(--rule) 4px 5px, transparent 5.5px);
+    margin-top: var(--s3); padding: 26px 0;
+    background: var(--hole) 0 3px / 24px 20px repeat-x, var(--hole) 0 calc(100% - 3px) / 24px 20px repeat-x, var(--paper);
+    border-block: 1px solid var(--rule);
+  }
+  .chart { position: relative; height: 300px; }
+  .chart-foot { display: flex; justify-content: space-between; gap: var(--s2) var(--s4); flex-wrap: wrap; margin-top: var(--s3); }
   .chart canvas { width: 100%; height: 100%; display: block; }
   .tip {
     position: absolute; top: var(--s2); pointer-events: none; min-width: 150px; display: none;
@@ -475,8 +544,6 @@
   .tip .sw { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
   .tip .total { border-top: 1px solid var(--ink-2); margin-top: var(--s1); padding-top: var(--s1); }
 
-  .chart-stats { margin-top: var(--s2); }
-
   /* ---------- help ---------- */
   .help { margin-top: var(--s3); border-bottom: 1px solid var(--rule); }
   .help details { border-top: 1px solid var(--rule); }
@@ -484,11 +551,28 @@
   .help summary:hover { color: var(--ink-2); }
   .help p { max-width: 72ch; padding: 0 0 var(--s3) var(--s3); }
 
-  footer { margin-top: var(--s5); }
+  /* ---------- title block ---------- */
+  footer { display: grid; grid-template-columns: 1.1fr 1.2fr 1.3fr 1.2fr; margin-top: var(--s6); border: 2px solid var(--ink); background: var(--sheet); font-size: var(--t-sm); }
+  .cell { display: grid; gap: var(--s1); align-content: start; padding: var(--s3); }
+  .cell + .cell { border-left: 1px solid var(--ink); }
+  .cell h2 { font-size: var(--t-sm); font-weight: 400; color: var(--ink-2); }
+  .cell:first-child p:not(.note) { font-size: var(--t-md); font-weight: 600; }
+  .cell ul { display: grid; gap: var(--s1); margin: 0; padding: 0; list-style: none; }
 
   /* ---------- narrow screens: the diagram turns vertical, top to bottom ---------- */
   @media (max-width: 860px) {
-    .diagram { display: flex; flex-direction: column; align-items: stretch; margin-top: var(--s4); }
+    /* Only the menu stays on top: it needs the whole width. */
+    header { display: contents; }
+    .wrap { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+    .brand { padding-top: var(--s3); }
+    nav { position: sticky; top: 0; z-index: 10; order: 1; grid-column: 1 / -1; height: 48px; overflow-x: auto; scrollbar-width: none; border-image: linear-gradient(var(--paper) calc(100% - 2px), var(--ink) 0) fill 0 / / 0 100vmax; }
+    .status { padding-top: var(--s3); justify-content: end; }
+    .prefs { grid-column: 1 / -1; justify-content: space-between; margin: var(--s3) 0 var(--s2); }
+    main { order: 2; grid-column: 1 / -1; min-width: 0; } footer { order: 3; grid-column: 1 / -1; grid-template-columns: 1fr 1fr; }
+    .cell:nth-child(3) { border-left: 0; } .cell:nth-child(n+3) { border-top: 1px solid var(--ink); }
+    section { scroll-margin-top: 64px; }
+    .bill { justify-self: stretch; max-width: none; }
+    .diagram { display: flex; flex-direction: column; align-items: stretch; }
     .src { display: flex; align-items: center; gap: var(--s2); padding: 0; }
     .src p { padding: 0; }
     .src svg { width: 40px; height: 40px; }
@@ -526,7 +610,7 @@
     .drive > :last-child { grid-column: 3; grid-row: 1; }
   }
   @media (max-width: 480px) {
-    .wrap { padding: var(--s3) var(--s3) var(--s5); }
+    .wrap { padding: 0 var(--s3) var(--s5); }
     section { margin-top: var(--s5); }
     .key { gap: var(--s3); }
     .meter { justify-self: stretch; }
@@ -535,7 +619,15 @@
     .gauge { grid-template-columns: 118px 1fr auto; gap: var(--s2); }
     .stick { grid-template-columns: 1fr; gap: var(--s2); }
     .facts { gap: var(--s2) var(--s4); }
-    .status { order: 3; margin-left: 0; width: 100%; }
+    .strip .key { padding: 0 var(--s3) var(--s2); }
+    .sheet .diagram { padding: var(--s3); }
+    footer { grid-template-columns: 1fr; }
+    .cell + .cell { border-left: 0; border-top: 1px solid var(--ink); }
+    .fan-table { grid-template-columns: 1fr 64px 28px; }
+    .fan-table > p { display: none; }
+    .fan-table select { grid-column: 1 / 3; } .lit { grid-column: 1 / -1; grid-auto-flow: column; justify-content: start; gap: var(--s2); font-size: var(--t-sm); margin-bottom: var(--s3); } .lit span { display: block; }
+    .fan-table .gap { display: none; }
+    .records td small { display: block; margin: 0; }
     /* A week fits, and so do 24 thin bars with a label every six hours. */
     .bars[data-span="days"] li:nth-child(-n+7) { display: none; }
     .bars[data-span="hours"] { gap: 2px; }
@@ -567,37 +659,53 @@
       </svg>
       wattscope
     </h1>
+    <nav aria-label="Secciones" data-en-aria-label="Sections">
+      <a href="#now" data-en="Now">Ahora</a>
+      <a href="#inside" data-en="Inside">Por dentro</a>
+      <a href="#chart-section" data-en="Chart">Gráfico</a>
+      <a href="#energy-section" data-en="Energy">Energía</a>
+      <a href="#pc" data-en="Your PC">Tu PC</a>
+      <a href="#help" data-en="Help">Ayuda</a>
+    </nav>
     <div class="status" id="status" data-state="wait">
-      <p id="status-text" role="status">Conectando</p>
-      <button id="retry" type="button" hidden>Reintentar</button>
+      <span class="bar-watts" id="bar-watts" aria-hidden="true"></span>
+      <p id="status-text" role="status" data-en="Connecting">Conectando</p>
+      <button id="retry" type="button" hidden data-en="Try again">Reintentar</button>
     </div>
-    <fieldset class="choice" id="theme">
-      <legend class="sr">Tema de la página</legend>
-      <label><input type="radio" name="theme" value="auto"><span>Auto</span></label>
-      <label><input type="radio" name="theme" value="light"><span>Claro</span></label>
-      <label><input type="radio" name="theme" value="dark"><span>Oscuro</span></label>
-    </fieldset>
+    <div class="prefs">
+      <fieldset class="choice" id="lang">
+        <legend class="sr" data-en="Language">Idioma</legend>
+        <label title="Español"><input type="radio" name="lang" value="es" aria-label="Español"><span>ES</span></label>
+        <label title="English"><input type="radio" name="lang" value="en" aria-label="English"><span>EN</span></label>
+      </fieldset>
+      <fieldset class="choice" id="theme">
+        <legend class="sr" data-en="Theme of the page">Tema de la página</legend>
+        <label><input type="radio" name="theme" value="auto"><span>Auto</span></label>
+        <label><input type="radio" name="theme" value="light"><span data-en="Light">Claro</span></label>
+        <label><input type="radio" name="theme" value="dark"><span data-en="Dark">Oscuro</span></label>
+      </fieldset>
+    </div>
   </header>
 
   <main>
   <div class="alert" id="hwinfo-alert" role="status" hidden>
     <p id="hwinfo-text"></p>
-    <button type="button" id="hwinfo-close">Entendido</button>
+    <button type="button" id="hwinfo-close" data-en="Got it">Entendido</button>
   </div>
 
-  <section aria-labelledby="flow-title">
-    <div class="flow-head">
-      <h2 id="flow-title">Por dónde pasa la energía ahora</h2>
-      <ul class="key" aria-label="Cómo leer los cables">
-        <li><i></i>Medido</li>
-        <li><i class="est"></i>Estimado</li>
-        <li><i class="none"></i>Sin sensor</li>
+  <section id="now" class="sheet" aria-labelledby="flow-title">
+    <div class="strip">
+      <h2 id="flow-title" data-en="Where the power goes right now">Por dónde pasa la energía ahora</h2>
+      <ul class="key" aria-label="Cómo leer los cables" data-en-aria-label="How to read the cables">
+        <li><i></i><span data-en="Measured">Medido</span></li>
+        <li><i class="est"></i><span data-en="Estimated">Estimado</span></li>
+        <li><i class="none"></i><span data-en="No sensor">Sin sensor</span></li>
       </ul>
     </div>
 
     <div class="notice" id="no-sensors" hidden>
-      <h3>Esta PC no informa su consumo</h3>
-      <p>Ni Windows ni el driver de la placa de video dan los watts de las partes que más usan, así que no se puede
+      <h3 data-en="This PC does not report its consumption">Esta PC no informa su consumo</h3>
+      <p data-en="Neither Windows nor the driver of the video card give the watts of the parts that use the most, so the total cannot be known. You can open HWiNFO with “Shared Memory Support” on, or measure it with a <a href='#pc'>smart plug</a>.">Ni Windows ni el driver de la placa de video dan los watts de las partes que más usan, así que no se puede
         saber el total. Podés abrir HWiNFO con «Shared Memory Support» activado, o medirlo con un
         <a href="#pc">enchufe inteligente</a>.</p>
     </div>
@@ -609,27 +717,27 @@
           <rect x="5" y="5" width="38" height="38" rx="9" stroke-width="2.5"/>
           <path d="M19 13 14.5 22M29 13 33.5 22M24 28v9" stroke-width="4"/>
         </svg>
-        <p>Enchufe</p>
+        <p data-en="Outlet">Enchufe</p>
       </div>
 
       <div class="seg">
         <p class="fig" id="ac-fig" hidden><output id="ac"></output><span class="u">W</span></p>
         <p class="fig range" id="ac-range" hidden></p>
-        <p class="unmeasured" id="ac-none">Sin medir</p>
+        <p class="unmeasured" id="ac-none" data-en="Not measured">Sin medir</p>
         <div class="run" id="feed-run"></div>
         <p class="note" id="ac-note"></p>
       </div>
 
       <div class="psu" id="psu-box">
-        <h3>Fuente</h3>
+        <h3 data-en="Power supply">Fuente</h3>
         <p class="model" id="psu-model">—</p>
         <div id="psu-loss" hidden>
-          <p>Rinde ≈ <output id="eff">—</output> % a esta carga</p>
+          <p id="eff"></p>
           <p class="heat">
             <svg viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
               <path d="M4 16c-2-3 2-5 0-8s1-5 0-6M9 16c-2-3 2-5 0-8s1-5 0-6M14 16c-2-3 2-5 0-8s1-5 0-6"/>
             </svg>
-            <span>≈ <output id="loss">—</output> W se van en calor</span>
+            <span id="loss"></span>
           </p>
         </div>
         <p class="note" id="psu-note"></p>
@@ -637,42 +745,42 @@
 
       <div class="seg">
         <p class="fig" id="dc-fig"><output id="dc">—</output><span class="u">W</span></p>
-        <p class="unmeasured" id="dc-none" hidden>Sin medir</p>
+        <p class="unmeasured" id="dc-none" hidden data-en="Not measured">Sin medir</p>
         <div class="run" id="out-run"></div>
-        <p class="note" id="dc-note">esperando la primera lectura</p>
+        <p class="note" id="dc-note" data-en="waiting for the first reading">esperando la primera lectura</p>
       </div>
 
-      <ul class="tree" id="tree" aria-label="Componentes"></ul>
+      <ul class="tree" id="tree" aria-label="Componentes" data-en-aria-label="Parts"></ul>
       <svg class="cables" id="cables" aria-hidden="true"></svg>
     </div>
   </section>
 
-  <section aria-labelledby="parts-title">
-    <h2 id="parts-title">Cada parte por dentro</h2>
+  <section id="inside" aria-labelledby="parts-title">
+    <h2 id="parts-title" data-en="Every part from the inside">Cada parte por dentro</h2>
     <div class="bench">
       <div class="view" id="view">
-        <svg id="plan" tabindex="0" role="img" aria-label="Dibujo de la PC en tres dimensiones. Se gira con las flechas del teclado."></svg>
-        <div class="tabs" id="tabs" role="tablist" aria-label="Partes de la PC"><div class="column"></div><div class="column"></div></div>
+        <svg id="plan" tabindex="0" role="img" aria-label="Dibujo de la PC en tres dimensiones. Se gira con las flechas del teclado." data-en-aria-label="Drawing of the PC in three dimensions. The arrow keys turn it."></svg>
+        <div class="tabs" id="tabs" role="tablist" aria-label="Partes de la PC" data-en-aria-label="Parts of the PC"><div class="column"></div><div class="column"></div></div>
         <div class="tip" id="plan-tip"></div>
       </div>
       <div class="block">
         <div class="paint">
           <fieldset class="choice" id="paint">
-            <legend class="sr">Qué muestra el color</legend>
-            <label><input type="radio" name="paint" value="watts"><span>Consumo</span></label>
-            <label><input type="radio" name="paint" value="temp"><span>Temperatura</span></label>
-            <label><input type="radio" name="paint" value="use"><span>Uso</span></label>
+            <legend class="sr" data-en="What the colour shows">Qué muestra el color</legend>
+            <label><input type="radio" name="paint" value="watts"><span data-en="Power">Consumo</span></label>
+            <label><input type="radio" name="paint" value="temp"><span data-en="Temperature">Temperatura</span></label>
+            <label><input type="radio" name="paint" value="use"><span data-en="Usage">Uso</span></label>
           </fieldset>
           <div class="scale" id="scale"></div>
         </div>
         <div class="moves">
-          <button type="button" id="plan-apart" aria-pressed="false">Separar las piezas</button>
-          <button type="button" id="plan-home" hidden>Vista inicial</button>
+          <button type="button" id="plan-apart" aria-pressed="false" data-en="Take it apart">Separar las piezas</button>
+          <button type="button" id="plan-home" hidden data-en="First view">Vista inicial</button>
         </div>
         <p class="note" id="plan-note"></p>
       </div>
       <div class="panel" id="panel" role="tabpanel">
-        <h3 id="panel-title">Esperando la primera lectura</h3>
+        <h3 id="panel-title" data-en="Waiting for the first reading">Esperando la primera lectura</h3>
         <dl class="facts" id="facts"></dl>
         <div class="stage" id="stage"></div>
         <p class="note" id="panel-note"></p>
@@ -680,163 +788,271 @@
     </div>
   </section>
 
-  <section aria-labelledby="meter-title">
-    <h2 id="meter-title">Lo que lleva medido</h2>
+  <section id="chart-section" aria-labelledby="chart-title">
+    <div class="section-head">
+      <h2 id="chart-title" data-en="Power over time">La potencia en el tiempo</h2>
+      <fieldset class="choice" id="span-chart">
+        <legend class="sr" data-en="Time shown by the chart">Tiempo que muestra el gráfico</legend>
+        <label><input type="radio" name="span-chart" value="300"><span>5 min</span></label>
+        <label><input type="radio" name="span-chart" value="1800"><span>30 min</span></label>
+        <label><input type="radio" name="span-chart" value="3600"><span>1 h</span></label>
+        <label><input type="radio" name="span-chart" value="10800"><span>3 h</span></label>
+        <label><input type="radio" name="span-chart" value="86400"><span>24 h</span></label>
+      </fieldset>
+    </div>
+    <div class="recorder">
+      <div class="chart" id="chart">
+        <canvas id="canvas" role="img"></canvas>
+        <div class="tip" id="tip"></div>
+      </div>
+    </div>
+    <div class="chart-foot">
+      <ul class="legend" id="legend"></ul>
+      <p class="note" id="stats"></p>
+    </div>
+  </section>
+
+  <section id="energy-section" aria-labelledby="meter-title">
+    <h2 id="meter-title" data-en="Energy and cost">Energía y costo</h2>
     <div class="meter-row">
-      <figure class="meter" id="meter" aria-label="Medidor de energía">
+      <figure class="meter" id="meter" aria-label="Medidor de energía" data-en-aria-label="Energy meter">
         <div class="register-line">
           <div class="register" id="register" role="img"></div>
           <span class="kwh">kWh</span>
         </div>
         <div class="slot" aria-hidden="true"><div class="rim" id="rim"></div></div>
-        <figcaption>600 vueltas por kWh</figcaption>
+        <figcaption data-en="600 turns per kWh">600 vueltas por kWh</figcaption>
       </figure>
-      <div class="meter-text">
-        <p class="lead" id="energy">Todavía no hay lecturas.</p>
-        <p id="cost">Cargá tu tarifa para ver el costo.</p>
-        <p class="note" id="disc">El disco gira más rápido cuanto más consume la PC.</p>
-        <label class="field inline">Tarifa en $ por kWh
-          <input id="tariff" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00">
+      <div class="bill">
+        <table>
+          <thead><tr><td></td><th scope="col" data-en="Energy">Energía</th><th scope="col" data-en="Cost">Costo</th></tr></thead>
+          <tbody id="bill"></tbody>
+        </table>
+        <label class="field inline"><span data-en="Your rate, in $ per kWh">Tu tarifa, en $ por kWh</span>
+          <input id="tariff" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" data-en-placeholder="0.00">
         </label>
+        <p class="note" id="bill-note"></p>
       </div>
     </div>
+    <p class="note" id="disc"></p>
 
     <div class="session">
-      <div>
-        <h3>Medir una sesión</h3>
-        <p id="session-text" role="status">Para saber cuánto gasta una partida, un render o una noche de descargas.</p>
+      <div class="session-head">
+        <div>
+          <h3 data-en="Measure a session">Medir una sesión</h3>
+          <p id="session-text" role="status" data-en="To know how much a game, a render or a night of downloads uses.">Para saber cuánto gasta una partida, un render o una noche de descargas.</p>
+        </div>
+        <button type="button" id="session" disabled data-en="Start">Empezar</button>
       </div>
-      <button type="button" id="session" disabled>Empezar</button>
+      <table class="records" id="records" hidden>
+        <caption id="records-title"></caption>
+        <thead><tr><td></td><th scope="col" data-en="Highest power">Máximo consumo</th><th scope="col" data-en="Highest temperature">Máxima temperatura</th></tr></thead>
+        <tbody id="records-body"></tbody>
+      </table>
     </div>
 
     <div class="bars-head">
-      <h3 id="bars-title">Energía por hora</h3>
+      <h3 id="bars-title"></h3>
       <fieldset class="choice" id="span">
-        <legend class="sr">Período de las barras</legend>
-        <label><input type="radio" name="span" value="hours" checked><span>24 horas</span></label>
-        <label><input type="radio" name="span" value="days"><span>14 días</span></label>
+        <legend class="sr" data-en="Period of the bars">Período de las barras</legend>
+        <label><input type="radio" name="span" value="hours" checked><span data-en="24 hours">24 horas</span></label>
+        <label><input type="radio" name="span" value="days"><span data-en="14 days">14 días</span></label>
       </fieldset>
     </div>
     <ol class="bars" id="bars" aria-labelledby="bars-title"></ol>
     <p class="note" id="bars-note" hidden></p>
   </section>
 
-  <section aria-labelledby="chart-title">
-    <div class="chart-head">
-      <h2 id="chart-title">Los últimos 5 minutos</h2>
-      <ul class="legend" id="legend"></ul>
-    </div>
-    <div class="chart" id="chart">
-      <canvas id="canvas" role="img"></canvas>
-      <div class="tip" id="tip"></div>
-    </div>
-    <p class="note chart-stats" id="stats"></p>
-  </section>
-
   <section id="pc" aria-labelledby="pc-title">
-    <h2 id="pc-title">Tu PC</h2>
+    <h2 id="pc-title" data-en="Your PC">Tu PC</h2>
     <div class="pc-row">
       <form id="settings" novalidate>
-        <h3>Lo que podés completar vos</h3>
-        <div class="fields">
-          <div class="combo">
-            <label class="field">Fuente de alimentación
-              <input id="psu-search" role="combobox" aria-expanded="false" aria-controls="psu-list" aria-autocomplete="list"
-                autocomplete="off" spellcheck="false" placeholder="Buscá la marca, el modelo o la potencia">
+        <p class="note" data-en="Windows cannot see these things. All of them are optional: the more you fill in, the smaller the margin and the more the drawing looks like yours.">Esto Windows no lo ve. Todo es opcional: cuanto más completes, más chico es el margen y más se parece el dibujo a la tuya.</p>
+        <fieldset class="group">
+          <legend data-en="Power supply">Fuente de alimentación</legend>
+          <div class="fields">
+            <div class="combo">
+              <label class="field"><span data-en="Model">Modelo</span>
+                <input id="psu-search" role="combobox" aria-expanded="false" aria-controls="psu-list" aria-autocomplete="list"
+                  autocomplete="off" spellcheck="false" placeholder="Buscá la marca, el modelo o la potencia" data-en-placeholder="Search by brand, model or power">
+              </label>
+              <ul class="options" id="psu-list" role="listbox" aria-label="Fuentes de alimentación" data-en-aria-label="Power supplies" hidden></ul>
+              <input type="hidden" name="psu" id="psu">
+            </div>
+            <p class="sr" id="psu-count" role="status"></p>
+            <label class="field" id="psu-w-field" hidden><span data-en="Its power (W)">Su potencia (W)</span>
+              <input name="psu_w" id="psu-w" type="number" min="100" max="3000" inputmode="numeric">
             </label>
-            <ul class="options" id="psu-list" role="listbox" aria-label="Fuentes de alimentación" hidden></ul>
-            <input type="hidden" name="psu" id="psu">
           </div>
-          <p class="sr" id="psu-count" role="status"></p>
-          <label class="field" id="psu-w-field" hidden>Potencia de la fuente (W)
-            <input name="psu_w" id="psu-w" type="number" min="100" max="3000" inputmode="numeric">
-          </label>
-        </div>
-        <p class="note">Con tu modelo se achica el margen del total. La lista tiene más de 11.000 fuentes con la eficiencia que midió el laboratorio de 80 PLUS.</p>
-        <div class="fields" id="gpu-w-field" hidden>
-          <label class="field wide">Límite de tu placa de video (W)
-            <input name="gpu_w" type="number" min="10" max="1000" step="any" inputmode="decimal">
-          </label>
-          <p class="note">Tu placa solo informa qué porcentaje de su límite usa. Con el límite que figura en su ficha técnica se estiman los watts.</p>
-        </div>
-        <div class="fields">
-          <label class="field wide">Enchufe inteligente
-            <select name="plug" id="plug">
-              <option value="">No tengo</option>
-              <option value="shelly2">Shelly Plus, Gen2 o más nuevo</option>
-              <option value="shelly1">Shelly Plug o Plug S de primera generación</option>
-              <option value="tasmota">Cualquiera con Tasmota</option>
-            </select>
-          </label>
-          <label class="field">IP del enchufe
-            <input name="plug_ip" id="plug-ip" inputmode="decimal" placeholder="192.168.0.50" autocomplete="off">
-          </label>
-        </div>
-        <p class="note">Es la única forma de medir el total real. Cuenta todo lo que tenga conectado: si ahí también va el monitor, lo suma.</p>
+          <p class="note" data-en="The list has more than 11,000 supplies with the efficiency that the 80 PLUS laboratory measured.">La lista tiene más de 11.000 fuentes con la eficiencia que midió el laboratorio de 80 PLUS.</p>
+        </fieldset>
+
+        <fieldset class="group" id="gpu-w-field" hidden>
+          <legend data-en="Video card">Placa de video</legend>
+          <div class="fields">
+            <label class="field"><span data-en="Power limit (W)">Límite de consumo (W)</span>
+              <input name="gpu_w" type="number" min="10" max="1000" step="any" inputmode="decimal">
+            </label>
+          </div>
+          <p class="note" data-en="Your card only reports which share of its limit it uses. With the limit in its specifications, the watts can be estimated.">Tu placa solo informa qué porcentaje de su límite usa. Con el límite que figura en su ficha técnica se estiman los watts.</p>
+        </fieldset>
+
+        <fieldset class="group" id="cooling-field">
+          <legend data-en="Cooling and case">Refrigeración y gabinete</legend>
+          <div class="fields">
+            <label class="field"><span data-en="Processor cooler">Cooler del procesador</span>
+              <select name="cooler" id="cooler">
+                <option value="" data-en="Air, or I do not know">De aire, o no sé</option>
+                <option value="water" data-en="Liquid">Líquida</option>
+              </select>
+            </label>
+            <label class="field" id="radiator-field"><span data-en="Its radiator is">Su radiador está</span>
+              <select name="radiator" id="radiator"></select>
+            </label>
+            <label class="field"><span data-en="Case">Gabinete</span>
+              <select name="case" id="case">
+                <option value="" data-en="Supply at the bottom">Fuente abajo</option>
+                <option value="dual" data-en="Supply behind (fish tank)">Fuente detrás (pecera)</option>
+              </select>
+            </label>
+          </div>
+          <div class="fan-table" id="fan-table" role="group" aria-label="Ventiladores" data-en-aria-label="Fans"></div>
+          <p class="save"><button type="button" id="fan-add" data-en="Add fans">Agregar ventiladores</button></p>
+          <p class="note" id="fan-note"></p>
+          <input type="hidden" name="fans" id="fans">
+        </fieldset>
+
+        <fieldset class="group">
+          <legend data-en="Smart plug">Enchufe inteligente</legend>
+          <div class="fields">
+            <label class="field wide"><span data-en="Model">Modelo</span>
+              <select name="plug" id="plug">
+                <option value="" data-en="I do not have one">No tengo</option>
+                <option value="shelly2" data-en="Shelly Plus, Gen2 or newer">Shelly Plus, Gen2 o más nuevo</option>
+                <option value="shelly1" data-en="First generation Shelly Plug or Plug S">Shelly Plug o Plug S de primera generación</option>
+                <option value="tasmota" data-en="Any with Tasmota">Cualquiera con Tasmota</option>
+              </select>
+            </label>
+            <label class="field"><span data-en="Its IP">Su IP</span>
+              <input name="plug_ip" id="plug-ip" inputmode="decimal" placeholder="192.168.0.50" autocomplete="off">
+            </label>
+          </div>
+          <p class="note" data-en="It is the only way to measure the real total. It counts everything connected to it: if the monitor is there too, it is included.">Es la única forma de medir el total real. Cuenta todo lo que tenga conectado: si ahí también va el monitor, lo suma.</p>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend data-en="Readings">Lecturas</legend>
+          <div class="fields">
+            <label class="field"><span data-en="Read the sensors">Leer los sensores</span>
+              <select name="every" id="every"></select>
+            </label>
+          </div>
+          <p class="note" id="every-note"></p>
+        </fieldset>
+
         <div class="save">
-          <button type="submit" class="primary" id="save" disabled>Guardar</button>
+          <button type="submit" class="primary" id="save" disabled data-en="Save">Guardar</button>
           <p id="save-status" role="status"></p>
         </div>
       </form>
       <div class="help-us">
-        <h3>Ayudá a que ande en más equipos</h3>
-        <p>wattscope se probó en pocas PCs. El informe junta lo que expone la tuya, sin números de serie ni datos personales.</p>
-        <p class="save"><button type="button" id="report">Copiar informe técnico</button></p>
-        <p class="note" id="report-status" role="status">Pegalo en un <a href="https://github.com/wolkowyski/wattscope/issues" target="_blank" rel="noopener noreferrer">reporte en GitHub</a>, aunque ande todo bien.</p>
+        <h3 data-en="Help it work on more PCs">Ayudá a que ande en más equipos</h3>
+        <p data-en="wattscope was tested on few PCs. The report gathers what yours exposes, without serial numbers or personal data.">wattscope se probó en pocas PCs. El informe junta lo que expone la tuya, sin números de serie ni datos personales.</p>
+        <p class="save"><button type="button" id="report" data-en="Copy technical report">Copiar informe técnico</button></p>
+        <p class="note" id="report-status" role="status" data-en="Paste it in a <a href='https://github.com/wolkowyski/wattscope/issues' target='_blank' rel='noopener noreferrer'>GitHub issue</a>, even if everything works.">Pegalo en un <a href="https://github.com/wolkowyski/wattscope/issues" target="_blank" rel="noopener noreferrer">reporte en GitHub</a>, aunque ande todo bien.</p>
       </div>
     </div>
   </section>
 
-  <section aria-labelledby="help-title">
-    <h2 id="help-title">Cómo leer estos números</h2>
+  <section id="help" aria-labelledby="help-title">
+    <h2 id="help-title" data-en="How to read these numbers">Cómo leer estos números</h2>
     <div class="help">
       <details>
-        <summary>¿Qué es medido y qué es estimado?</summary>
-        <p>Medido es lo que informa un sensor: el procesador, la placa de video NVIDIA y la memoria DDR5. El resto no tiene sensor, así que se muestra un rango con ≈ que sale de datos publicados o de lo que declara cada parte. Cuando el rango es ancho, es porque de verdad no se sabe más. El historial y la energía acumulada suman solo lo medido.</p>
+        <summary data-en="What is measured and what is estimated?">¿Qué es medido y qué es estimado?</summary>
+        <p data-en="Measured is what a sensor reports: the processor, the NVIDIA video card and DDR5 memory. The rest has no sensor, so it shows a range with ≈ that comes from published data or from what each part declares. When the range is wide, it is because nothing more is really known. The history and the accumulated energy only add up what is measured.">Medido es lo que informa un sensor: el procesador, la placa de video NVIDIA y la memoria DDR5. El resto no tiene sensor, así que se muestra un rango con ≈ que sale de datos publicados o de lo que declara cada parte. Cuando el rango es ancho, es porque de verdad no se sabe más. El historial y la energía acumulada suman solo lo medido.</p>
       </details>
       <details>
-        <summary>¿El total es lo que voy a pagar?</summary>
-        <p>El rango del enchufe es una buena aproximación de lo que usa la PC, y se achica si elegís tu fuente. No cuenta el monitor ni los parlantes. Para saber el número real hace falta un enchufe inteligente.</p>
+        <summary data-en="Is the total what I will pay?">¿El total es lo que voy a pagar?</summary>
+        <p data-en="The range at the outlet is a good approximation of what the PC uses, and it gets smaller if you choose your power supply. It does not count the monitor or the speakers. To know the real number you need a smart plug.">El rango del enchufe es una buena aproximación de lo que usa la PC, y se achica si elegís tu fuente. No cuenta el monitor ni los parlantes. Para saber el número real hace falta un enchufe inteligente.</p>
       </details>
       <details>
-        <summary>¿Cómo mido la memoria RAM?</summary>
-        <p>Los módulos DDR5 traen un medidor propio, pero Windows no lo lee. Si abrís HWiNFO y activás «Shared Memory Support» en su configuración, wattscope toma el dato de ahí. La DDR4 y las anteriores no tienen ese medidor.</p>
+        <summary data-en="How do I measure the RAM?">¿Cómo mido la memoria RAM?</summary>
+        <p data-en="DDR5 modules have their own meter, but Windows does not read it. If you open HWiNFO and turn on “Shared Memory Support” in its settings, wattscope takes the figure from there. DDR4 and older memory do not have that meter.">Los módulos DDR5 traen un medidor propio, pero Windows no lo lee. Si abrís HWiNFO y activás «Shared Memory Support» en su configuración, wattscope toma el dato de ahí. La DDR4 y las anteriores no tienen ese medidor.</p>
       </details>
       <details>
-        <summary>¿Qué tan exactos son los sensores?</summary>
-        <p>El procesador y la placa de video miden su propio consumo, y wattscope muestra ese dato sin corregirlo. En la PC de desarrollo coincide con HWiNFO y con LibreHardwareMonitor dentro del 3 %. Los tres leen los mismos sensores: eso confirma la lectura, no la calibración de fábrica del sensor.</p>
+        <summary data-en="Why does it see fewer fans than I have?">¿Por qué ve menos ventiladores de los que tengo?</summary>
+        <p data-en="Because the motherboard only knows the speed of each header, and several fans can hang from the same one. Tell it in <a href='#pc'>Your PC</a> how many there are in each header: the estimate multiplies by that number and the drawing shows them all.">Porque la placa madre solo conoce la velocidad de cada conector, y de uno solo se pueden colgar varios ventiladores en cadena. Decile en <a href="#pc">Tu PC</a> cuántos hay en cada conector: la estimación se multiplica por ese número y el dibujo los muestra todos.</p>
+      </details>
+      <details>
+        <summary data-en="How accurate are the sensors?">¿Qué tan exactos son los sensores?</summary>
+        <p data-en="The processor and the video card measure their own consumption, and wattscope shows that figure as it is. On the development PC it matches HWiNFO and LibreHardwareMonitor within 3 %. The three read the same sensors: that confirms the reading, not the factory calibration of the sensor.">El procesador y la placa de video miden su propio consumo, y wattscope muestra ese dato sin corregirlo. En la PC de desarrollo coincide con HWiNFO y con LibreHardwareMonitor dentro del 3 %. Los tres leen los mismos sensores: eso confirma la lectura, no la calibración de fábrica del sensor.</p>
       </details>
     </div>
   </section>
   </main>
 
-  <footer class="note">
-    <p>wattscope <span id="version"></span>. Todo queda en esta PC: no hay cuentas ni se envía nada a internet.
-      <a href="https://github.com/wolkowyski/wattscope" target="_blank" rel="noopener noreferrer">Código y documentación en GitHub</a></p>
+  <!-- The title block that closes a technical drawing. -->
+  <footer>
+    <div class="cell">
+      <h2 data-en="Drawing">Plano</h2>
+      <p>wattscope <span id="version"></span></p>
+      <p class="note" data-en="Drawn live by this PC">Dibujado en vivo por esta PC</p>
+    </div>
+    <div class="cell">
+      <h2 data-en="Privacy">Privacidad</h2>
+      <p data-en="Nothing leaves this PC: no accounts, no tracking.">Nada sale de esta PC: no hay cuentas ni seguimiento.</p>
+    </div>
+    <div class="cell">
+      <h2 data-en="Data">Datos</h2>
+      <p data-en="Sensors of this PC, and supplies measured by <a href='https://www.clearesult.com/80plus/' target='_blank' rel='noopener noreferrer'>80 PLUS</a>.">Sensores de esta PC y fuentes medidas por <a href="https://www.clearesult.com/80plus/" target="_blank" rel="noopener noreferrer">80 PLUS</a>.</p>
+    </div>
+    <div class="cell">
+      <h2 data-en="Project">Proyecto</h2>
+      <ul>
+        <li><a href="https://github.com/wolkowyski/wattscope" target="_blank" rel="noopener noreferrer" data-en="Code">Código</a></li>
+        <li><a href="https://github.com/wolkowyski/wattscope/releases" target="_blank" rel="noopener noreferrer" data-en="Versions">Versiones</a></li>
+        <li><a href="https://github.com/wolkowyski/wattscope/issues" target="_blank" rel="noopener noreferrer" data-en="Report a problem">Reportar un problema</a></li>
+        <li><a href="https://github.com/wolkowyski/wattscope/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" data-en="MIT license">Licencia MIT</a></li>
+      </ul>
+    </div>
   </footer>
 </div>
 
 <script>
 "use strict";
+/* ---------- languages ---------- */
+/** Each text is written in both languages, side by side. Changing the language loads the page again. */
+const L = (es, en) => lang === "en" ? en : es;
+if (lang === "en") {
+  // The fixed texts carry their translation in data-en, and the one of an attribute in data-en-attribute.
+  for (const node of document.querySelectorAll("[data-en]")) node.innerHTML = node.dataset.en;
+  for (const node of document.querySelectorAll("*")) for (const { name, value } of [...node.attributes]) {
+    if (name.startsWith("data-en-")) node.setAttribute(name.slice(8), value);
+  }
+}
+document.body.classList.add("ready");
+const LOCALE = L("es-AR", "en-US");
+
 const SERIES = [
   { key: "cpu", name: "CPU", color: "--cpu" },
   { key: "gpu", name: "GPU", color: "--gpu" },
   { key: "ram", name: "RAM", color: "--ram" },
-  { key: "others", name: "Resto", color: "--others" }, // estimated, unless a smart plug sees it
+  { key: "others", name: L("Resto", "Rest"), color: "--others" }, // estimated, unless a smart plug sees it
 ];
-const WINDOW_S = 300;
+const LIVE_S = 300; // what the browser itself remembers
 const REV_PER_KWH = 600; // a typical household meter constant, for the disc
 const RIM_PX = 960;      // must match --rim
-const number = (digits) => new Intl.NumberFormat("es-AR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const number = (digits) => new Intl.NumberFormat(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const nf0 = number(0), nf1 = number(1), nf2 = number(2), nf3 = number(3);
-const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 });
+const money = new Intl.NumberFormat(LOCALE, { style: "currency", currency: L("ARS", "USD"), maximumFractionDigits: 2 });
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const $ = (id) => document.getElementById(id);
 const fmtW = (v) => v == null ? "—" : `${nf1.format(v)} W`;
+const clock = (ms) => new Date(ms).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 /** "0,8 a 6,0 W": decimals only where they mean something. */
 function fmtRange([lo, hi], unit = "W") {
   const f = hi < 10 ? nf1 : nf0, from = f.format(lo), to = f.format(hi);
-  return `${from === to ? to : `${from} a ${to}`} ${unit}`;
+  return `${from === to ? to : `${from} ${L("a", "to")} ${to}`} ${unit}`;
 }
 const fmtWh = (wh) => wh < 1000 ? `${nf1.format(wh)} Wh` : `${nf2.format(wh / 1000)} kWh`;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -853,7 +1069,6 @@ function setText(node, text) {
 
 let meta = null;
 let samples = [];
-let hoverX = null;
 
 /* ---------- theme ---------- */
 // applyTheme lives in <head>, so the first paint already has the right colours.
@@ -869,6 +1084,34 @@ $("theme").addEventListener("change", (e) => {
   else change();
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { applyTheme(); drawChart(); });
+
+$("lang").querySelector(`[value="${lang}"]`).checked = true;
+$("lang").addEventListener("change", async (e) => {
+  // The tray icon and the errors speak it too, so the collector keeps it with the other settings.
+  const chosen = e.target.value;
+  try {
+    if (meta) await saveConfig({ ...meta.config, lang: chosen });
+  } catch { /* without the collector, at least this page changes */ }
+  localStorage.setItem("wattscope.lang", chosen);
+  location.reload();
+});
+
+/* ---------- menu ---------- */
+const links = new Map([...document.querySelectorAll("nav a")].map((a) => [a.hash.slice(1), a]));
+const inView = new Set();
+const spy = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) inView[isIntersecting ? "add" : "delete"](target.id);
+  const current = [...links.keys()].find((id) => inView.has(id));
+  if (!current) return;
+  for (const [id, a] of links) {
+    if (id !== current) a.removeAttribute("aria-current");
+    else if (!a.hasAttribute("aria-current")) {
+      a.setAttribute("aria-current", "true");
+      a.parentNode.scrollTo({ left: a.offsetLeft - 40 }); // on a phone the menu slides sideways
+    }
+  }
+}, { rootMargin: "-25% 0px -60% 0px" }); // a band in the upper part of the window
+for (const id of links.keys()) spy.observe($(id));
 
 /* ---------- moving figures ---------- */
 const shown = new Map();
@@ -1031,35 +1274,43 @@ cores.setAttribute("role", "img");
 function parts(s) {
   const none = [null, "none", null];
   const list = [];
-  const add = (key, name, color, part = none, model, note) =>
-    list.push({ key, name, color, watts: part[0], kind: part[1], range: part.slice(3), model, note: part[1] === "meas" ? `Medido con ${part[2]}.` : note });
+  const add = (key, name, color, part = none, model, note) => {
+    if (part[1] === "meas") {
+      note = part[2] === "NVIDIA" ? L("Medido con el driver de NVIDIA.", "Measured with the NVIDIA driver.") : L(`Medido con ${part[2]}.`, `Measured with ${part[2]}.`);
+    }
+    list.push({ key, name, color, watts: part[0], kind: part[1], range: part.slice(3), model, note });
+  };
 
-  add("cpu", "CPU", "--cpu", s?.cpu, meta.cpu, "Windows no informa su consumo en esta PC.");
+  add("cpu", "CPU", "--cpu", s?.cpu, meta.cpu, L("Windows no informa su consumo en esta PC.", "Windows does not report its consumption on this PC."));
   meta.gpus.forEach((name, i) => {
     const gpu = s?.gpus[i];
     add(`gpu${i}`, meta.gpus.length > 1 ? `GPU ${i + 1}` : "GPU", "--gpu", gpu, name,
-      gpu?.[1] === "est" ? "Estimado con el porcentaje que informa Windows y el límite que cargaste."
-      : meta.gpu_needs_limit && !meta.config.gpu_w ? "Solo informa un porcentaje: cargá su límite en Tu PC."
-      : "Su driver no informa el consumo.");
+      gpu?.[1] === "est" ? L("Estimado con el porcentaje que informa Windows y el límite que cargaste.", "Estimated with the share that Windows reports and the limit you filled in.")
+      : meta.gpu_needs_limit && !meta.config.gpu_w ? L("Solo informa un porcentaje: cargá su límite en Tu PC.", "It only reports a percentage: fill in its limit in Your PC.")
+      : L("Su driver no informa el consumo.", "Its driver does not report its consumption."));
   });
   const ddr5 = meta.ram.some((m) => m.kind === "DDR5");
-  add("ram", "Memoria RAM", "--ram", s?.ram, grouped(meta.ram.map((m) => `${m.kind} de ${m.gb} GB`)), `Estimado por tipo y tamaño. ${
-    !ddr5 ? "Esta memoria no trae medidor."
-    : s?.hwinfo === "on" ? "HWiNFO no informa el consumo de estos módulos."
-    : s?.hwinfo === "silent" ? "HWiNFO está abierto, pero no comparte los datos: activá «Shared Memory Support» en su configuración."
-    : "Trae medidor propio: abrí HWiNFO con «Shared Memory Support» activado y se mide."}`);
+  add("ram", L("Memoria RAM", "RAM"), "--ram", s?.ram, grouped(meta.ram.map(ramName)), `${L("Estimado por tipo y tamaño.", "Estimated by type and size.")} ${
+    !ddr5 ? L("Esta memoria no trae medidor.", "This memory has no meter.")
+    : s?.hwinfo === "on" ? L("HWiNFO no informa el consumo de estos módulos.", "HWiNFO does not report the consumption of these modules.")
+    : s?.hwinfo === "silent" ? L("HWiNFO está abierto, pero no comparte los datos: activá «Shared Memory Support» en su configuración.", "HWiNFO is open but does not share its data: turn on “Shared Memory Support” in its settings.")
+    : L("Trae medidor propio: abrí HWiNFO con «Shared Memory Support» activado y se mide.", "It has its own meter: open HWiNFO with “Shared Memory Support” on and it is measured.")}`);
   if (meta.disks.length) {
-    add("disks", "Discos", "--others", s?.disks, grouped(meta.disks.map((d) => d.kind)), "Estimado por su actividad y lo que declaran.");
+    add("disks", L("Discos", "Disks"), "--others", s?.disks, grouped(meta.disks.map((d) => d.kind)), L("Estimado por su actividad y lo que declaran.", "Estimated by their activity and what they declare."));
   }
-  add("fans", "Ventiladores", "--others", s?.fans, null,
-    s?.fans[1] === "none" ? "Con HWiNFO abierto se ve a cuánto giran."
-    : s?.rpm.length ? `Estimado por su velocidad: ${s.rpm.map(([name, rpm]) => `${nf0.format(rpm)} RPM (${name})`).join(", ")}.`
-    : s?.hwinfo === "silent" ? "Rango para 1 a 6 ventiladores. HWiNFO está abierto, pero no comparte los datos."
-    : "Rango para 1 a 6 ventiladores. Con HWiNFO abierto se ajusta a los tuyos.");
-  add("board", "Placa madre", "--others", s?.board, meta.board,
-    meta.portable ? "En una notebook no hay datos para estimarla." : "Estimado con mediciones publicadas.");
+  const fans = s ? fanGroups(s) : [], count = countFans(fans);
+  const speeds = fans.filter((f) => f.rpm).map((f) => `${nf0.format(f.rpm)} RPM (${f.header})`).join(", ");
+  add("fans", meta.config.cooler === "water" ? L("Ventiladores y bomba", "Fans and pump") : L("Ventiladores", "Fans"), "--others", s?.fans, count ? L(`${count} en total`, `${count} in total`) : null,
+    s?.fans[1] === "none" ? L("Con HWiNFO abierto se ve a cuánto giran.", "With HWiNFO open you can see how fast they spin.")
+    : speeds ? L(`Estimado por su velocidad: ${speeds}.`, `Estimated by their speed: ${speeds}.`)
+    : fans.length ? L("Estimado a una velocidad normal. Con HWiNFO abierto se usa la real.", "Estimated at an ordinary speed. With HWiNFO open, the real one is used.")
+    : s?.hwinfo === "silent" ? L("Rango para 1 a 6 ventiladores. HWiNFO está abierto, pero no comparte los datos.", "Range for 1 to 6 fans. HWiNFO is open but does not share its data.")
+    : L("Rango para 1 a 6 ventiladores. Decime cuántos tenés en Tu PC, o abrí HWiNFO.", "Range for 1 to 6 fans. Fill in how many you have in Your PC, or open HWiNFO."));
+  add("board", L("Placa madre", "Motherboard"), "--others", s?.board, meta.board,
+    meta.portable ? L("En una notebook no hay datos para estimarla.", "There is no data to estimate the one of a laptop.") : L("Estimado con mediciones publicadas.", "Estimated with published measurements."));
   return list;
 }
+const ramName = (m) => L(`${m.kind} de ${m.gb} GB`, `${m.gb} GB ${m.kind}`);
 
 const branches = new Map();
 function branch(p) {
@@ -1107,28 +1358,34 @@ function renderCores(watts) {
   const max = Math.max(...watts), scale = Math.max(max, 5);
   watts.forEach((w, i) => {
     cores.children[i].style.transform = `scaleY(${Math.max(w / scale, 0.04).toFixed(3)})`;
-    cores.children[i].title = `Núcleo ${i + 1}: ${fmtW(w)}`;
+    cores.children[i].title = `${L("Núcleo", "Core")} ${i + 1}: ${fmtW(w)}`;
   });
-  cores.setAttribute("aria-label", `Consumo de cada uno de los ${watts.length} núcleos. El que más gasta: ${fmtW(max)}.`);
+  cores.setAttribute("aria-label", L(`Consumo de cada uno de los ${watts.length} núcleos. El que más gasta: ${fmtW(max)}.`, `Consumption of each of the ${watts.length} cores. The highest: ${fmtW(max)}.`));
 }
 /** With the least and the most the supply can be losing. */
 function efficiency({ plug, total, loss }) {
   const ends = plug != null ? loss.map((w) => 1 - w / plug) : total.map((dc, i) => dc / (dc + loss[i]));
   return fmtRange(ends.map((e) => e * 100).sort((a, b) => a - b), "%");
 }
+const psuTitle = () => !meta.psu ? null : meta.psu.source !== "tier" ? meta.psu.name
+  : L(`${meta.psu.name} de ${meta.psu.watts} W`, `${meta.psu.watts} W ${meta.psu.name}`);
 function renderPsu(s) {
-  if (meta.psu) setText($("psu-model"), meta.psu.name);
-  else if (meta.portable) setText($("psu-model"), "Cargador externo");
-  else if (!$("psu-model").firstElementChild) $("psu-model").replaceChildren(el("a", { href: "#pc" }, "Decime cuál es"));
+  if (meta.psu) setText($("psu-model"), psuTitle());
+  else if (meta.portable) setText($("psu-model"), L("Cargador externo", "External charger"));
+  else if (!$("psu-model").firstElementChild) $("psu-model").replaceChildren(el("a", { href: "#pc" }, L("Decime cuál es", "Tell me which one it is")));
   const loss = s?.loss;
   $("psu-loss").hidden = !loss;
   setText($("psu-note"), !s || !loss ? ""
-    : !meta.psu ? "Rango para cualquier fuente: con la tuya se achica."
-    : { tier: "Según las fuentes medidas con tu certificación.", lab115: "Medida por 80 PLUS a 115\u00a0V.",
-      lab230: "Medida por 80 PLUS a 230\u00a0V.", datasheet: "Según la ficha del fabricante a 230\u00a0V." }[meta.psu.source]);
+    : !meta.psu ? L("Rango para cualquier fuente: con la tuya se achica.", "Range for any supply: with yours it gets smaller.")
+    : {
+      tier: L("Según las fuentes medidas con tu certificación.", "From the supplies measured with your certification."),
+      lab115: L("Medida por 80 PLUS a 115\u00a0V.", "Measured by 80 PLUS at 115\u00a0V."),
+      lab230: L("Medida por 80 PLUS a 230\u00a0V.", "Measured by 80 PLUS at 230\u00a0V."),
+      datasheet: L("Según la ficha del fabricante a 230\u00a0V.", "From the maker's datasheet at 230\u00a0V."),
+    }[meta.psu.source]);
   if (!loss) return;
-  setText($("eff"), efficiency(s).replace(" %", ""));
-  setText($("loss"), fmtRange(loss, "").trim());
+  setText($("eff"), L(`Rinde ≈ ${efficiency(s)} a esta carga`, `≈ ${efficiency(s)} efficient at this load`));
+  setText($("loss"), L(`≈ ${fmtRange(loss)} se van en calor`, `≈ ${fmtRange(loss)} turn into heat`));
 }
 function renderDiagram(s) {
   const list = renderTree(s);
@@ -1149,17 +1406,19 @@ function renderDiagram(s) {
   if (plugged) rollTo("ac", s.plug);
   if (estimate) setText($("ac-range"), `≈ ${fmtRange(estimate)}`);
   setText($("ac-note"), plugged
-    ? (s.plug < s.sum * 0.9 ? "menos que los sensores: ¿la PC está conectada a ese enchufe?" : "medidos en el enchufe")
-    : s.plug_error ? `el enchufe inteligente ${s.plug_error}`
-    : estimate ? "estimados, con la fuente incluida"
-    : anything ? "es más que lo que ven los sensores" : "");
+    ? (s.plug < s.sum * 0.9 ? L("menos que los sensores: ¿la PC está conectada a ese enchufe?", "less than the sensors: is the PC connected to that plug?") : L("medidos en el enchufe", "measured at the outlet"))
+    : s.plug_error ? L(`el enchufe inteligente ${s.plug_error}`, `the smart plug ${s.plug_error}`)
+    : estimate ? L("estimados, con la fuente incluida", "estimated, with the supply included")
+    : anything ? L("es más que lo que ven los sensores", "it is more than the sensors see") : "");
 
   $("dc-fig").hidden = !anything;
   if (anything) rollTo("dc", s.sum);
   $("dc-none").hidden = anything;
   const extra = s.rest ?? (s.total && s.total.map((w) => w - s.sum));
-  setText($("dc-note"), !anything ? "ningún sensor informa watts"
-    : `medidos por los sensores${extra ? `, más ${plugged ? "" : "≈ "}${fmtRange(extra)} ${plugged ? "del resto" : "estimados"}` : ""}`);
+  setText($("dc-note"), !anything ? L("ningún sensor informa watts", "no sensor reports watts")
+    : L("medidos por los sensores", "measured by the sensors") + (!extra ? "" : plugged
+      ? L(`, más ${fmtRange(extra)} del resto`, `, plus ${fmtRange(extra)} of the rest`)
+      : L(`, más ≈ ${fmtRange(extra)} estimados`, `, plus ≈ ${fmtRange(extra)} estimated`)));
   drawCables(); // last: it reads where everything ended up
 }
 
@@ -1169,7 +1428,7 @@ const strips = [];
 (function buildRegister() {
   const reg = $("register");
   for (let i = 0; i < INT_DRUMS + FRAC_DRUMS; i++) {
-    if (i === INT_DRUMS) reg.append(el("span", { className: "comma" }, ","));
+    if (i === INT_DRUMS) reg.append(el("span", { className: "comma" }, L(",", ".")));
     const strip = el("div", { className: "strip" }, ...Array.from({ length: 10 }, (_, n) => el("b", {}, String(n))));
     reg.append(el("div", { className: "drum" + (i >= INT_DRUMS ? " frac" : "") }, strip));
     strips.push(strip);
@@ -1179,7 +1438,7 @@ function setRegister(kwh) {
   const scaled = Math.floor(kwh * 10 ** FRAC_DRUMS) % 10 ** (INT_DRUMS + FRAC_DRUMS);
   const digits = String(scaled).padStart(INT_DRUMS + FRAC_DRUMS, "0");
   strips.forEach((s, i) => { s.style.transform = `translateY(${-10 * Number(digits[i])}%)`; });
-  $("register").setAttribute("aria-label", `${nf3.format(kwh)} kWh en total`);
+  $("register").setAttribute("aria-label", `${nf3.format(kwh)} kWh ${L("en total", "in total")}`);
 }
 
 /* ---------- energy, tariff & texts ---------- */
@@ -1193,7 +1452,7 @@ async function loadHistory() {
     hourlyAt = null;
     $("bars-note").hidden = true;
   } catch {
-    setText($("bars-note"), "No se pudo leer el historial. Se vuelve a intentar en unos minutos.");
+    setText($("bars-note"), L("No se pudo leer el historial. Se vuelve a intentar en unos minutos.", "The history could not be read. It will be tried again in a few minutes."));
     $("bars-note").hidden = false;
   }
 }
@@ -1216,6 +1475,22 @@ tariffInput.addEventListener("input", () => {
 const tariff = () => parseFloat(tariffInput.value) || 0;
 const costOf = (wh) => money.format((wh / 1000) * tariff());
 
+/** Rows of `[name, colour, ...cells]`, where a cell is a text or `[text, small text]`. */
+function fillTable(body, rows) {
+  while (body.children.length > rows.length) body.lastChild.remove();
+  rows.forEach(([name, color, ...cells], i) => {
+    const row = body.children[i] ?? body.appendChild(el("tr", {}, el("th", { scope: "row" }, el("i"), el("span")), ...cells.map(() => el("td", {}, el("span"), el("small")))));
+    row.firstChild.firstChild.hidden = !color;
+    row.firstChild.style.setProperty("--c", `var(${color})`);
+    setText(row.firstChild.lastChild, name);
+    cells.forEach((cell, k) => {
+      const [text, small = ""] = [cell].flat(), node = row.children[k + 1];
+      setText(node.firstChild, text);
+      setText(node.lastChild, small);
+    });
+  });
+}
+
 function renderMeter(s) {
   if (!s) return;
   setRegister(s.total_wh / 1000);
@@ -1224,49 +1499,84 @@ function renderMeter(s) {
   const now = new Date();
   const today = whBetween(dayStart(0)) + live;
   const month = whBetween(unix(new Date(now.getFullYear(), now.getMonth(), 1))) + live;
-  setText($("energy"), `Hoy lleva ${fmtWh(today)} y este mes ${fmtWh(month)}.`);
-
-  const floor = s.plug == null ? "por lo menos " : ""; // the parts without a sensor also cost
-  const dayWh = (s.outlet ?? [s.measured, s.measured]).map((w) => w * 24);
-  const pace = s.outlet
-    ? `Prendida 24 horas a este ritmo serían ≈ ${nf1.format(dayWh[0] / 1000)} a ${nf1.format(dayWh[1] / 1000)} kWh`
-    : `Prendida 24 horas a este ritmo serían ${floor}${fmtWh(dayWh[0])}`;
-  setText($("cost"), !s.measured ? "Ahora no hay ningún dato en watts para sumar."
-    : tariff() > 0
-    ? `Este mes van ${floor}${costOf(month)}. ${pace}, ${s.outlet ? `entre ${costOf(dayWh[0])} y ` : ""}${costOf(dayWh[1])}.`
-    : `${pace}. Cargá tu tarifa para ver cuánto cuesta.`);
+  const pace = (s.outlet ?? [s.measured, s.measured]).map((w) => w * 24);
+  const cost = (...wh) => tariff() > 0 ? [...new Set(wh.map(costOf))].join(L(" a ", " to ")) : "—";
+  fillTable($("bill"), [
+    [L("Hoy", "Today"), null, fmtWh(today), cost(today)],
+    [L("Este mes", "This month"), null, fmtWh(month), cost(month)],
+    [L("24 horas a este ritmo", "24 hours at this pace"), null, !s.measured ? "—"
+      : s.outlet ? `≈ ${nf1.format(pace[0] / 1000)} ${L("a", "to")} ${nf1.format(pace[1] / 1000)} kWh` : fmtWh(pace[0]), s.measured ? cost(...pace) : "—"],
+  ]);
+  setText($("bill-note"), [
+    !s.measured ? L("Ahora no hay ningún dato en watts para sumar.", "Right now there is no figure in watts to add up.")
+      : s.plug == null && L("Hoy y este mes suman solo lo que miden los sensores: es lo mínimo que gastó la PC.", "Today and this month only add up what the sensors measure: it is the least that the PC used."),
+    !tariff() && L("Con tu tarifa se ve también el costo.", "With your rate you also see the cost."),
+  ].filter(Boolean).join(" "));
   const perRev = s.measured > 0 ? 3600 / ((s.measured / 1000) * REV_PER_KWH) : Infinity;
-  setText($("disc"), !isFinite(perRev) ? "Sin lecturas, el disco se queda quieto."
-    : `El disco da una vuelta cada ${perRev < 120 ? `${nf0.format(perRev)} segundos` : `${nf1.format(perRev / 60)} minutos`}, como en un medidor de luz de ${REV_PER_KWH} vueltas por kWh.`);
+  setText($("disc"), !isFinite(perRev) ? L("Sin lecturas, el disco se queda quieto.", "Without readings, the disc stands still.")
+    : perRev < 120 ? L(`El disco da una vuelta cada ${nf0.format(perRev)} segundos, como en un medidor de luz de ${REV_PER_KWH} vueltas por kWh.`, `The disc takes ${nf0.format(perRev)} seconds per turn, like in a household meter of ${REV_PER_KWH} turns per kWh.`)
+    : L(`El disco da una vuelta cada ${nf1.format(perRev / 60)} minutos, como en un medidor de luz de ${REV_PER_KWH} vueltas por kWh.`, `The disc takes ${nf1.format(perRev / 60)} minutes per turn, like in a household meter of ${REV_PER_KWH} turns per kWh.`));
   renderSession(s);
+  renderRecords(s);
   renderBars(live);
 }
 
 /* ---------- one-off session ---------- */
 // The collector keeps adding energy with the page closed, so a session only needs its two ends.
 let session = JSON.parse(localStorage.getItem("wattscope.session") ?? "null");
+const running = () => session && !session.end;
 function duration(ms) {
   const min = Math.floor(ms / 60000);
   if (min < 1) return `${Math.floor(ms / 1000)} s`;
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
-$("session").addEventListener("click", () => {
+$("session").addEventListener("click", async () => {
   const s = samples.at(-1);
-  if (session && !session.end) session.end = { t: s.t, wh: s.total_wh };
-  else session = { t: s.t, wh: s.total_wh };
+  if (running()) {
+    session.end = { t: s.t, wh: s.total_wh };
+    session.peaks = peaks;
+  } else {
+    session = { t: s.t, wh: s.total_wh };
+    // The records start with the session. If this fails, they just begin earlier, and their title says when.
+    const res = await fetch("/peaks", { method: "POST" }).catch(() => null);
+    if (res?.ok) peaks = { since: s.t, parts: {} };
+  }
   localStorage.setItem("wattscope.session", JSON.stringify(session));
-  renderSession(s);
+  render();
 });
 function renderSession(s) {
-  $("session").disabled = !s.measured && !(session && !session.end);
+  $("session").disabled = !s.measured && !running();
   if (!session) return;
   const end = session.end ?? { t: s.t, wh: s.total_wh };
   const ms = end.t - session.t, wh = end.wh - session.wh;
   if (ms < 0 || wh < 0) { session = null; return; } // the history was deleted meanwhile
-  const average = ms > 0 ? `, ${nf0.format(wh / (ms / 3.6e6))} W de promedio` : "";
-  const cost = tariff() > 0 ? ` y ${costOf(wh)}` : "";
-  setText($("session-text"), `${session.end ? "La última duró" : "Lleva"} ${duration(ms)}: ${fmtWh(wh)}${cost}${average}.`);
-  setText($("session"), session.end ? "Empezar otra" : "Terminar");
+  const facts = [fmtWh(wh), tariff() > 0 && costOf(wh), ms > 0 && L(`${nf0.format(wh / (ms / 3.6e6))} W de promedio`, `${nf0.format(wh / (ms / 3.6e6))} W on average`)].filter(Boolean).join(", ");
+  setText($("session-text"), session.end ? L(`La última duró ${duration(ms)}: ${facts}.`, `The last one took ${duration(ms)}: ${facts}.`) : L(`Lleva ${duration(ms)}: ${facts}.`, `Running for ${duration(ms)}: ${facts}.`));
+  setText($("session"), session.end ? L("Empezar otra", "Start another") : L("Terminar", "Finish"));
+}
+
+/* ---------- records ---------- */
+let peaks = { since: 0, parts: {} }; // from the collector, which also sees them with the page closed
+/** The highest watts and temperature of a part, each as `[text, when]`. */
+function recordOf(key, { parts } = peaks) {
+  const [watts, wattsAt, degrees, degreesAt] = parts[key] ?? [];
+  return [watts == null ? ["", 0] : [fmtW(watts), wattsAt], degrees == null ? ["", 0] : [celsius(degrees), degreesAt]];
+}
+const isToday = (ms) => ms / 1000 >= dayStart(0);
+const moment = (ms) => isToday(ms) ? clock(ms) : `${new Date(ms).toLocaleDateString(LOCALE, { day: "numeric", month: "numeric" })} ${clock(ms)}`;
+function renderRecords(s) {
+  const from = session?.end && session.peaks ? session.peaks : peaks;
+  const named = [["total", L("Toda la PC, lo medido", "The whole PC, as measured"), "--ink"], ...parts(s).map((p) => [p.key, PART_NAMES[p.key] ?? p.name, p.color])];
+  const rows = named.filter(([key]) => from.parts[key]).map(([key, name, color]) => {
+    const [watts, degrees] = recordOf(key, from).map(([text, at]) => text ? [text, moment(at)] : ["—"]);
+    return [name, color, watts, degrees];
+  });
+  $("records").hidden = !rows.length;
+  if (!rows.length) return;
+  setText($("records-title"), from !== peaks ? L("Lo más alto de la última sesión", "The highest of the last session")
+    : running() && peaks.since >= session.t ? L("Lo más alto de esta sesión", "The highest of this session")
+    : L(`Lo más alto desde que se abrió wattscope, ${moment(peaks.since)}`, `The highest since wattscope was opened, ${moment(peaks.since)}`));
+  fillTable($("records-body"), rows);
 }
 
 /* ---------- bars by hour or day ---------- */
@@ -1283,7 +1593,7 @@ function renderBars(live) {
     }) };
     $("bars").replaceChildren(...bars.nodes.map((n) => n.item));
     $("bars").dataset.span = span;
-    setText($("bars-title"), span === "hours" ? "Wh por hora" : "kWh por día");
+    setText($("bars-title"), span === "hours" ? L("Wh por hora", "Wh per hour") : L("kWh por día", "kWh per day"));
   }
   const thisHour = Math.floor(Date.now() / 3.6e6) * 3600;
   const items = bars.nodes.map((_, i) => {
@@ -1293,22 +1603,67 @@ function renderBars(live) {
     const at = new Date(from * 1000);
     return {
       wh: whBetween(from, to) + (ago ? 0 : live),
-      label: !ago ? (span === "hours" ? "ahora" : "hoy")
-        : span === "hours" ? `${at.getHours()} h` : `${at.getDate()}/${at.getMonth() + 1}`,
+      label: !ago ? (span === "hours" ? L("ahora", "now") : L("hoy", "today"))
+        : span === "hours" ? `${at.getHours()} h` : at.toLocaleDateString(LOCALE, { day: "numeric", month: "numeric" }),
     };
   });
   const max = Math.max(...items.map((d) => d.wh), 1);
   items.forEach(({ wh, label }, i) => {
     const n = bars.nodes[i];
-    setText(n.value, !wh ? "–" : span === "hours" ? (wh < 1 ? "<1" : nf0.format(wh)) : wh < 10 ? "<0,01" : nf2.format(wh / 1000));
+    setText(n.value, !wh ? "–" : span === "hours" ? (wh < 1 ? "<1" : nf0.format(wh)) : wh < 10 ? `<${nf2.format(0.01)}` : nf2.format(wh / 1000));
     n.bar.style.transform = `scaleY(${(wh / max).toFixed(2)})`;
     setText(n.label, label);
-    n.item.title = `${label}: ${wh ? fmtWh(wh) : "sin datos"}`;
+    n.item.title = `${label}: ${wh ? fmtWh(wh) : L("sin datos", "no data")}`;
   });
 }
 
 /* ---------- chart recorder ---------- */
+// Up to 5 minutes, the readings that this page remembers. For longer, averages from the collector,
+// which keeps 24 hours.
+const TICKS = { 300: 60, 1800: 300, 3600: 600, 10800: 1800, 86400: 10800 }; // seconds between marks
+let span = Number(localStorage.getItem("wattscope.span"));
+if (!(span in TICKS)) span = LIVE_S;
+let trend = null, hoverX = null;
 const canvas = $("canvas"), ctx = canvas.getContext("2d");
+const stackOf = (series) => Object.values(series).reduce((sum, w) => sum + (w ?? 0), 0);
+async function loadTrend() {
+  if (span === LIVE_S) return;
+  const asked = span;
+  let points = [], step = 10, failed = false;
+  try {
+    const res = await fetch(`/trend?${asked}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const answer = await res.json();
+    step = answer.step;
+    points = answer.points.map(([t, cpu, gpu, ram, others, lo, hi]) => {
+      const series = { cpu, gpu, ram, others };
+      return { t: Math.min((t + step / 2) * 1000, Date.now()), from: t * 1000, series, stack: stackOf(series), lo, hi };
+    });
+  } catch { failed = true; }
+  if (asked !== span) return; // another one was chosen meanwhile
+  if (failed && trend?.span === asked) return; // what was already drawn is still true
+  trend = { span: asked, at: Date.now(), step, points, failed };
+  drawChart();
+  renderStats(samples.at(-1));
+}
+setInterval(() => {
+  if (!document.hidden && span !== LIVE_S && (!trend || trend.failed || Date.now() - trend.at >= trend.step * 1000)) loadTrend();
+}, 10_000);
+$("span-chart").querySelector(`[value="${span}"]`).checked = true;
+$("span-chart").addEventListener("change", (e) => {
+  span = Number(e.target.value);
+  localStorage.setItem("wattscope.span", span);
+  hoverX = null;
+  loadTrend();
+  drawChart();
+  renderStats(samples.at(-1));
+});
+/** The points to draw and the seconds that each one covers. */
+function charted() {
+  if (span !== LIVE_S) return trend?.span === span ? trend : { step: 10, points: [], loading: true };
+  return { step: Number(meta?.config.every ?? 1), points: samples.map((s) => ({ t: s.t, from: s.t, series: s.series, stack: s.stack, lo: s.stack, hi: s.stack })) };
+}
+
 function niceMax(v) {
   const steps = [50, 100, 150, 200, 300, 400, 500, 600, 800, 1000, 1200, 1500];
   return steps.find((s) => s >= v * 1.1) ?? Math.ceil(v / 500) * 500;
@@ -1326,105 +1681,122 @@ function hatch(color) {
 const isEstimated = (ser, s) => ser.key === "others" ? s?.plug == null
   : ser.key === "gpu" ? !!s?.gpus.some((g) => g[1] === "est") : s?.[ser.key][1] === "est";
 function drawChart() {
-  const box = canvas.getBoundingClientRect();
+  const box = canvas.getBoundingClientRect(), style = getComputedStyle(canvas), tone = (name) => style.getPropertyValue(name).trim();
   const dpr = window.devicePixelRatio || 1;
   canvas.width = Math.round(box.width * dpr);
   canvas.height = Math.round(box.height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const W = box.width, H = box.height;
-  const pad = { l: 48, r: 72, t: 10, b: 26 };
+  const pad = { l: 60, r: 72, t: 8, b: 26 };
   const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
   ctx.clearRect(0, 0, W, H);
 
-  const now = samples.length ? samples[samples.length - 1].t : Date.now();
-  const t0 = now - WINDOW_S * 1000;
-  const vis = samples.filter((s) => s.t >= t0);
-  const yMax = niceMax(Math.max(90, ...vis.map((s) => s.stack)));
-  const x = (t) => pad.l + ((t - t0) / (WINDOW_S * 1000)) * pw;
+  const { step, points, loading, failed } = charted(), live = span === LIVE_S, latest = samples.at(-1);
+  const now = live && latest ? latest.t : Date.now();
+  const t0 = now - span * 1000;
+  const vis = points.filter((p) => p.t >= t0);
+  const yMax = niceMax(Math.max(90, ...vis.map((p) => p.hi)));
+  const x = (t) => pad.l + ((t - t0) / (span * 1000)) * pw;
   const y = (w) => pad.t + ph - (w / yMax) * ph;
-  const font = css("--font");
+  const font = style.fontFamily;
 
-  // Recorder paper: faint 30 s verticals, labelled watt lines.
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = css("--grid");
-  for (let k = 1; k < 10; k++) {
-    const xx = Math.round(x(now - k * 30000)) + 0.5;
-    ctx.beginPath(); ctx.moveTo(xx, pad.t); ctx.lineTo(xx, pad.t + ph); ctx.stroke();
+  // Recorder paper: time marks and labelled watt lines.
+  const sparse = pw < 420 ? 2 : 1; // narrow screens cannot fit every label
+  const every = TICKS[span] * sparse * 1000, marks = [];
+  if (live) for (let ago = 0; ago <= span * 1000; ago += every) marks.push([now - ago, ago ? L(`hace ${ago / 60000} min`, `${ago / 60000} min ago`) : L("ahora", "now")]);
+  else {
+    const zone = new Date().getTimezoneOffset() * 60000; // so that the marks fall on round local times
+    for (let t = Math.ceil((t0 - zone) / every) * every + zone; t <= now; t += every) marks.push([t, clock(t)]);
   }
+  ctx.lineWidth = 1;
   ctx.font = `12px ${font}`;
-  ctx.fillStyle = css("--ink-2");
+  ctx.fillStyle = tone("--ink-2");
+  ctx.textBaseline = "top";
+  for (const [t, label] of marks) {
+    const at = x(t), half = ctx.measureText(label).width / 2;
+    ctx.strokeStyle = tone("--chart-grid");
+    ctx.beginPath(); ctx.moveTo(Math.round(at) + 0.5, pad.t); ctx.lineTo(Math.round(at) + 0.5, pad.t + ph); ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.fillText(label, Math.min(Math.max(at, half + 4), W - half - 4), H - pad.b + 8);
+  }
   ctx.textBaseline = "middle";
   ctx.textAlign = "right";
-  const step = [10, 20, 25, 50, 100, 200, 250, 500].find((st) => yMax / st <= 5) ?? yMax / 4;
-  for (let w = 0; w <= yMax + 0.001; w += step) {
+  const rise = [10, 20, 25, 50, 100, 200, 250, 500].find((st) => yMax / st <= 5) ?? yMax / 4;
+  for (let w = 0; w <= yMax + 0.001; w += rise) {
     const yy = Math.round(y(w)) + 0.5;
-    ctx.strokeStyle = css(w ? "--grid" : "--rule");
+    ctx.strokeStyle = tone(w ? "--chart-grid" : "--rule");
     ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(W - pad.r, yy); ctx.stroke();
     ctx.fillText(`${nf0.format(w)} W`, pad.l - 8, yy);
   }
-  ctx.textBaseline = "top";
-  const everyMin = pw < 420 ? 2 : 1; // narrow screens cannot fit a label per minute
-  for (let m = 0; m <= 5; m += everyMin) {
-    ctx.textAlign = m === 0 ? "right" : m === 5 ? "left" : "center";
-    ctx.fillText(m === 0 ? "ahora" : `hace ${m} min`, x(now - m * 60000), H - pad.b + 8);
-  }
-  const silent = !vis.some((s) => s.stack);
+  const silent = !vis.some((p) => p.stack);
   if (vis.length < 2 || silent) {
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
     ctx.font = `15px ${font}`;
-    ctx.fillText(vis.length < 2 ? "Juntando lecturas…" : "Sin sensores para graficar", pad.l + pw / 2, pad.t + ph / 2);
+    ctx.fillText(loading ? L("Cargando", "Loading") : failed ? L("No se pudo leer lo guardado", "What was saved could not be read")
+      : vis.length < 2 ? L("Juntando lecturas", "Gathering readings") : L("Sin sensores para graficar", "No sensors to chart"), pad.l + pw / 2, pad.t + ph / 2);
     $("tip").style.display = "none";
     return;
   }
 
+  // While the PC was off or asleep there is nothing to draw, so each stretch goes on its own.
+  const stretches = [];
+  vis.forEach((p, i) => {
+    if (!i || p.t - vis[i - 1].t > Math.max(2.5 * step, 3) * 1000) stretches.push([]);
+    stretches.at(-1).push(p);
+  });
+  const half = (step * 1000) / 2;
+  for (const s of stretches) if (s.length === 1) s.unshift({ ...s[0], t: s[0].t - half });
+  const trace = (list, value) => list.forEach((p, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, x(p.t), y(value(p))));
+
   // Stacked areas, bottom to top, with a 2px paper gap between layers.
-  const last = vis.length - 1;
-  const base = vis.map(() => 0);
-  const bands = SERIES.filter((ser) => vis.some((s) => s.series[ser.key])).map((ser) => {
-    const bottom = base.slice();
-    const top = vis.map((s, i) => base[i] + (s.series[ser.key] ?? 0));
-    ctx.beginPath();
-    vis.forEach((s, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, x(s.t), y(top[i])));
-    for (let i = last; i >= 0; i--) ctx.lineTo(x(vis[i].t), y(base[i]));
-    ctx.closePath();
-    ctx.fillStyle = isEstimated(ser, vis[last]) ? hatch(css(ser.color)) : css(ser.color);
-    ctx.fill();
-    top.forEach((v, i) => (base[i] = v));
-    return { ser, top, bottom };
+  const last = vis.at(-1), below = (p, k) => bands.slice(0, k).reduce((sum, ser) => sum + (p.series[ser.key] ?? 0), 0);
+  const bands = SERIES.filter((ser) => vis.some((p) => p.series[ser.key]));
+  bands.forEach((ser, k) => {
+    ctx.fillStyle = isEstimated(ser, latest) ? hatch(tone(ser.color)) : tone(ser.color);
+    for (const s of stretches) {
+      ctx.beginPath();
+      trace(s, (p) => below(p, k + 1));
+      for (const p of s.toReversed()) ctx.lineTo(x(p.t), y(below(p, k)));
+      ctx.closePath();
+      ctx.fill();
+    }
   });
-  ctx.strokeStyle = css("--paper");
+  ctx.strokeStyle = tone("--paper");
   ctx.lineWidth = 2;
-  bands.slice(1).forEach(({ top: over, bottom: top }) => {
-    if (y(top[last]) - y(over[last]) < 6) return; // the gap would swallow a thin layer
-    ctx.beginPath();
-    vis.forEach((s, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, x(s.t), y(top[i])));
-    ctx.stroke();
+  bands.slice(1).forEach((ser, k) => {
+    if (y(below(last, k + 1)) - y(below(last, k + 2)) < 6) return; // the gap would swallow a thin layer
+    for (const s of stretches) { ctx.beginPath(); trace(s, (p) => below(p, k + 1)); ctx.stroke(); }
   });
+  if (!live) { // an average hides the peaks, so they get their own line
+    ctx.strokeStyle = tone("--ink");
+    ctx.lineWidth = 1;
+    for (const s of stretches) { ctx.beginPath(); trace(s, (p) => p.hi); ctx.stroke(); }
+  }
 
   // Direct labels at the pen end, only where the band is tall enough to point at.
   ctx.font = `13px ${font}`;
-  ctx.fillStyle = css("--ink");
-  ctx.textAlign = "left"; ctx.textBaseline = "middle";
-  bands.forEach(({ ser, top, bottom }) => {
-    const y1 = y(top[last]), y0 = y(bottom[last]);
-    if (y0 - y1 >= 14) ctx.fillText(ser.name, W - pad.r + 6, (y0 + y1) / 2);
+  ctx.fillStyle = tone("--ink");
+  ctx.textAlign = "left";
+  if (now - last.t < 3 * step * 1000) bands.forEach((ser, k) => {
+    const top = y(below(last, k + 1)), bottom = y(below(last, k));
+    if (bottom - top >= 14) ctx.fillText(ser.name, W - pad.r + 6, (top + bottom) / 2);
   });
 
   // Hover crosshair + tooltip.
-  const tip = $("tip");
-  const tAt = t0 + ((hoverX - pad.l) / pw) * WINDOW_S * 1000;
-  if (hoverX == null || hoverX > W - pad.r || tAt < vis[0].t - 2000) { tip.style.display = "none"; return; }
-  const s = vis.reduce((a, b) => Math.abs(b.t - tAt) < Math.abs(a.t - tAt) ? b : a);
-  const xx = Math.round(x(s.t)) + 0.5;
-  ctx.strokeStyle = css("--ink");
+  const tip = $("tip"), at = t0 + ((hoverX - pad.l) / pw) * span * 1000;
+  const p = hoverX == null || hoverX < pad.l - 6 || hoverX > W - pad.r + 6 ? null : vis.reduce((a, b) => Math.abs(b.t - at) < Math.abs(a.t - at) ? b : a);
+  if (!p || Math.abs(p.t - at) > Math.max(3 * step * 1000, (span * 1000 * 8) / pw)) { tip.style.display = "none"; return; }
+  const xx = Math.round(x(p.t)) + 0.5, ago = Math.round((now - p.t) / 1000);
+  ctx.strokeStyle = tone("--ink");
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(xx, pad.t); ctx.lineTo(xx, pad.t + ph); ctx.stroke();
-  const ago = Math.round((now - s.t) / 1000);
+  const about = latest?.plug == null && p.series.others ? "≈ " : "";
+  const row = (name, value, className = "") => el("div", { className }, el("span", {}, ...[name].flat()), el("span", {}, value));
   tip.replaceChildren(
-    el("div", {}, ago ? `hace ${ago} s` : "ahora"),
-    ...bands.toReversed().map(({ ser }) =>
-      el("div", {}, el("span", {}, swatch(ser), ser.name), el("span", {}, fmtW(s.series[ser.key])))),
-    el("div", { className: "total" }, el("span", {}, s.plug == null && s.total ? "Total sin la fuente" : "Total"), el("span", {}, `${s.stack > s.measured ? "≈ " : ""}${fmtW(s.stack)}`)),
+    el("div", {}, !live ? step < 60 ? clock(p.from) : `${clock(p.from)} ${L("a", "to")} ${clock(p.from + step * 1000)}` : ago ? L(`hace ${ago} s`, `${ago} s ago`) : L("ahora", "now")),
+    ...bands.toReversed().map((ser) => row([swatch(ser), ser.name], fmtW(p.series[ser.key]))),
+    row(latest?.plug == null && p.series.others ? L("Total sin la fuente", "Total without the supply") : L("Total", "Total"), `${about}${fmtW(p.stack)}`, "total"),
+    ...(live ? [] : [row(L("Pico", "Peak"), `${about}${fmtW(p.hi)}`)]),
   );
   tip.style.display = "block";
   const tw = tip.offsetWidth;
@@ -1445,25 +1817,27 @@ for (const ser of SERIES) {
   ser.item = el("li", {}, ser.swatch, ser.name, ser.value);
   $("legend").append(ser.item);
 }
+const peakItem = el("li", {}, el("i", { className: "sw line" }), L("Pico de cada momento", "Peak of each moment"));
+$("legend").append(peakItem);
 function renderStats(s) {
   for (const ser of SERIES) {
     ser.item.hidden = s?.series[ser.key] == null;
     ser.swatch.classList.toggle("hatched", !!isEstimated(ser, s));
     setText(ser.value, fmtW(s?.series[ser.key]));
   }
-  if (samples.length < 2) return;
-  const watts = samples.map((x) => x.stack);
-  const average = watts.reduce((a, b) => a + b, 0) / watts.length;
-  if (!Math.max(...watts)) { setText($("stats"), ""); return; }
-  const about = s.stack > s.measured ? "≈ " : "";
-  const text = `Promedio de ${about}${fmtW(average)}, mínimo de ${fmtW(Math.min(...watts))} y máximo de ${fmtW(Math.max(...watts))}.`;
+  peakItem.hidden = span === LIVE_S;
+  const { points } = charted();
+  if (points.length < 2 || !points.some((p) => p.stack)) return setText($("stats"), "");
+  const about = s?.plug == null && s?.total ? "≈ " : "";
+  const average = fmtW(points.reduce((sum, p) => sum + p.stack, 0) / points.length), lo = fmtW(Math.min(...points.map((p) => p.lo))), hi = fmtW(Math.max(...points.map((p) => p.hi)));
+  const text = L(`Promedio de ${about}${average}, mínimo de ${lo} y máximo de ${hi}.`, `Average of ${about}${average}, lowest ${lo} and highest ${hi}.`);
   setText($("stats"), text);
-  canvas.setAttribute("aria-label", `Potencia de cada componente en los últimos 5 minutos. ${text}`);
+  canvas.setAttribute("aria-label", `${L("Potencia de cada componente en el tiempo.", "Power of each part over time.")} ${text}`);
 }
 
 /* ---------- each part from the inside ---------- */
 let detail = null; // latest usage and temperatures from the collector
-const PART_NAMES = { cpu: "Procesador", ram: "Memoria RAM", disks: "Discos", fans: "Ventiladores", board: "Placa madre", psu: "Fuente" };
+const PART_NAMES = { cpu: L("Procesador", "Processor"), psu: L("Fuente", "Power supply") }; // the rest are as in the diagram
 const tabs = new Map();
 let openPart = localStorage.getItem("wattscope.part") ?? "cpu", panel = null;
 
@@ -1471,13 +1845,13 @@ const pct = (v) => v == null ? "—" : `${nf0.format(v)} %`;
 const celsius = (v) => v == null ? "—" : `${nf0.format(v)} °C`;
 const ghz = (mhz) => mhz == null ? "—" : `${nf2.format(mhz / 1000)} GHz`;
 const gb = (mb) => mb < 1024 ? `${nf0.format(mb)} MB` : `${nf1.format(mb / 1024)} GB`;
-const partWatts = (p) => p.kind === "none" ? "Sin sensor" : p.kind === "est" ? `≈ ${fmtRange(p.range)}` : fmtW(p.watts);
+const partWatts = (p) => p.kind === "none" ? L("Sin sensor", "No sensor") : p.kind === "est" ? `≈ ${fmtRange(p.range)}` : fmtW(p.watts);
 
 /** "P0 CHANNEL A/DIMM 1" or "ChannelA-DIMM1", as the firmware writes it. Both count from 0. */
 const slotOf = (module) => module.slot.match(/^(?!Controller).*CHANNEL ?([A-H]).*DIMM ?(\d)/i);
 function slotName(module, i) {
   const slot = slotOf(module);
-  return slot ? `Canal ${slot[1].toUpperCase()}, DIMM ${slot[2]}` : module.slot || `Módulo ${i + 1}`;
+  return slot ? `${L("Canal", "Channel")} ${slot[1].toUpperCase()}, DIMM ${slot[2]}` : module.slot || `${L("Módulo", "Module")} ${i + 1}`;
 }
 
 /** A labelled bar. `set` takes the filled fraction and the text of the value. */
@@ -1536,7 +1910,7 @@ const PANELS = {
       sync(cells, count, (i) => {
         const c = { fill: el("i", { className: "fill" }), watts: el("b"), temp: el("span"), lanes: el("div", { className: "lanes" }), threads: [] };
         c.node = el("div", { className: "core" }, c.fill, c.lanes,
-          el("div", { className: "core-text" }, el("span", {}, watts.length ? `Núcleo ${i + 1}` : `Hilo ${i + 1}`), c.watts, c.temp));
+          el("div", { className: "core-text" }, el("span", {}, `${watts.length ? L("Núcleo", "Core") : L("Hilo", "Thread")} ${i + 1}`), c.watts, c.temp));
         die.append(c.node);
         return c;
       });
@@ -1547,27 +1921,31 @@ const PANELS = {
         setText(c.temp, cpu?.core_temps.length === count ? celsius(cpu.core_temps[i]) : "");
         sync(c.threads, own.length, lane(c.lanes));
         fill(c.threads, own);
-        c.node.title = own.map(([use, mhz], k) => `Hilo ${i * each + k + 1}: ${pct(use)}${mhz ? ` a ${ghz(mhz)}` : ""}`).join("\n");
+        c.node.title = own.map(([use, mhz], k) => `${L("Hilo", "Thread")} ${i * each + k + 1}: ${pct(use)}${mhz ? ` ${L("a", "at")} ${ghz(mhz)}` : ""}`).join("\n");
       });
       const apart = each ? [] : threads;
       sync(loose, apart.length, lane(strip));
       fill(loose, apart);
       return {
         title: meta.cpu,
-        facts: [["Uso", pct(cpu?.use)], ["Frecuencia", ghz(cpu?.mhz)], ["Temperatura", celsius(cpu?.temp)]],
+        facts: [[L("Uso", "Usage"), pct(cpu?.use)], [L("Frecuencia", "Clock"), ghz(cpu?.mhz)], [L("Temperatura", "Temperature"), celsius(cpu?.temp)]],
         note: [
-          watts.length ? `Cada bloque es un núcleo: se llena según los watts que usa. Las barras finas son el uso de ${each ? "sus hilos" : "cada hilo"}.`
-            : "Este procesador no informa los watts de cada núcleo: se ve el uso de cada hilo.",
-          cpu && cpu.temp == null && "La temperatura aparece con HWiNFO abierto: Windows no da la del procesador.",
+          !watts.length ? L("Este procesador no informa los watts de cada núcleo: se ve el uso de cada hilo.", "This processor does not report the watts of each core: what you see is the usage of each thread.")
+          : each ? L("Cada bloque es un núcleo: se llena según los watts que usa. Las barras finas son el uso de sus hilos.", "Each block is a core: it fills up with the watts it uses. The thin bars are the usage of its threads.")
+          : L("Cada bloque es un núcleo: se llena según los watts que usa. Las barras finas son el uso de cada hilo.", "Each block is a core: it fills up with the watts it uses. The thin bars are the usage of each thread."),
+          cpu && cpu.temp == null && L("La temperatura aparece con HWiNFO abierto: Windows no da la del procesador.", "The temperature shows with HWiNFO open: Windows does not give the one of the processor."),
         ],
       };
     };
   },
 
   gpu(stage, index) {
-    const names = { "3d": "Gráficos 3D", compute: "Cómputo e IA", copy: "Copia de datos", decode: "Reproducir video", encode: "Grabar o transmitir", codec: "Video" };
+    const names = {
+      "3d": L("Gráficos 3D", "3D graphics"), compute: L("Cómputo e IA", "Compute and AI"), copy: L("Copia de datos", "Data copy"),
+      decode: L("Reproducir video", "Video playback"), encode: L("Grabar o transmitir", "Recording or streaming"), codec: "Video",
+    };
     const engines = el("div", { className: "gauges" }), gauges = [], memory = el("div", { className: "vram" }), blocks = [];
-    const vram = el("p", { className: "stage-label" }), shared = gauge("Memoria compartida");
+    const vram = el("p", { className: "stage-label" }), shared = gauge(L("Memoria compartida", "Shared memory"));
     stage.append(el("div", { className: "split" }, engines, el("div", {}, vram, memory, shared.node)));
     return () => {
       const g = detail?.gpus[index];
@@ -1581,34 +1959,34 @@ const PANELS = {
         const filled = Math.min(Math.max(g.vram[0] / 1024 / step - i, 0), 1);
         b.fill.style.transform = `scaleY(${filled.toFixed(2)})`;
       });
-      setText(vram, g ? `Memoria de video: ${gb(g.vram[0])} de ${gb(g.vram[1])}` : "");
+      setText(vram, g ? L(`Memoria de video: ${gb(g.vram[0])} de ${gb(g.vram[1])}`, `Video memory: ${gb(g.vram[0])} of ${gb(g.vram[1])}`) : "");
       shared.node.hidden = !g;
       if (g) shared.set(g.shared[0] / g.shared[1], gb(g.shared[0]));
       return {
         title: meta.gpus[index],
-        facts: [["Temperatura", celsius(g?.temp)], ["Frecuencia", g?.mhz ? `${nf0.format(g.mhz)} MHz` : "—"],
-          g?.rpm && ["Ventiladores", `${nf0.format(g.rpm)} RPM`],
-          g?.hot && ["Punto más caliente", celsius(g.hot)], g?.mem_temp && ["Memoria de video", celsius(g.mem_temp)]],
+        facts: [[L("Temperatura", "Temperature"), celsius(g?.temp)], [L("Frecuencia", "Clock"), g?.mhz ? `${nf0.format(g.mhz)} MHz` : "—"],
+          g?.rpm && [L("Ventiladores", "Fans"), `${nf0.format(g.rpm)} RPM`],
+          g?.hot && [L("Punto más caliente", "Hot spot"), celsius(g.hot)], g?.mem_temp && [L("Memoria de video", "Video memory"), celsius(g.mem_temp)]],
         note: [
-          `Cada bloque es ${step === 1 ? "1 GB" : `${step} GB`} de memoria. La compartida es RAM común que la placa toma prestada.`,
-          "Las placas no informan el uso de cada núcleo, sino el de cada motor.",
+          L(`Cada bloque es ${step} GB de memoria. La compartida es RAM común que la placa toma prestada.`, `Each block is ${step} GB of memory. The shared one is ordinary RAM that the card borrows.`),
+          L("Las placas no informan el uso de cada núcleo, sino el de cada motor.", "Cards do not report the usage of each core, but of each engine."),
         ],
       };
     };
   },
 
   ram(stage) {
-    const use = gauge("En uso"), sticks = el("div", { className: "sticks" }), modules = [];
+    const use = gauge(L("En uso", "In use")), sticks = el("div", { className: "sticks" }), modules = [];
     stage.append(use.node, sticks);
     return (s, part) => {
       const ram = detail?.ram;
-      if (ram) use.set(ram.used / ram.total, `${gb(ram.used)} de ${gb(ram.total)}`);
+      if (ram) use.set(ram.used / ram.total, `${gb(ram.used)} ${L("de", "of")} ${gb(ram.total)}`);
       sync(modules, meta.ram.length, (i) => {
         const m = { text: el("span"), node: null }, info = meta.ram[i];
         const chips = el("div", { className: "chips" }, ...Array.from({ length: 8 }, () => el("i")));
         m.node = el("div", { className: "stick" }, chips,
           el("p", {}, el("b", {}, slotName(info, i)), m.text,
-            el("span", { className: "dim" }, [`${info.kind} de ${info.gb} GB`, info.speed && `${info.speed} MT/s`, info.part].filter(Boolean).join(", "))));
+            el("span", { className: "dim" }, [ramName(info), info.speed && `${info.speed} MT/s`, info.part].filter(Boolean).join(", "))));
         sticks.append(m.node);
         return m;
       });
@@ -1617,9 +1995,9 @@ const PANELS = {
         setText(m.text, [watts != null && fmtW(watts), temp != null && celsius(temp)].filter(Boolean).join(", "));
       });
       return {
-        title: grouped(meta.ram.map((m) => `${m.kind} de ${m.gb} GB`)),
-        facts: [["Uso", ram ? pct((ram.used / ram.total) * 100) : "—"]],
-        note: [part.kind === "meas" ? "Cada módulo DDR5 mide lo que usa. El porcentaje es de toda la memoria: Windows reparte los datos entre los módulos." : part.note],
+        title: grouped(meta.ram.map(ramName)),
+        facts: [[L("Uso", "Usage"), ram ? pct((ram.used / ram.total) * 100) : "—"]],
+        note: [part.kind === "meas" ? L("Cada módulo DDR5 mide lo que usa. El porcentaje es de toda la memoria: Windows reparte los datos entre los módulos.", "Each DDR5 module measures what it uses. The percentage is of all the memory: Windows spreads the data over the modules.") : part.note],
       };
     };
   },
@@ -1630,7 +2008,7 @@ const PANELS = {
     stage.append(list);
     return (s) => {
       sync(rows, meta.disks.length, () => {
-        const r = { art: el("div", { className: "art" }), name: el("b"), kind: el("span", { className: "dim" }), busy: gauge("Actividad"), rate: el("span"), temp: el("span"), drawn: null };
+        const r = { art: el("div", { className: "art" }), name: el("b"), kind: el("span", { className: "dim" }), busy: gauge(L("Actividad", "Activity")), rate: el("span"), temp: el("span"), drawn: null };
         r.node = el("div", { className: "drive" }, r.art, el("div", {}, r.name, r.kind), r.busy.node, r.rate, r.temp);
         list.append(r.node);
         return r;
@@ -1641,17 +2019,17 @@ const PANELS = {
           r.drawn = disk.kind;
           r.art.replaceChildren(shape(...DISK_SHAPES[disk.kind], "disk"));
         }
-        setText(r.name, disk.name || "Disco");
+        setText(r.name, disk.name || L("Disco", "Disk"));
         setText(r.kind, [disk.kind, d?.letters].filter(Boolean).join(" "));
         r.busy.set(s.busy[i], pct(s.busy[i] == null ? null : s.busy[i] * 100));
-        setText(r.rate, d?.read == null ? "" : d.read + d.write < 0.05 ? "Sin mover datos" : `Lee ${nf1.format(d.read)} MB/s y escribe ${nf1.format(d.write)} MB/s`);
+        setText(r.rate, d?.read == null ? "" : d.read + d.write < 0.05 ? L("Sin mover datos", "Not moving data") : L(`Lee ${nf1.format(d.read)} MB/s y escribe ${nf1.format(d.write)} MB/s`, `Reads ${nf1.format(d.read)} MB/s and writes ${nf1.format(d.write)} MB/s`));
         setText(r.temp, d?.temp == null ? "" : celsius(d.temp));
         r.node.classList.toggle("working", s.busy[i] > 0.02);
       });
       return {
         title: grouped(meta.disks.map((d) => d.kind)),
         facts: [],
-        note: ["Ningún disco mide lo que usa. El rango sale de lo que cada NVMe declara para dormir y para trabajar a pleno, según cuánto trabaja ahora; para el resto, de fichas y mediciones publicadas."],
+        note: [L("Ningún disco mide lo que usa. El rango sale de lo que cada NVMe declara para dormir y para trabajar a pleno, según cuánto trabaja ahora; para el resto, de fichas y mediciones publicadas.", "No disk measures what it uses. The range comes from what each NVMe declares asleep and at full work, according to how much it works now; for the rest, from datasheets and published measurements.")],
       };
     };
   },
@@ -1660,25 +2038,32 @@ const PANELS = {
     const list = el("div", { className: "rotors" }), rotors = [], empty = el("p", { className: "stage-label" });
     stage.append(empty, list);
     return (s, part) => {
-      sync(rotors, s.rpm.length, () => {
-        const r = { art: shape("0 0 64 64", ROTOR, "rotor"), name: el("b"), rpm: el("span"), at: 0 };
+      const groups = fanGroups(s), count = countFans(groups), headers = groups.filter((g) => g.rpm).length;
+      sync(rotors, groups.length, () => {
+        const r = { art: shape("0 0 64 64", ROTOR, "rotor"), name: el("b"), where: el("span"), rpm: el("span", { className: "dim" }), at: 0 };
         r.blades = r.art.querySelector(".blades");
-        r.node = el("div", {}, r.art, r.name, r.rpm);
+        r.node = el("div", {}, r.art, r.name, r.where, r.rpm);
         list.append(r.node);
         return r;
       });
       rotors.forEach((r, i) => {
-        const [name, rpm] = s.rpm[i];
-        setText(r.name, name);
-        setText(r.rpm, `${nf0.format(rpm)} RPM`);
-        r.turns = rpm / 60 / SLOWED;
+        const g = groups[i];
+        setText(r.name, g.header || L("Sin conector", "No header"));
+        setText(r.where, g.place === "pump" ? L("Bomba", "Pump") : `${g.count} ${WHERE[g.place]}`);
+        setText(r.rpm, g.rpm ? `${nf0.format(g.rpm)} RPM` : L("Velocidad sin datos", "Unknown speed"));
+        r.turns = (g.rpm ?? 0) / 60 / SLOWED;
       });
       spinning = rotors;
-      setText(empty, s.rpm.length ? "" : part.note);
+      setText(empty, groups.length ? "" : part.note);
       return {
-        title: s.rpm.length ? `${s.rpm.length} conectados a la placa madre` : "Windows no los ve",
+        title: !groups.length ? L("Windows no los ve", "Windows does not see them")
+          : !headers ? L(`${count} ventiladores`, `${count} fans`)
+          : headers === 1 ? L(`${count} en un conector`, `${count} on one header`) : L(`${count} ventiladores en ${headers} conectores`, `${count} fans on ${headers} headers`),
         facts: [],
-        note: ["El consumo de un ventilador crece con el cubo de su velocidad. El rango cubre las fichas de modelos comunes de 120 y 140 mm, así sirve para cualquier marca."],
+        note: [
+          !meta.config.fans && headers > 0 && L("Se cuenta uno por conector: si tenés varios en cadena, cargalos en Tu PC.", "One per header is counted: if you have several in a chain, fill them in in Your PC."),
+          L("El consumo de un ventilador crece con el cubo de su velocidad. El rango cubre las fichas de modelos comunes de 120 y 140 mm, así sirve para cualquier marca.", "The consumption of a fan grows with the cube of its speed. The range covers the datasheets of common 120 and 140 mm models, so it works for any brand."),
+        ],
       };
     };
   },
@@ -1690,14 +2075,14 @@ const PANELS = {
       const temps = detail?.board ?? [];
       sync(points, temps.length, () => { const g = gauge(""); list.append(g.node); return g; });
       temps.forEach(([name, t], i) => points[i].set((t - 20) / 80, celsius(t), name));
-      setText(empty, temps.length ? "Temperaturas, en una escala de 20 a 100 °C" : "Con HWiNFO abierto se ven sus temperaturas.");
+      setText(empty, temps.length ? L("Temperaturas, en una escala de 20 a 100 °C", "Temperatures, on a scale from 20 to 100 °C") : L("Con HWiNFO abierto se ven sus temperaturas.", "With HWiNFO open you can see its temperatures."));
       return { title: meta.board, facts: [], note: [part.kind === "none" ? part.note
-        : "Ninguna placa informa lo que usa. El rango sale de mediciones publicadas de placas de escritorio (red, sonido, luces y chipset), más lo que pierde al alimentar al procesador."] };
+        : L("Ninguna placa informa lo que usa. El rango sale de mediciones publicadas de placas de escritorio (red, sonido, luces y chipset), más lo que pierde al alimentar al procesador.", "No motherboard reports what it uses. The range comes from published measurements of desktop boards (network, sound, lights and chipset), plus what it loses while feeding the processor.")] };
     };
   },
 
   psu(stage) {
-    const root = el("div", { className: "curve" }), say = el("p", { className: "stage-label" }), invite = el("p", {}, el("a", { href: "#pc" }, "Elegí tu fuente"), " y acá se ve a qué carga rinde mejor.");
+    const root = el("div", { className: "curve" }), say = el("p", { className: "stage-label" }), invite = el("p", {}, el("a", { href: "#pc" }, L("Elegí tu fuente", "Choose your supply")), L(" y acá se ve a qué carga rinde mejor.", " and here you will see at which load it is most efficient."));
     const chart = svg("svg", { role: "img" });
     root.append(chart, say, invite);
     stage.append(root);
@@ -1729,16 +2114,17 @@ const PANELS = {
           svg("path", { class: "middle", d: `M${line(psu.curve.map(([w, lo, hi]) => [w, (lo + hi) / 2]))}` }));
         const [w, lo, hi] = at ?? psu.curve.reduce((a, b) => b[1] + b[2] > a[1] + a[2] ? b : a);
         const rate = fmtRange([lo * 100, hi * 100], "%");
-        setText(say, at ? `Entregando ${nf0.format(w)} W rinde ${rate}.` : `Rinde mejor cerca de ${nf0.format(w)} W: ${rate}.${load ? " La franja de color es tu carga de ahora." : ""}`);
-        chart.setAttribute("aria-label", `Eficiencia de la fuente según la carga. ${say.textContent}`);
+        setText(say, at ? L(`Entregando ${nf0.format(w)} W rinde ${rate}.`, `Delivering ${nf0.format(w)} W, it is ${rate} efficient.`)
+          : L(`Rinde mejor cerca de ${nf0.format(w)} W: ${rate}.`, `It is most efficient around ${nf0.format(w)} W: ${rate}.`) + (load ? L(" La franja de color es tu carga de ahora.", " The coloured band is your load right now.") : ""));
+        chart.setAttribute("aria-label", `${L("Eficiencia de la fuente según la carga.", "Efficiency of the supply by load.")} ${say.textContent}`);
       } else setText(say, "");
       return {
-        title: psu?.name ?? (meta.portable ? "Cargador externo" : "Modelo sin elegir"),
-        first: "En calor",
-        facts: [load && ["Entrega", `≈ ${fmtRange(s.total)}`], load && ["Carga", `≈ ${fmtRange(s.total.map((w) => (w / psu.watts) * 100), "%")}`], s.loss && ["Rinde", `≈ ${efficiency(s)}`]],
-        note: [s.loss ? "Una fuente no mide lo que pierde: sale de su eficiencia a esta carga. Por debajo del 10 % de su potencia, todas rinden bastante peor."
-          : meta.portable ? "En una notebook no hay datos para estimar lo que pierde el cargador."
-          : "Hace falta saber cuánto usan las demás partes para estimar lo que pierde la fuente."],
+        title: psuTitle() ?? (meta.portable ? L("Cargador externo", "External charger") : L("Modelo sin elegir", "Model not chosen")),
+        first: L("En calor", "As heat"),
+        facts: [load && [L("Entrega", "Delivers"), `≈ ${fmtRange(s.total)}`], load && [L("Carga", "Load"), `≈ ${fmtRange(s.total.map((w) => (w / psu.watts) * 100), "%")}`], s.loss && [L("Rinde", "Efficiency"), `≈ ${efficiency(s)}`]],
+        note: [s.loss ? L("Una fuente no mide lo que pierde: sale de su eficiencia a esta carga. Por debajo del 10 % de su potencia, todas rinden bastante peor.", "A supply does not measure what it loses: it comes from its efficiency at this load. Below 10 % of their power, all of them are much less efficient.")
+          : meta.portable ? L("En una notebook no hay datos para estimar lo que pierde el cargador.", "There is no data to estimate what the charger of a laptop loses.")
+          : L("Hace falta saber cuánto usan las demás partes para estimar lo que pierde la fuente.", "To estimate what the supply loses, the consumption of the other parts has to be known.")],
       };
     }
   },
@@ -1758,9 +2144,11 @@ function openPanel(key, show = false) {
 function renderParts(s) {
   if (!s) return;
   const loss = s.loss, sides = [...$("tabs").children];
-  const list = [...parts(s), { key: "psu", name: "Fuente", color: "--others", kind: loss ? "est" : "none", range: loss, note: "" }];
+  const list = [...parts(s), { key: "psu", name: PART_NAMES.psu, color: "--others", kind: loss ? "est" : "none", range: loss, note: "" }];
   buildScene(s);
-  if ([...tabs.keys()].join() !== list.map((p) => p.key).join()) {
+  const layout = `${list.map((p) => p.key)} ${scene.sides.join(" ")}`;
+  if (layout !== tabs.layout) {
+    tabs.layout = layout;
     tabs.clear();
     for (const p of list) {
       const t = { name: el("b"), watts: el("span", { className: "w" }), extra: el("span", { className: "dim" }), color: p.color };
@@ -1782,10 +2170,10 @@ function renderParts(s) {
   const extras = {
     cpu: () => [pct(detail.cpu.use), hottest([detail.cpu.temp])],
     ram: () => [pct((detail.ram.used / detail.ram.total) * 100), hottest(detail.ram.modules.map((m) => m[1]))],
-    disks: () => [`${pct(Math.max(0, ...s.busy) * 100)} de actividad`, hottest(detail.disks.map((d) => d.temp))],
-    fans: () => [s.rpm.length > 0 && `Hasta ${nf0.format(Math.max(...s.rpm.map((r) => r[1])))} RPM`],
+    disks: () => [`${pct(Math.max(0, ...s.busy) * 100)} ${L("de actividad", "busy")}`, hottest(detail.disks.map((d) => d.temp))],
+    fans: () => [s.rpm.length > 0 && `${L("Hasta", "Up to")} ${nf0.format(Math.max(...s.rpm.map((r) => r[1])))} RPM`],
     board: () => [hottest(detail.board.map((b) => b[1]))],
-    psu: () => [loss && `en calor, rinde ≈ ${efficiency(s)}`],
+    psu: () => [loss && L(`en calor, rinde ≈ ${efficiency(s)}`, `as heat, ≈ ${efficiency(s)} efficient`)],
     gpu: (i) => { const g = detail.gpus[i]; return g ? [pct(busiest(g)), hottest([g.temp])] : []; },
   };
   for (const p of list) {
@@ -1793,7 +2181,7 @@ function renderParts(s) {
     t.kind = p.kind;
     t.node.setAttribute("aria-selected", selected);
     t.node.tabIndex = selected ? 0 : -1;
-    setText(t.name, p.key === "psu" && meta.portable ? "Cargador" : PART_NAMES[p.key] ?? p.name.replace("GPU", "Placa de video"));
+    setText(t.name, p.key === "psu" && meta.portable ? L("Cargador", "Charger") : PART_NAMES[p.key] ?? p.name.replace("GPU", L("Placa de video", "Video card")));
     setText(t.watts, partWatts(p));
     setText(t.extra, detail ? (gpu ? extras.gpu(gpu[1]) : extras[p.key]()).filter(Boolean).join(", ") : "");
   }
@@ -1806,9 +2194,10 @@ function renderParts(s) {
     panel = { key: part.key, update: gpu ? PANELS.gpu(stage, Number(gpu[1])) : PANELS[part.key](stage) };
     if (!reducedMotion.matches) stage.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
   }
-  const { title, first = "Consumo", facts, note } = panel.update(s, part);
-  setText($("panel-title"), title || "Modelo sin detectar");
-  const rows = [[first, partWatts(part)], ...facts.filter(Boolean)];
+  const { title, first = L("Consumo", "Power"), facts, note } = panel.update(s, part);
+  setText($("panel-title"), title || L("Modelo sin detectar", "Model not detected"));
+  const record = recordOf(part.key).map(([text]) => text).filter(Boolean).join(L(" y ", " and "));
+  const rows = [[first, partWatts(part)], ...facts.filter(Boolean), ...(record ? [[L("Máximo", "Highest"), record]] : [])];
   const list2 = $("facts");
   if (list2.children.length !== rows.length) list2.replaceChildren(...rows.map(() => el("div", {}, el("dt"), el("dd"))));
   rows.forEach(([name, value], i) => { setText(list2.children[i].firstChild, name); setText(list2.children[i].lastChild, value); });
@@ -1822,6 +2211,35 @@ $("tabs").addEventListener("keydown", (e) => {
   openPanel(keys[(keys.indexOf(openPart) + step + keys.length) % keys.length]);
   tabs.get(openPart).node.focus();
 });
+
+/* ---------- fans ---------- */
+const WHERE = {
+  front: L("adelante", "at the front"), rear: L("atrás", "at the rear"), top: L("arriba", "on top"), bottom: L("abajo", "at the bottom"),
+  side: L("al costado de la placa", "beside the motherboard"), cooler: L("en el cooler", "on the cooler"), pump: L("es la bomba", "it is the pump"),
+};
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+/** Until the user says it: from the name of the header, or the usual places. */
+function guessPlace(header, i) {
+  if (/pump|bomba|aio/i.test(header)) return "pump";
+  if (/cpu/i.test(header)) return meta.config.cooler === "water" ? meta.config.radiator || "top" : "cooler";
+  return ["front", "rear", "front", "top", "bottom"][i % 5];
+}
+const readFans = (text) => (text || "").split(";").filter(Boolean).map((group) => {
+  const [header, count, place, lights] = group.split("|");
+  return { header, count: Number(count), place, lights: lights === "1" };
+});
+/** The headers that HWiNFO sees, with what the user said of each one, and the fans that only the user knows. */
+function fanGroups(s) {
+  const own = readFans(meta.config.fans);
+  const seen = s.rpm.map(([name, rpm], i) => {
+    const header = name.replace(/[|;]/g, " ");
+    return { count: 1, place: guessPlace(header, i), lights: false, ...own.find((g) => g.header === header), header, rpm };
+  });
+  const rest = own.filter((g) => !g.header || !seen.some((x) => x.header === g.header));
+  // HWiNFO sees the others spin and not this one: it is stopped.
+  return [...seen, ...rest.map((g) => ({ ...g, rpm: g.header && seen.length ? 0 : null }))];
+}
+const countFans = (groups) => groups.reduce((sum, g) => sum + (g.place === "pump" ? 0 : g.count), 0);
 
 /* ---------- the PC as a technical drawing ---------- */
 // Boxes in millimetres, seen without perspective. That way every face is a flat drawing pushed
@@ -1838,7 +2256,6 @@ const DRIVE_ART = {
   HDD: { size: [147, 26, 101], lid: `<circle class="thin" cx="60" cy="50" r="42"/><circle class="hole" cx="60" cy="50" r="9"/><path d="M130 84 78 62"/>` },
   USB: { size: [18, 46, 9], front: `<path class="hole" d="M4 34h10v12H4z"/>` },
 };
-const FAN = { side: rotor(120), front: ribs(1, () => "M6 0V120M19 0V120") };
 
 const box = (kind, at, size, away = [0, 0, 0], more = {}) => ({ kind, key: kind, at, size, away, art: {}, ...more });
 
@@ -1852,7 +2269,24 @@ function ramSlots() {
   return known ? slots : meta.ram.map((_, i) => [1, 3, 0, 2][i] ?? i);
 }
 
-function towerScene(rpm) {
+const RADIATOR = 27, FAN_DEPTH = 25, FAN_STEP = 124;
+/** The walls that hold fans: the place of the fan `k` whose far face is at `depth` from the wall, and how they come apart. */
+function walls(dual, [W, H]) {
+  const upright = [296, 296 - FAN_STEP, 296 - 2 * FAN_STEP], across = [20, 20 + FAN_STEP, 20 + 2 * FAN_STEP];
+  const front = { spots: upright, at: (k, depth, d) => [W - 4 - depth - d, k, 45], size: (l, d) => [d, l, 120], out: [110, 0, 0], along: 1, inner: [-1, 0, 0], pin: [1, 0.72, 0.5] };
+  const side = { spots: upright, at: (k, depth) => [328, k, 6 + depth], size: (l, d) => [120, l, d], out: [110, 0, 70], along: 1, inner: [0, 0, 1], pin: [0.75, 0.72, 1] };
+  return {
+    front: dual ? side : front, side: dual ? side : front,
+    rear: { spots: [318, 318 - FAN_STEP], at: (k, depth) => [2 + depth, k, 62], size: (l, d) => [d, l, 120], out: [-150, 60, 0], along: 1, inner: [1, 0, 0] },
+    top: { spots: across, at: (k, depth, d) => [k, H - 3 - depth - d, 45], size: (l, d) => [l, d, 120], out: [0, 120, 0], along: 0, inner: [0, -1, 0] },
+    // In an ordinary tower the supply takes the first place.
+    bottom: { spots: dual ? across : across.slice(1).map((x) => x + 40), at: (k, depth) => [k, 3 + depth, 45], size: (l, d) => [l, d, 120], out: [0, -120, 0], along: 0, inner: [0, 1, 0] },
+  };
+}
+
+function towerScene(s) {
+  const dual = meta.config.case === "dual", water = meta.config.cooler === "water", body = dual ? [456, 470, 210] : [440, 470, 210];
+  const wall = walls(dual, body), groups = fanGroups(s), below = groups.some((g) => g.place === "bottom");
   const boxes = [
     box("board", [14, 140, 8], [244, 305, 3], undefined, { art: { front: BOARD_ART }, pin: [0.3, 0.975, 1], temp: /motherboard|mainboard|placa|system/i }),
     box("board", [14, 310, 12], [24, 125, 38], undefined, { art: { front: ribs(4, (i) => `M6 ${20 + i * 28}h12`) } }),
@@ -1860,13 +2294,6 @@ function towerScene(rpm) {
     box("board", [78, 416, 12], [76, 18, 26], undefined, { art: { front: ribs(7, (i) => `M${6 + i * 11} 0v18`), lid: ribs(7, (i) => `M${6 + i * 11} 0v26`) }, temp: /vrm|mos/i }),
     box("board", [176, 152, 12], [54, 44, 7], undefined, { art: { front: `<path class="thin" d="M8 36 36 8M18 36 46 8"/>` }, temp: /chipset|pch/i }),
     box("cpu", [88, 329, 12], [44, 44, 5], [0, 20, 100], { die: true }),
-    box("cpu", [85, 290, 18], [50, 122, 144], [-75, 50, 270], {
-      pin: [0.2, 0.7, 1],
-      art: {
-        side: ribs(17, (i) => `M${8 + i * 8} 0v122`), lid: ribs(17, (i) => `M0 ${8 + i * 8}h50`),
-        front: `<circle class="hole" cx="14" cy="26" r="4"/><circle class="hole" cx="36" cy="26" r="4"/><circle class="hole" cx="14" cy="61" r="4"/><circle class="hole" cx="36" cy="61" r="4"/><circle class="hole" cx="14" cy="96" r="4"/><circle class="hole" cx="36" cy="96" r="4"/>`,
-      },
-    }),
   ];
 
   const slots = ramSlots();
@@ -1875,7 +2302,7 @@ function towerScene(rpm) {
     art: { side: `<path class="hole" d="${Array.from({ length: 8 }, (_, n) => `M9 ${6 + n * 15.4}h15v11H9z`).join("")}"/>` },
   })));
 
-  meta.gpus.slice(0, 2).forEach((name, i) => boxes.push(box("gpu", [16, 205 - i * 62, 24], [290, 50, 126], [0, -14 - i * 60, 190], {
+  meta.gpus.slice(0, 2).forEach((name, i) => boxes.push(box("gpu", [30, 205 - i * 62, 24], [290, 50, 126], [0, -14 - i * 60, 190], {
     i, key: `gpu${i}`, pin: [0.03, 0.24, 1], label: { text: shortName(name), x: 20, y: 33, room: 262, size: 22 },
     art: {
       lid: `<path class="thin" d="M12 12h200v102H12zM226 24h50M226 40h50M226 56h50M226 72h50M226 88h50M226 104h50"/>`,
@@ -1884,7 +2311,7 @@ function towerScene(rpm) {
   })));
 
   const m2 = [[95, 262, 12], [60, 172, 12], [60, 146, 12], [178, 262, 12]];
-  let shelf = 8, usb = 0;
+  let shelf = below ? 40 : 8, usb = 0;
   meta.disks.forEach((disk, i) => {
     const { size, ...art } = DRIVE_ART[disk.kind], more = { i, art };
     if (disk.kind === "SSD NVMe") {
@@ -1892,32 +2319,81 @@ function towerScene(rpm) {
     } else if (disk.kind === "USB") {
       boxes.push(box("disks", [380 - usb++ * 32, 470, 90], size, [0, 60, 0], more));
     } else if (shelf + size[1] < 200) {
-      boxes.push(box("disks", [210, shelf, 30], size, [70, -70 + shelf * 0.6, 60], more));
+      // Behind the motherboard in a case with two chambers.
+      boxes.push(box("disks", dual ? [90, shelf, -104] : [210, shelf, 30], size, dual ? [60, -40 + shelf * 0.4, -60] : [70, -70 + shelf * 0.6, 60], more));
       shelf += size[1] + 10;
     }
   });
 
-  boxes.push(box("psu", [8, 8, 20], [165, 84, 150], [-80, -70, 60], {
-    pin: [0.06, 0.2, 1], label: { text: meta.psu ? `${nf0.format(meta.psu.watts)} W` : "", x: 14, y: 46, room: 140, size: 30 },
-    art: { lid: rotor(130, 17, 10), side: ribs(5, (n) => `M20 ${18 + n * 12}h70`) },
-  }));
+  const label = { text: meta.psu ? `${nf0.format(meta.psu.watts)} W` : "" };
+  boxes.push(dual
+    ? box("psu", [262, 20, -100], [165, 150, 84], [120, -30, -260], { pin: [0.9, 0.2, 1], label: { ...label, x: 14, y: 84, room: 140, size: 30 }, art: { side: ribs(5, (n) => `M10 ${40 + n * 16}h60`), lid: ribs(5, (n) => `M${40 + n * 16} 12v60`) } })
+    : box("psu", [8, 8, 20], [165, 84, 150], [-80, -70, 60], { pin: [0.06, 0.2, 1], label: { ...label, x: 14, y: 46, room: 140, size: 30 }, art: { lid: rotor(130, 17, 10), side: ribs(5, (n) => `M20 ${18 + n * 12}h70`) } }));
 
-  // Nobody says where each fan is. The one that names the CPU goes on its cooler and the rest take
-  // the usual places; without HWiNFO, three stand still because their number is not known either.
-  const places = [
-    [[410, 172, 45], [25, 120, 120], [130, 0, 0]], [[2, 318, 62], [25, 120, 120], [-150, 70, 0]], [[410, 300, 45], [25, 120, 120], [130, 10, 0]],
-    [[410, 44, 45], [25, 120, 120], [130, -10, 0]], [[90, 442, 45], [120, 25, 120], [0, 110, 0]], [[225, 442, 45], [120, 25, 120], [0, 110, 0]],
-  ];
-  const onCooler = Math.max(0, rpm.findIndex(([name]) => /cpu/i.test(name)));
-  const fans = rpm.length ? rpm.map((_, i) => i) : [0, 1, 2];
-  for (const i of [onCooler, ...fans.filter((n) => n !== onCooler)]) {
-    const [at, size, away] = i === onCooler ? [[136, 292, 40], [25, 120, 120], [-10, 50, 270]] : places.shift() ?? [];
-    if (at) boxes.push(box("fans", at, size, away, { i, unknown: !rpm.length, pin: at[0] === 410 ? [1, 0.72, 0.5] : null, art: size[1] === 25 ? { lid: FAN.side } : FAN }));
+  const place = meta.config.radiator || "top";
+  const wallOf = (g) => wall[g.place] ?? wall[place]; // a fan "on the cooler" goes on the radiator
+  // Nobody says where each fan is or what the cooler looks like: what the user told, and the usual for the rest.
+  const isDeep = (w) => groups.reduce((sum, g) => sum + (g.place !== "pump" && wallOf(g) === w ? g.count : 0), 0) > w.spots.length;
+  if (water) {
+    const w = wall[place], length = w.spots.length * FAN_STEP - 4;
+    const at = w.at(Math.min(...w.spots), isDeep(w) ? FAN_DEPTH + 2 : 0, RADIATOR), size = w.size(length, RADIATOR), fins = Math.floor(length / 9);
+    const face = { 0: "side", 1: "lid", 2: "front" }[size.indexOf(RADIATOR)];
+    const radiator = box("cpu", at, size, w.out, {
+      art: { [face]: ribs(fins, (n) => w.along === 1 ? `M8 ${6 + n * 9}h104` : `M${6 + n * 9} 8v104`), ...(face === "lid" ? { under: ribs(fins, (n) => `M${6 + n * 9} 8v104`) } : {}) },
+    });
+    const pump = box("cpu", [80, 321, 18], [60, 60, 48], [-60, 30, 210], {
+      pin: [0.1, 0.8, 1], art: { front: `<circle class="hole" cx="30" cy="30" r="26"/><circle cx="30" cy="30" r="20"/>` },
+    });
+    boxes.push(radiator, pump);
+    // Two hoses, from the side of the pump to the nearest end of the radiator.
+    for (const n of [0, 1]) {
+      const end = at.map((v, i) => i === w.along ? (w.along === 1 ? v + size[1] - 14 - n * 26 : v + 14 + n * 26) : v + size[i] * (w.inner[i] === 1 ? 1 : w.inner[i] === -1 ? 0 : 0.7));
+      boxes.push({ hose: [{ of: pump, by: [60, 16 + n * 26, 36], to: [90, 0, 70] }, { of: radiator, by: end.map((v, i) => v - at[i]), to: w.inner.map((v) => v * 80) }], at: [0, 0, 0], size: [0, 0, 0], away: [0, 0, 0], art: {}, rotors: [] });
+    }
+  } else {
+    boxes.push(box("cpu", [85, 290, 18], [50, 122, 144], [-75, 50, 270], {
+      pin: [0.2, 0.7, 1],
+      art: {
+        side: ribs(17, (i) => `M${8 + i * 8} 0v122`), lid: ribs(17, (i) => `M0 ${8 + i * 8}h50`),
+        front: `<path class="hole" d="${[26, 61, 96].flatMap((y) => [14, 36].map((x) => `M${x - 4} ${y}a4 4 0 1 0 8 0a4 4 0 1 0-8 0`)).join("")}"/>`,
+      },
+    }));
   }
-  return { boxes, body: [440, 470, 210], home: [0.56, 0.35], tilt: [-0.45, 0.95], sides: [["board", "cpu", "gpu", "psu"], ["ram", "fans", "disks"]] };
+
+  const taken = new Map();
+  const hang = (g, i, unknown = false) => {
+    const onCooler = g.place === "cooler" && !water;
+    for (let n = 0; n < g.count; n++) {
+      let at, size, away, pin = null;
+      if (onCooler) {
+        if (n > 1) break; // one on each side of the heatsink
+        [at, size, away] = [[n ? 58 : 136, 292, 40], [FAN_DEPTH, 120, 120], [n ? -120 : -10, 50, 270]];
+      } else {
+        const w = wallOf(g), k = taken.get(w) ?? 0, row = Math.floor(k / w.spots.length);
+        if (row > 1) break; // more than two layers do not fit in the drawing
+        taken.set(w, k + 1);
+        // The first layer is the one that shows from inside; the second one goes against the wall.
+        const cooled = water && w === wall[place], depth = row ? 0 : (isDeep(w) ? FAN_DEPTH + 2 : 0) + (cooled ? RADIATOR + 2 : 0);
+        at = w.at(w.spots[k % w.spots.length], depth, FAN_DEPTH);
+        size = w.size(120, FAN_DEPTH);
+        // Around the radiator, or around each other, the layers open like a book.
+        away = w.out.map((v, axis) => v + w.inner[axis] * (row ? -70 : cooled || isDeep(w) ? 70 : 0));
+        if (!k) pin = w.pin;
+      }
+      const flat = size.indexOf(FAN_DEPTH), art = { [["side", "lid", "front"][flat]]: rotor(120), ...(flat === 1 ? { under: rotor(120) } : {}) };
+      boxes.push(box("fans", at, size, away, { i, unknown, art, pin }));
+    }
+  };
+  groups.forEach((g, i) => { if (g.place !== "pump") hang(g, i); });
+  if (!groups.length) for (const spot of ["cooler", "front", "rear"]) hang({ place: spot, count: 1 }, -1, true);
+
+  return {
+    boxes, shell: dual ? [[0, 0, -110], [body[0], body[1], 320]] : [[0, 0, 0], body], home: dual ? [0.5, 0.3] : [0.56, 0.35], tilt: [-0.45, 0.95],
+    sides: dual ? [["board", "cpu", "gpu"], ["ram", "fans", "disks", "psu"]] : [["board", "cpu", "gpu", "psu"], ["ram", "fans", "disks"]],
+  };
 }
 
-function laptopScene(rpm) {
+function laptopScene({ rpm }) {
   const rise = (mm) => [0, mm, 0], turned = (art) => ({ lid: art.front ?? art.lid });
   const boxes = [
     box("board", [16, 3, 14], [328, 2, 112], undefined, { pin: [0.2, 1, 0.97], art: { lid: `<path class="thin" d="M96 20h120M96 30h120M96 40h120M96 98h140M96 104h140"/>` } }),
@@ -1925,13 +2401,13 @@ function laptopScene(rpm) {
     ...meta.gpus.slice(0, 1).map((_, i) => box("gpu", [204, 6, 32], [42, 3, 42], rise(95), { i, key: `gpu${i}`, pin: [0.7, 1, 0.4], art: { lid: `<rect class="hole" x="11" y="11" width="20" height="20"/>` } })),
     ...[18, 270].map((x, i) => box("fans", [x, 6, 20], [72, 10, 72], rise(140), { i, unknown: !rpm[i], pin: i ? null : [0.4, 1, 0.4], art: { lid: rotor(72) } })),
     ...meta.ram.slice(0, 2).map((_, i) => box("ram", [108 + i * 76, 6, 84], [68, 3, 30], rise(55), { i, pin: i ? null : [0.2, 1, 0.6], art: { lid: `<path class="hole" d="M6 7h12v14H6zM22 7h12v14H22zM38 7h12v14H38zM54 7h10v14H54z"/>` } })),
-    box(null, [40, 5, 142], [280, 8, 94], [0, 40, 50], { name: "Batería", label: { face: "lid", text: "Batería", x: 100, y: 56, room: 160, size: 24 } }),
+    box(null, [40, 5, 142], [280, 8, 94], [0, 40, 50], { name: L("Batería", "Battery"), label: { face: "lid", text: L("Batería", "Battery"), x: 100, y: 56, room: 160, size: 24 } }),
     box("psu", [400, 0, 70], [55, 28, 125], [50, 0, 0], { pin: [0.5, 1, 0.5], art: { lid: `<path class="thin" d="M8 10h39M8 18h39"/>` } }),
   ];
   const places = [[262, 6, 100], [20, 6, 100]];
   meta.disks.slice(0, 2).forEach((disk, i) => boxes.push(box("disks", places[i], [80, 3, 22], rise(70), { i, pin: i ? null : [0.8, 1, 0.5], art: turned(DRIVE_ART["SSD NVMe"]) })));
   return {
-    boxes, body: [360, 20, 250], screen: [[0, 20, 0], [360, 20, 0], [360, 235, -70], [0, 235, -70]],
+    boxes, shell: [[0, 0, 0], [360, 20, 250]], screen: [[0, 20, 0], [360, 20, 0], [360, 235, -70], [0, 235, -70]],
     home: [0.4, 0.8], tilt: [0.2, 1.4], sides: [["fans", "cpu", "ram", "board"], ["gpu", "disks", "psu"]],
   };
 }
@@ -1963,10 +2439,14 @@ function buildScene(s) {
   const threads = detail?.cpu.threads.length ?? 0;
   const made = [...s.rpm.map((r) => r[0]), s.cores.length || threads].join();
   if (meta === scene.meta && made === scene.made) return;
-  const { home, ...layout } = (meta.portable ? laptopScene : towerScene)(s.rpm);
-  if (!scene.home) [scene.yaw, scene.pitch] = home; // later, it stays as the user left it
+  const { home, ...layout } = (meta.portable ? laptopScene : towerScene)(s);
+  if (!scene.home || (scene.yaw === scene.home[0] && scene.pitch === scene.home[1])) [scene.yaw, scene.pitch] = home; // unless the user turned it
   Object.assign(scene, layout, { meta, made, home, hover: null, painted: "", kinds: null, spots: new Map() });
   scene.boxes.forEach((b, index) => {
+    if (b.hose) {
+      b.node = svg("g", { class: "hose" }, svg("path"), svg("path"));
+      return;
+    }
     b.node = svg("g", { class: b.key ? "box part" : "box blank", "data-box": index });
     if (b.key) b.node.style.setProperty("--c", `var(${COLORS[b.kind]})`);
     if (b.unknown || !b.key) b.node.classList.add("vague");
@@ -2004,7 +2484,7 @@ const placeOf = (b, apart) => b.at.map((v, i) => v + b.away[i] * apart);
 /** Everything that has to fit in the sheet, from the first point of view. */
 function frameOf(apart) {
   const { right, up } = camera(...scene.home);
-  const points = [...corners([0, 0, 0], scene.body), ...(scene.screen ?? []), ...scene.boxes.flatMap((b) => corners(placeOf(b, apart), b.size))];
+  const points = [...corners(...scene.shell), ...(scene.screen ?? []), ...scene.boxes.flatMap((b) => corners(placeOf(b, apart), b.size))];
   const xs = points.map((p) => dot(p, right)), ys = points.map((p) => dot(p, up));
   const [l, r, b, t] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   return { w: r - l, h: t - b, x: (l + r) / 2, y: (b + t) / 2 };
@@ -2041,7 +2521,7 @@ function drawScene() {
   const mix = (key) => scene.frames[0][key] + (scene.frames[1][key] - scene.frames[0][key]) * t;
   const scale = Math.min((W - (wide ? 480 : 24)) / mix("w"), (H - (wide ? 72 : 32)) / mix("h"));
   // It turns around the middle of the case, which stays where the first point of view put it.
-  const middle = scene.body.map((v) => v / 2), home = camera(...scene.home);
+  const [corner, body] = scene.shell, middle = body.map((v, i) => corner[i] + v / 2), home = camera(...scene.home);
   const ox = W / 2 + (dot(middle, home.right) - mix("x")) * scale, oy = H / 2 - (dot(middle, home.up) - mix("y")) * scale;
   const flat = (p) => {
     const q = p.map((v, i) => v - middle[i]);
@@ -2051,6 +2531,7 @@ function drawScene() {
   const round = (list) => list.map((v) => v.toFixed(2)).join(" ");
 
   for (const b of scene.boxes) {
+    if (b.hose) continue;
     b.now = placeOf(b, t);
     for (const face of b.faces) {
       const seen = dot(face.out, eye) > 0.01;
@@ -2058,6 +2539,7 @@ function drawScene() {
       if (seen) face.node.setAttribute("transform", `matrix(${round([...run(face.x), ...run(face.y), ...flat(b.now.map((v, i) => v + face.from[i] * b.size[i]))])})`);
     }
   }
+  for (const b of scene.boxes) if (b.hose) layHose(b, flat, scale);
   const order = paintOrder(scene.boxes, eye), painted = order.join();
   if (painted !== scene.painted) {
     scene.painted = painted;
@@ -2065,7 +2547,7 @@ function drawScene() {
   }
 
   // The three far walls of the case go behind everything, and the three near edges in front.
-  const far = eye.map((v) => v > 0 ? 0 : 1), at = (p) => flat(p.map((v, i) => v * scene.body[i]));
+  const far = eye.map((v) => v > 0 ? 0 : 1), at = (p) => flat(p.map((v, i) => corner[i] + v * body[i]));
   const outline = (points) => `M${points.map(round).join("L")}Z`;
   const walls = [0, 1, 2].map((k) => {
     const [m, n] = [0, 1, 2].filter((i) => i !== k);
@@ -2079,9 +2561,25 @@ function drawScene() {
 
   drawLeaders(flat, eye, wide);
 }
+/** A curve between two boxes. Seen without perspective, a Bézier curve is still one. */
+function layHose(b, flat, scale) {
+  const [a, z] = b.hose.map(({ of, by }) => of.now.map((v, i) => v + by[i]));
+  const points = [a, a.map((v, i) => v + b.hose[0].to[i]), z.map((v, i) => v + b.hose[1].to[i]), z];
+  const [p, q, r, e] = points.map((point) => flat(point).map((v) => v.toFixed(1)).join(" "));
+  [...b.node.children].forEach((line, i) => {
+    line.setAttribute("d", `M${p}C${q} ${r} ${e}`);
+    line.style.strokeWidth = (i ? 9 : 12) * scale;
+  });
+  // What it takes up, to know what is in front of it.
+  const track = Array.from({ length: 13 }, (_, n) => n / 12).map((k) => points[0].map((_, i) =>
+    (1 - k) ** 3 * points[0][i] + 3 * k * (1 - k) ** 2 * points[1][i] + 3 * k ** 2 * (1 - k) * points[2][i] + k ** 3 * points[3][i]));
+  b.now = [0, 1, 2].map((i) => Math.min(...track.map((v) => v[i])));
+  b.size = [0, 1, 2].map((i) => Math.max(...track.map((v) => v[i])) - b.now[i]);
+}
+
 /** A spot of the part that nothing covers, the same as before while it can be seen. */
 function spotOf(key, eye) {
-  const seen = (spot) => !scene.boxes.some((b) => b !== spot.b && inSight(spot.at(), eye, b));
+  const seen = (spot) => !scene.boxes.some((b) => b !== spot.b && !b.hose && inSight(spot.at(), eye, b));
   const last = scene.spots.get(key);
   if (last && seen(last)) return last;
   const spots = scene.boxes.filter((b) => b.key === key)
@@ -2091,7 +2589,7 @@ function spotOf(key, eye) {
   scene.spots.set(key, spot);
   return spot;
 }
-const SPOTS = [[0.9, 0.5, 1], [0.1, 0.5, 1], [0.5, 0.95, 1], [0.5, 0.05, 1], [0.95, 0.05, 1], [1, 0.5, 0.5], [0.5, 1, 0.5]];
+const SPOTS = [[0.1, 0.46, 1], [0.9, 0.5, 1], [0.5, 0.95, 1], [0.5, 0.05, 1], [0.95, 0.05, 1], [1, 0.5, 0.5], [0.5, 1, 0.5]];
 /** Whether the box is between that point and the viewer. */
 function inSight(point, eye, { now, size }) {
   let near = 0.01, far = Infinity;
@@ -2133,27 +2631,30 @@ function drawLeaders(flat, eye, wide) {
 }
 
 /* What is known of one box: figures for the label, and values to paint it. */
-const shared = (part, count) => ({ watts: part[0] == null ? null : part[0] / count, said: part[0] == null ? null : `≈ ${fmtRange(part.slice(3))}${count > 1 ? " entre todos" : ""}` });
+const shared = (part, count) => ({ watts: part[0] == null ? null : part[0] / count, said: part[0] == null ? null : `≈ ${fmtRange(part.slice(3))}${count > 1 ? L(" entre todos", " among all") : ""}` });
 const READINGS = {
-  cpu: (b, s) => ({ name: meta.cpu ?? "Procesador", watts: s.cpu[0], use: detail?.cpu.use, temp: detail?.cpu.temp }),
+  cpu: (b, s) => ({ name: meta.cpu ?? PART_NAMES.cpu, watts: s.cpu[0], use: detail?.cpu.use, temp: detail?.cpu.temp }),
   gpu: (b, s) => {
     const g = detail?.gpus[b.i];
     return { name: meta.gpus[b.i], watts: s.gpus[b.i]?.[0], use: g && busiest(g), temp: g?.temp, rpm: g?.rpm };
   },
   ram: (b, s) => {
     const ram = detail?.ram, [watts, temp] = ram?.modules[b.i] ?? [], m = meta.ram[b.i];
-    return { name: `${m.kind} de ${m.gb} GB, ${slotName(m, b.i)}`, ...(watts == null ? shared(s.ram, meta.ram.length) : { watts }), use: ram && (ram.used / ram.total) * 100, temp };
+    return { name: `${ramName(m)}, ${slotName(m, b.i)}`, ...(watts == null ? shared(s.ram, meta.ram.length) : { watts }), use: ram && (ram.used / ram.total) * 100, temp };
   },
   disks: (b, s) => {
     const d = detail?.disks[b.i], disk = meta.disks[b.i];
     return { name: disk.name || disk.kind, ...shared(s.disks, meta.disks.length), use: s.busy[b.i] == null ? null : s.busy[b.i] * 100, temp: d?.temp };
   },
-  fans: (b, s) => s.rpm[b.i]
-    ? { name: `Ventilador ${s.rpm[b.i][0]}`, ...shared(s.fans, s.rpm.length), rpm: s.rpm[b.i][1] }
-    : { name: "Ventilador de ejemplo", hint: s.rpm.length ? "" : "Con HWiNFO abierto se ven los tuyos." },
-  board: (b, s) => ({ name: meta.board ?? "Placa madre", ...shared(s.board, 1), temp: detail?.board.find(([name]) => b.temp?.test(name))?.[1] }),
+  fans: (b, s) => {
+    const groups = fanGroups(s), g = groups[b.i];
+    if (!g) return { name: L("Ventilador de ejemplo", "Sample fan"), hint: s.rpm.length ? "" : L("Con HWiNFO abierto, o cargándolos en Tu PC, se ven los tuyos.", "Open HWiNFO, or fill them in in Your PC, to see yours.") };
+    const where = g.count > 1 ? `${g.count} ${WHERE[g.place]}` : capital(WHERE[g.place]);
+    return { name: [g.header, where].filter(Boolean).join(", "), ...shared(s.fans, countFans(groups)), rpm: g.rpm };
+  },
+  board: (b, s) => ({ name: meta.board ?? L("Placa madre", "Motherboard"), ...shared(s.board, 1), temp: detail?.board.find(([name]) => b.temp?.test(name))?.[1] }),
   psu: (b, s) => ({
-    name: meta.psu?.name ?? (meta.portable ? "Cargador" : "Fuente"), watts: s.loss && (s.loss[0] + s.loss[1]) / 2, said: s.loss && `≈ ${fmtRange(s.loss)} en calor`,
+    name: psuTitle() ?? (meta.portable ? L("Cargador", "Charger") : PART_NAMES.psu), watts: s.loss && (s.loss[0] + s.loss[1]) / 2, said: s.loss && `≈ ${fmtRange(s.loss)} ${L("en calor", "as heat")}`,
     use: meta.psu && s.total ? ((s.total[0] + s.total[1]) / 2 / meta.psu.watts) * 100 : null,
   }),
 };
@@ -2175,7 +2676,7 @@ function tint(node, k) {
 function renderScene(s) {
   buildScene(s);
   const { marks, of } = PAINTS[paint], topCore = Math.max(5, ...s.cores), threads = detail?.cpu.threads ?? [];
-  $("scale").replaceChildren(el("i"), ...marks.map((m) => el("span", {}, m)), el("p", {}, "Sin relleno: ese dato no está."));
+  $("scale").replaceChildren(el("i"), ...marks.map((m) => el("span", {}, m)), el("p", {}, L("Sin relleno: ese dato no está.", "Not filled in: there is no such figure.")));
   for (const b of scene.boxes) {
     if (!b.key) continue;
     const r = READINGS[b.kind](b, s);
@@ -2191,9 +2692,9 @@ function renderScene(s) {
     });
   }
   sheetRotors = scene.boxes.flatMap((b) => b.rotors).filter((r) => r.turns);
-  setText($("plan-note"), meta.portable
-    ? "Arrastrá para girarla y elegí una parte para ver su detalle. Las partes son las tuyas; dónde está cada una, de ejemplo."
-    : "Arrastrá para girarla y elegí una parte para ver su detalle. Las partes y las ranuras de la RAM son las tuyas; el gabinete, el cooler y el lugar del resto son de ejemplo, porque Windows no los informa.");
+  setText($("plan-note"), `${L("Arrastrá para girarla y elegí una parte para ver su detalle.", "Drag to turn it and choose a part to see its details.")} ${meta.portable
+    ? L("Las partes son las tuyas; dónde está cada una, de ejemplo.", "The parts are yours; where each one is, an example.")
+    : L("Las partes y las ranuras de la RAM son las tuyas. El gabinete, el cooler y los ventiladores salen de lo que cargues en Tu PC; dónde va lo demás es de ejemplo.", "The parts and the RAM slots are yours. The case, the cooler and the fans follow what you fill in in Your PC; where the rest goes is an example.")}`);
   const kinds = [...tabs.values()].map((t) => t.kind).join(); // how each leader is drawn
   if (kinds !== scene.kinds) {
     scene.kinds = kinds;
@@ -2215,9 +2716,9 @@ function renderTip(s = samples.at(-1)) {
   const b = scene.hover;
   planTip.style.display = b && s ? "block" : "none";
   if (!b || !s) return;
-  const r = b.key ? READINGS[b.kind](b, s) : { name: b.name, hint: "wattscope todavía no lee cuánto entrega." };
-  const rows = [["Consumo", r.said ?? (r.watts == null ? null : fmtW(r.watts))], ["Uso", r.use == null ? null : pct(r.use)],
-    ["Temperatura", r.temp == null ? null : celsius(r.temp)], ["Velocidad", r.rpm ? `${nf0.format(r.rpm)} RPM` : null]].filter((x) => x[1]);
+  const r = b.key ? READINGS[b.kind](b, s) : { name: b.name, hint: L("wattscope todavía no lee cuánto entrega.", "wattscope does not read yet how much it delivers.") };
+  const rows = [[L("Consumo", "Power"), r.said ?? (r.watts == null ? null : fmtW(r.watts))], [L("Uso", "Usage"), r.use == null ? null : pct(r.use)],
+    [L("Temperatura", "Temperature"), r.temp == null ? null : celsius(r.temp)], [L("Velocidad", "Speed"), r.rpm ? `${nf0.format(r.rpm)} RPM` : null]].filter((x) => x[1]);
   planTip.replaceChildren(el("b", {}, r.name), ...rows.map(([k, v]) => el("div", {}, el("span", {}, k), el("span", {}, v))), ...(r.hint ? [r.hint] : []));
   const [x, y] = scene.pointer, room = view.clientWidth - planTip.offsetWidth - 8;
   planTip.style.left = `${Math.max(8, x + 18 > room ? x - planTip.offsetWidth - 18 : x + 18)}px`;
@@ -2322,19 +2823,19 @@ function watchHwinfo(s) {
   if (s.hwinfo === "on") {
     if (!sharing && !alert.hidden) {
       alert.dataset.state = "ok";
-      setText($("hwinfo-text"), "HWiNFO volvió a mandar datos.");
+      setText($("hwinfo-text"), L("HWiNFO volvió a mandar datos.", "HWiNFO is sending data again."));
       hwinfoTimer = setTimeout(() => { alert.hidden = true; }, 6000);
     }
     sharing = true;
   } else if (sharing) {
     sharing = false;
     clearTimeout(hwinfoTimer);
-    const at = new Date(s.t).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
+    const at = clock(s.t);
     alert.dataset.state = "lost";
     alert.hidden = false;
     setText($("hwinfo-text"), s.hwinfo === "silent"
-      ? `HWiNFO dejó de compartir sus datos a las ${at}. La versión gratuita lo hace cada 12 horas: volvé a activar «Shared Memory Support» en su configuración.`
-      : `HWiNFO se cerró a las ${at}. Hasta que lo abras, la RAM se estima y no se ven las temperaturas ni los ventiladores.`);
+      ? L(`HWiNFO dejó de compartir sus datos a las ${at}. La versión gratuita lo hace cada 12 horas: volvé a activar «Shared Memory Support» en su configuración.`, `HWiNFO stopped sharing its data at ${at}. The free version does it every 12 hours: turn “Shared Memory Support” on again in its settings.`)
+      : L(`HWiNFO se cerró a las ${at}. Hasta que lo abras, la RAM se estima y no se ven las temperaturas ni los ventiladores.`, `HWiNFO was closed at ${at}. Until you open it, the RAM is estimated and the temperatures and fans do not show.`));
   }
 }
 $("hwinfo-close").addEventListener("click", () => { $("hwinfo-alert").hidden = true; });
@@ -2354,16 +2855,17 @@ async function loadPsus() {
     const [model, watts, kind] = line.split("|");
     if (!kind) continue;
     const name = `${brand} ${model}`;
-    const extra = { e: "a 230 V", m: "ficha del fabricante" }[kind[1]];
+    const extra = { e: L("a 230 V", "at 230 V"), m: L("ficha del fabricante", "maker's datasheet") }[kind[1]];
     psuItems.push({
       id: `${brand}|${model}|${watts}|${kind}`, name, about: [`${watts} W`, RATINGS[kind[0]], extra].filter(Boolean).join(", "),
       search: `${name} ${watts}w ${RATINGS[kind[0]]}`.toLowerCase(),
     });
   }
 }
+const ONLY_TIER = L("Solo sé que es ", "I only know it is ");
 function searchPsus() {
   const words = psuInput.value.toLowerCase().split(/\s+/).filter(Boolean);
-  const tiers = [{ id: "", name: "No sé cuál es", about: "" }, ...meta.tiers.map(([id, name]) => ({ id, name: `Solo sé que es ${name}`, about: "" }))];
+  const tiers = [{ id: "", name: L("No sé cuál es", "I do not know"), about: "" }, ...meta.tiers.map(([id, name]) => ({ id, name: `${ONLY_TIER}${name}`, about: "" }))];
   const found = words.length && psuItems ? psuItems.filter((p) => words.every((w) => p.search.includes(w))) : [];
   psuShown = words.length ? [...found.slice(0, PSU_LIMIT), ...(found.length ? [] : tiers)] : tiers;
   psuActive = -1;
@@ -2375,9 +2877,9 @@ function searchPsus() {
     return li;
   }));
   const more = found.length - PSU_LIMIT;
-  const say = !words.length ? "" : !psuItems ? "Cargando la lista"
-    : more > 0 ? `Hay ${nf0.format(more)} más: agregá palabras para achicar la lista.`
-    : found.length ? "" : "No está en la lista. Probá con otra parte del nombre o elegí solo la certificación.";
+  const say = !words.length ? "" : !psuItems ? L("Cargando la lista", "Loading the list")
+    : more > 0 ? L(`Hay ${nf0.format(more)} más: agregá palabras para achicar la lista.`, `There are ${nf0.format(more)} more: add words to narrow the list.`)
+    : found.length ? "" : L("No está en la lista. Probá con otra parte del nombre o elegí solo la certificación.", "It is not on the list. Try another part of the name, or choose only the certification.");
   setText($("psu-count"), say);
   if (say) {
     const li = el("li", { className: "say" }, say);
@@ -2394,14 +2896,14 @@ function openPsus(open) {
 }
 function choosePsu(p) {
   $("psu").value = p.id;
-  psuName = psuInput.value = p.id ? p.name.replace("Solo sé que es ", "") : "";
+  psuName = psuInput.value = p.id ? p.name.replace(ONLY_TIER, "") : "";
   openPsus(false);
   $("psu").dispatchEvent(new Event("input", { bubbles: true }));
 }
 psuInput.addEventListener("focus", () => {
   psuInput.select();
   loadPsus().then(() => { if (document.activeElement === psuInput && psuInput.value !== psuName) searchPsus(); })
-    .catch(() => setText($("psu-count"), "No se pudo cargar la lista. Fijate si wattscope sigue abierto."));
+    .catch(() => setText($("psu-count"), L("No se pudo cargar la lista. Fijate si wattscope sigue abierto.", "The list could not be loaded. Check that wattscope is still open.")));
   if (!psuInput.value && meta) searchPsus();
 });
 psuInput.addEventListener("input", (e) => { e.stopPropagation(); searchPsus(); });
@@ -2433,12 +2935,78 @@ psuInput.addEventListener("keydown", (e) => {
 /* ---------- your PC ---------- */
 const form = $("settings"), saveStatus = $("save-status");
 let dirty = false;
+async function saveConfig(values) {
+  const body = Object.entries(values).map(([key, value]) => `${key}=${value}`).join("\n");
+  const res = await fetch("/config", { method: "POST", body });
+  if (!res.ok) throw new Error(await res.text());
+}
+$("radiator").append(...["top", "side", "front", "bottom", "rear"].map((id) => el("option", { value: id }, capital(WHERE[id]))));
+$("every").append(...[1, 2, 3, 5, 10].map((n) => el("option", { value: n }, n === 1 ? L("Cada segundo", "Every second") : L(`Cada ${n} segundos`, `Every ${n} seconds`))));
+
+/* A row for each header that HWiNFO sees, and the ones that the user adds. */
+let fanRows = [], fanHeaders = "";
+function renderFans(s) {
+  const headers = s.rpm.map((r) => r[0]).join();
+  if (!dirty && (headers !== fanHeaders || !fanRows.length)) {
+    fanHeaders = headers;
+    const own = readFans(meta.config.fans);
+    fanRows = fanGroups(s).map((g) => ({ ...g, said: own.some((x) => x.header === g.header) }));
+    drawFans();
+  }
+  setText($("fan-note"), s.rpm.length
+    ? L("La placa madre ve conectores, no ventiladores: si de uno cuelgan varios en cadena, poné cuántos son. Con eso se corrigen la estimación y el dibujo.", "The motherboard sees headers, not fans: if several hang from one in a chain, write how many. That corrects the estimate and the drawing.")
+    : L("Con HWiNFO abierto, los conectores de tu placa aparecen solos y con su velocidad.", "With HWiNFO open, the headers of your motherboard show up by themselves, with their speed."));
+  const slow = s.hwinfo_ms > Number($("every").value) * 1000;
+  setText($("every-note"), [
+    L("Más seguido se ven mejor los picos; más espaciado trabaja menos el procesador.", "More often shows the peaks better; less often is less work for the processor."),
+    slow && L(`HWiNFO lee cada ${nf0.format(s.hwinfo_ms / 1000)} s, así que lo que viene de ahí no cambia más rápido.`, `HWiNFO reads every ${nf0.format(s.hwinfo_ms / 1000)} s, so what comes from it does not change faster.`),
+  ].filter(Boolean).join(" "));
+}
+function drawFans() {
+  const table = $("fan-table"), title = (text) => el("p", {}, text), gap = () => el("p", { className: "gap" });
+  table.hidden = !fanRows.length;
+  const changed = (row, change) => () => { Object.assign(row, { said: true }, change()); keepFans(); };
+  table.replaceChildren(title(L("Conector", "Header")), title(L("Cuántos", "How many")), title(L("Dónde", "Where")), title(L("Con luces", "With lights")), gap(), ...fanRows.flatMap((row) => {
+    const name = row.header || L("Sin conector", "No header");
+    const label = (text) => `${text}, ${name}`;
+    const count = el("input", { type: "number", min: 1, max: 12, value: row.count, ariaLabel: label(L("Cuántos", "How many")), disabled: row.place === "pump" });
+    const place = el("select", { ariaLabel: label(L("Dónde", "Where")) }, ...Object.entries(WHERE).map(([id, text]) => el("option", { value: id, selected: id === row.place }, capital(text))));
+    const lights = el("input", { type: "checkbox", checked: row.lights, ariaLabel: label(L("Con luces", "With lights")), disabled: row.place === "pump" });
+    count.addEventListener("input", changed(row, () => ({ count: Math.min(Math.max(Math.round(count.valueAsNumber) || 1, 1), 12) })));
+    count.addEventListener("change", () => { count.value = row.count; });
+    place.addEventListener("input", changed(row, () => {
+      count.disabled = lights.disabled = place.value === "pump";
+      return { place: place.value };
+    }));
+    lights.addEventListener("input", changed(row, () => ({ lights: lights.checked })));
+    // Only the ones that nobody detects can be taken out.
+    let last = gap();
+    if (!row.rpm) {
+      last = el("button", { type: "button", ariaLabel: label(L("Quitar", "Remove")), title: L("Quitar", "Remove") }, "×");
+      last.addEventListener("click", () => { fanRows = fanRows.filter((r) => r !== row); keepFans(); drawFans(); form.dispatchEvent(new Event("input")); });
+    }
+    return [el("b", {}, name, el("small", {}, row.rpm ? `${nf0.format(row.rpm)} RPM` : "")), count, place, el("label", { className: "lit" }, lights, el("span", {}, L("Con luces", "With lights"))), last];
+  }));
+}
+/** What will be sent: the rows that the user touched. */
+function keepFans() {
+  $("fans").value = fanRows.filter((r) => r.said).map((r) => `${r.header}|${r.place === "pump" ? 1 : r.count}|${r.place}|${r.lights ? 1 : 0}`).join(";");
+}
+$("fan-add").addEventListener("click", () => {
+  fanRows.push({ header: "", count: 1, place: "front", lights: false, said: true });
+  keepFans();
+  drawFans();
+  form.dispatchEvent(new Event("input"));
+  $("fan-table").querySelector("input[type=number]:last-of-type")?.focus();
+});
 function renderForm() {
   setText($("version"), meta.version);
   if (dirty) return; // never overwrite what the user is typing
   $("gpu-w-field").hidden = !meta.gpu_needs_limit;
-  for (const [key, value] of Object.entries(meta.config)) form.elements[key].value = value;
-  psuName = psuInput.value = meta.tiers.find(([id]) => id === meta.config.psu)?.[1] ?? meta.psu?.name ?? "";
+  $("cooling-field").hidden = meta.portable;
+  for (const [key, value] of Object.entries(meta.config)) if (form.elements[key]) form.elements[key].value = value || form.elements[key].options?.[0].value || "";
+  fanRows = []; // drawn again with the next reading
+  psuName = psuInput.value = meta.psu?.name ?? "";
   syncForm();
   $("save").disabled = false;
 }
@@ -2448,40 +3016,42 @@ function syncForm() {
   $("psu-w").disabled = !tier;
   $("psu-w-field").hidden = !tier;
   $("plug-ip").disabled = !$("plug").value;
+  $("radiator-field").hidden = $("radiator").disabled = $("cooler").value !== "water";
 }
 form.addEventListener("input", () => { dirty = true; setText(saveStatus, ""); syncForm(); });
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   $("save").disabled = true;
   saveStatus.dataset.state = "wait";
-  setText(saveStatus, "Guardando");
-  // A field that does not apply is not sent; the collector validates the rest.
-  const body = Object.keys(meta.config).map((key) => form.elements[key])
-    .filter((field) => !field.disabled)
-    .map((field) => `${field.name}=${field.value.trim()}`).join("\n");
+  setText(saveStatus, L("Guardando", "Saving"));
+  // A field that does not apply goes blank; the collector validates the rest.
+  const values = { ...meta.config };
+  for (const key of Object.keys(values)) {
+    const field = form.elements[key];
+    if (field) values[key] = field.disabled ? "" : field.value.trim();
+  }
   try {
-    const res = await fetch("/config", { method: "POST", body });
-    if (!res.ok) throw new Error(await res.text());
+    await saveConfig(values);
     dirty = false;
     saveStatus.dataset.state = "ok";
-    setText(saveStatus, "Guardado");
+    setText(saveStatus, L("Guardado", "Saved"));
   } catch (err) {
     saveStatus.dataset.state = "error";
-    setText(saveStatus, err instanceof TypeError ? "wattscope no responde. Fijate si sigue abierto y probá de nuevo." : err.message);
+    setText(saveStatus, err instanceof TypeError ? L("wattscope no responde. Fijate si sigue abierto y probá de nuevo.", "wattscope does not answer. Check that it is still open and try again.") : err.message);
   }
   $("save").disabled = false;
 });
 $("report").addEventListener("click", async () => {
   const button = $("report"), status = $("report-status");
   button.disabled = true;
-  setText(status, "Leyendo los sensores");
+  setText(status, L("Leyendo los sensores", "Reading the sensors"));
   try {
     const res = await fetch("/diagnose");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     await navigator.clipboard.writeText(await res.text());
-    setText(status, "Copiado. Ya lo podés pegar en un mensaje o en un reporte.");
+    setText(status, L("Copiado. Ya lo podés pegar en un mensaje o en un reporte.", "Copied. You can paste it in a message or in an issue."));
   } catch {
-    setText(status, "No se pudo copiar. Probá de nuevo con esta pestaña a la vista.");
+    setText(status, L("No se pudo copiar. Probá de nuevo con esta pestaña a la vista.", "It could not be copied. Try again with this tab in sight."));
   }
   button.disabled = false;
 });
@@ -2495,6 +3065,7 @@ function render() {
   renderMeter(s);
   renderStats(s);
   drawChart();
+  if (s) renderFans(s);
 }
 
 /* ---------- live stream ---------- */
@@ -2509,18 +3080,27 @@ function setStatus(state, text) {
 }
 function connect() {
   events?.close();
-  setStatus("wait", "Conectando");
+  setStatus("wait", L("Conectando", "Connecting"));
   events = new EventSource("/events");
   events.onopen = () => {
     samples = []; // the collector sends its recent samples again on every connection
     loadHistory();
+    loadTrend();
   };
   events.addEventListener("meta", (e) => {
     const fresh = JSON.parse(e.data);
     if (meta && meta.version !== fresh.version) return location.reload(); // updated meanwhile
+    if (!fresh.config.lang) {
+      // Nobody chose yet: the browser knows better than Windows which language this person reads.
+      saveConfig({ ...fresh.config, lang }).catch(() => {}); // it is tried again on the next visit
+    } else if (fresh.lang !== lang) { // chosen in another tab
+      localStorage.setItem("wattscope.lang", fresh.lang);
+      return location.reload();
+    }
     meta = fresh;
     renderForm();
   });
+  events.addEventListener("peaks", (e) => { peaks = JSON.parse(e.data); });
   events.addEventListener("detail", (e) => { detail = JSON.parse(e.data); }); // drawn with its sample
   events.onmessage = (e) => {
     const s = JSON.parse(e.data);
@@ -2534,20 +3114,21 @@ function connect() {
     s.stack = s.plug ?? (s.total ? (s.total[0] + s.total[1]) / 2 : s.sum);
     s.measured = s.plug ?? s.sum; // energy and cost leave out what is estimated, like the history
     samples.push(s);
-    const cutoff = s.t - WINDOW_S * 1000;
+    const cutoff = s.t - LIVE_S * 1000;
     while (samples.length && samples[0].t < cutoff) samples.shift();
     rimSpeed = (s.measured / 1000 / 3600) * REV_PER_KWH * RIM_PX;
-    setStatus("live", "En vivo");
+    setStatus("live", L("En vivo", "Live"));
     watchHwinfo(s);
-    document.title = s.measured > 0 ? `${nf0.format(s.measured)} W en wattscope` : "wattscope";
+    setText($("bar-watts"), s.measured > 0 ? `${nf0.format(s.measured)} W` : "");
+    document.title = s.measured > 0 ? `${nf0.format(s.measured)} W, wattscope` : "wattscope";
     if (document.hidden) return;
     // The first batch brings up to 300 samples: draw once, not once per sample.
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(render);
   };
   events.onerror = () => {
-    setStatus("lost", "wattscope está cerrado. Abrilo y se reconecta solo.");
-    document.title = "wattscope, sin conexión";
+    setStatus("lost", L("wattscope está cerrado. Abrilo y se reconecta solo.", "wattscope is closed. Open it and this page will reconnect."));
+    document.title = L("wattscope, sin conexión", "wattscope, not connected");
   };
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });

@@ -2,8 +2,9 @@
 //! comes from something published or declared by the part itself; docs/RESEARCH.md has the links.
 
 use std::iter::Sum;
-use std::ops::Add;
+use std::ops::{Add, Mul};
 
+use crate::config::{FanGroup, Place};
 use crate::inventory::{Disk, DiskKind, RamModule};
 
 /// Watts, from the least to the most it can reasonably be.
@@ -37,6 +38,13 @@ impl Add for Range {
     type Output = Self;
     fn add(self, other: Self) -> Self {
         Self::new(self.lo + other.lo, self.hi + other.hi)
+    }
+}
+
+impl Mul<f64> for Range {
+    type Output = Self;
+    fn mul(self, times: f64) -> Self {
+        Self::new(self.lo * times, self.hi * times)
     }
 }
 
@@ -81,8 +89,45 @@ pub fn fan(rpm: f64) -> Range {
     Range::new(0.07 * cube, 0.5 + 0.35 * cube)
 }
 
-/// Between one and six fans at an ordinary speed, when nothing reports them.
-pub const UNSEEN_FANS: Range = Range::new(0.3, 9.0);
+/// A fan at an ordinary speed, when nothing reports it.
+const UNSEEN_FAN: Range = Range::new(0.3, 1.5);
+/// Between one and six of them, when nobody said how many there are.
+pub const UNKNOWN_FANS: Range = Range::new(0.3, 9.0);
+/// From slowed down to the maximum that makers declare for a closed loop's pump.
+const PUMP: Range = Range::new(1.0, 4.5);
+/// The lights of a fan: from a dim colour to its declared maximum, all in white.
+const LIGHTS: Range = Range::new(0.2, 2.5);
+
+/// Fans and pump. `seen` has the name and RPM of each header of the motherboard that HWiNFO sees
+/// spinning; `groups` is what the user said about them, because several fans can hang from the
+/// same header. None if nobody knows anything about them.
+pub fn cooling(groups: &[FanGroup], seen: &[(String, f64)], water: bool) -> Option<Range> {
+    let nobody_said = groups.is_empty() && seen.is_empty();
+    if nobody_said && !water {
+        return None;
+    }
+    let spinning = seen.iter().map(|(name, rpm)| {
+        let group = groups.iter().find(|g| g.is_header(name));
+        match group {
+            Some(g) if g.place == Place::Pump => PUMP,
+            Some(g) => fan(*rpm) * g.fans() + g.lights(LIGHTS),
+            None => fan(*rpm),
+        }
+    });
+    let unseen = groups
+        .iter()
+        .filter(|g| !seen.iter().any(|(name, _)| g.is_header(name)))
+        .map(|g| match g.place {
+            Place::Pump => PUMP,
+            // HWiNFO sees the others spin and not this one: it is stopped.
+            _ if !seen.is_empty() && !g.header.is_empty() => g.lights(LIGHTS),
+            _ => UNSEEN_FAN * g.fans() + g.lights(LIGHTS),
+        });
+    let pump = water && !groups.iter().any(|g| g.place == Place::Pump);
+    let rest = [nobody_said.then_some(UNKNOWN_FANS), pump.then_some(PUMP)];
+    let rest = rest.into_iter().flatten();
+    Some(spinning.chain(unseen).chain(rest).sum())
+}
 
 pub fn ram_module(module: &RamModule) -> Range {
     if module.kind.starts_with("LP") {
@@ -132,6 +177,31 @@ mod tests {
             let range = fan(rpm);
             assert!(range.lo <= watts && watts <= range.hi, "{rpm}: {range:?}");
         }
+    }
+
+    #[test]
+    fn several_fans_can_hang_from_a_header() {
+        let group = |header: &str, count, place, lights| FanGroup {
+            header: header.into(),
+            count,
+            place,
+            lights,
+        };
+        let seen = [("CPU".to_string(), 1000.0), ("System 1".into(), 1000.0)];
+        assert_eq!(cooling(&[], &[], false), None);
+        assert_eq!(cooling(&[], &seen, false), Some(fan(1000.0) * 2.0));
+        let groups = [
+            group("CPU", 3, Place::Top, false),
+            group("System 1", 1, Place::Pump, false),
+            group("System 9", 2, Place::Rear, true), // stopped, with the lights on
+            group("", 4, Place::Side, false),        // hangs from a hub that nobody reads
+        ];
+        let all = fan(1000.0) * 3.0 + PUMP + LIGHTS * 2.0 + UNSEEN_FAN * 4.0;
+        let found = cooling(&groups, &seen, true).unwrap();
+        assert!((found.lo - all.lo).abs() < 1e-9 && (found.hi - all.hi).abs() < 1e-9);
+        // With HWiNFO closed they are still there, at an unknown speed.
+        let dark = cooling(&groups[..1], &[], true).unwrap();
+        assert_eq!(dark, UNSEEN_FAN * 3.0 + PUMP);
     }
 
     #[test]

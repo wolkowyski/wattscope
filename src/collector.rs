@@ -1,4 +1,4 @@
-//! Reads every sensor once per second and keeps the latest samples, the history and the settings.
+//! Reads every sensor every few seconds and keeps the latest samples, the history and the settings.
 //! Rule of the house: a figure without a sensor behind it is a range, and never enters the history.
 
 use std::collections::VecDeque;
@@ -14,15 +14,21 @@ use crate::estimate::{self, Range};
 use crate::history::History;
 use crate::inventory::{Adapter, Disk, Smbios, cpu_name, dedicated_gpus, disks, smbios};
 use crate::json;
+use crate::lang;
+use crate::peaks::Peaks;
 use crate::plug;
 use crate::psu::{Psu, Source, TIERS, loss_of_unknown};
+use crate::say;
 use crate::sources::{
     CpuEnergyMeter, CpuReading, DiskActivity, Hwinfo, HwinfoReading, HwinfoState, Nvml,
 };
+use crate::trend::Watts;
 
 const SAMPLES: usize = 300;
+/// The shortest time between two readings: rates mean nothing over less.
 const TICK: Duration = Duration::from_secs(1);
-/// Longer gaps mean the PC was suspended: nothing is known about them, so they add no energy.
+/// Gaps longer than this, or than three readings, mean the PC was suspended: nothing is known
+/// about them, so they add no energy.
 const MAX_GAP: Duration = Duration::from_secs(10);
 
 // ---------- readings ----------
@@ -96,6 +102,19 @@ impl Reading {
         let small = small.iter().filter_map(|p| p.range());
         Some(decisive.into_iter().chain(small).sum())
     }
+
+    /// The groups of the chart. The rest is what the smart plug sees and no sensor explains, or
+    /// without a plug, the middle of the estimates.
+    fn groups(&self, total: Option<Range>, plug: Option<f64>) -> Watts {
+        let middle = |p: &Part| p.range().map(Range::middle);
+        let gpus = self.gpus.iter().filter_map(middle).reduce(|a, b| a + b);
+        let small = [self.disks, self.fans, self.board];
+        let rest = match plug {
+            Some(ac) => Some((ac - self.measured()).max(0.0)),
+            None => total.map(|_| small.iter().filter_map(middle).sum()),
+        };
+        [middle(&self.cpu), gpus, middle(&self.ram), rest]
+    }
 }
 
 /// What can be said about the outlet.
@@ -136,6 +155,8 @@ struct Sensors {
     nvml: Option<Nvml>,
     /// Dedicated cards NVML does not cover; they only report a share of their limit.
     other_gpus: Vec<Adapter>,
+    /// Every card in the order of the page, as Windows sees it; None if it does not list it.
+    adapters: Vec<Option<Adapter>>,
     disk_activity: Option<DiskActivity>,
     hwinfo: Hwinfo,
     smbios: Smbios,
@@ -148,9 +169,17 @@ impl Sensors {
     fn open() -> Self {
         let nvml = Nvml::open().ok();
         let covered = nvml.as_ref().map_or(&[][..], |n| &n.names);
+        let other_gpus = not_covered(dedicated_gpus(), covered, |a| &a.name);
+        let mut left = dedicated_gpus();
+        let names = covered.iter().chain(other_gpus.iter().map(|a| &a.name));
+        let adapters = names.map(|name| {
+            let same = |a: &Adapter| a.name.contains(name.as_str()) || name.contains(&a.name);
+            left.iter().position(same).map(|i| left.remove(i))
+        });
         Self {
             cpu: CpuEnergyMeter::open().ok(),
-            other_gpus: not_covered(dedicated_gpus(), covered, |a| &a.name),
+            adapters: adapters.collect(),
+            other_gpus,
             nvml,
             disk_activity: DiskActivity::open().ok(),
             hwinfo: Hwinfo::new(),
@@ -195,12 +224,10 @@ impl Sensors {
         };
         // The figures for fans and motherboards come from desktops.
         let desktop = !self.smbios.portable;
-        let fans = if !hwinfo.fans.is_empty() {
-            Part::estimated(hwinfo.fans.iter().map(|f| estimate::fan(f.1)))
-        } else if desktop {
-            Part::Estimated(estimate::UNSEEN_FANS)
-        } else {
-            Part::Unknown
+        let fans = match estimate::cooling(&config.fans, &hwinfo.fans, config.water) {
+            Some(range) => Part::Estimated(range),
+            None if desktop => Part::Estimated(estimate::UNKNOWN_FANS),
+            None => Part::Unknown,
         };
         let board = match cpu_part.range() {
             Some(cpu) if desktop => Part::Estimated(estimate::motherboard(cpu.lo)),
@@ -225,8 +252,7 @@ impl Sensors {
 
     fn gpus(&self, config: &Config) -> Vec<Part> {
         let nvidia = self.nvml.iter().flat_map(Nvml::watts);
-        let nvidia =
-            nvidia.map(|w| w.map_or(Part::Unknown, |w| Part::Measured(w, "el driver de NVIDIA")));
+        let nvidia = nvidia.map(|w| w.map_or(Part::Unknown, |w| Part::Measured(w, "NVIDIA")));
         // The user types a single limit: with two of these cards it would be a guess.
         let limit = config.gpu_w.filter(|_| self.other_gpus.len() == 1);
         let others = self.other_gpus.iter().map(|a| {
@@ -240,6 +266,30 @@ impl Sensors {
         let nvidia = self.nvml.iter().flat_map(|n| n.names.iter());
         let others = self.other_gpus.iter().map(|a| &a.name);
         nvidia.chain(others).cloned().collect()
+    }
+
+    /// Name, measured watts and temperature of the parts that can set a record.
+    fn records(&self, reading: &Reading, best: f64) -> Vec<(String, Option<f64>, Option<f64>)> {
+        let watts = |p: &Part| match p {
+            Part::Measured(w, _) => Some(*w),
+            _ => None,
+        };
+        let hwinfo = &reading.hwinfo;
+        let product = self.smbios.product.as_deref();
+        let board = hwinfo.board_temps(product).map(|t| t.celsius);
+        let mut parts = vec![
+            ("total".to_string(), Some(best).filter(|w| *w > 0.0), None),
+            ("cpu".into(), watts(&reading.cpu), hwinfo.cpu_temp()),
+            ("ram".into(), watts(&reading.ram), hwinfo.ram_temp()),
+            ("board".into(), None, board.reduce(f64::max)),
+        ];
+        for (i, (part, adapter)) in reading.gpus.iter().zip(&self.adapters).enumerate() {
+            // In a laptop, asking for it could keep the card awake.
+            let adapter = adapter.as_ref().filter(|_| !self.smbios.portable);
+            let celsius = adapter.and_then(|a| a.state().celsius);
+            parts.push((format!("gpu{i}"), watts(part), celsius));
+        }
+        parts
     }
 
     fn meta(&self, config: &Config) -> String {
@@ -289,8 +339,9 @@ impl Sensors {
             .map(|(k, v)| format!("{}:{}", json::text(k), json::text(v)))
             .collect();
         format!(
-            r#"{{"version":{},"cpu":{},"gpus":{},"gpu_needs_limit":{},"board":{},"portable":{},"ram":{},"disks":{},"tiers":{},"psu":{psu},"config":{{{}}}}}"#,
+            r#"{{"version":{},"lang":{},"cpu":{},"gpus":{},"gpu_needs_limit":{},"board":{},"portable":{},"ram":{},"disks":{},"tiers":{},"psu":{psu},"config":{{{}}}}}"#,
             json::text(env!("CARGO_PKG_VERSION")),
+            json::text(lang::current().id()),
             json::text_or_null(cpu_name().as_deref()),
             json::list(self.gpu_names().iter().map(|n| json::text(n))),
             self.other_gpus.len() == 1,
@@ -326,6 +377,8 @@ fn not_covered<T>(mut all: Vec<T>, covered: &[String], name: impl Fn(&T) -> &str
 pub struct Hub {
     state: Mutex<State>,
     updated: Condvar,
+    /// The settings changed, so the next reading should not wait.
+    saved: Condvar,
     data_dir: PathBuf,
     /// Pages open right now.
     watchers: AtomicUsize,
@@ -352,6 +405,8 @@ struct State {
     detail: (u64, String),
     seq: u64,
     history: History,
+    /// Records of the session, with the `seq` of the latest one.
+    peaks: (u64, Peaks),
     /// Latest smart plug reading and when it arrived.
     outlet: Option<(f64, Instant)>,
     plug_error: Option<String>,
@@ -368,9 +423,11 @@ pub fn unix_time() -> Duration {
 /// Loads what was saved and starts reading. The hub lives as long as the process.
 pub fn start(data_dir: PathBuf) -> &'static Hub {
     static HUB: OnceLock<Hub> = OnceLock::new();
+    let config = Config::load(&data_dir);
+    lang::choose(config.lang);
     let hub = HUB.get_or_init(|| Hub {
         state: Mutex::new(State {
-            config: Config::load(&data_dir),
+            config,
             config_version: 0,
             meta: String::new(),
             meta_seq: 0,
@@ -378,11 +435,13 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
             detail: (0, String::new()),
             seq: 0,
             history: History::load(data_dir.clone(), unix_time().as_secs()),
+            peaks: (0, Peaks::starting(unix_time().as_millis())),
             outlet: None,
             plug_error: None,
             watts: 0.0,
         }),
         updated: Condvar::new(),
+        saved: Condvar::new(),
         data_dir,
         watchers: AtomicUsize::new(0),
     });
@@ -415,17 +474,34 @@ impl Hub {
         self.state.lock().unwrap().history.json(since)
     }
 
+    pub fn trend_json(&self, span: u64) -> String {
+        let s = self.state.lock().unwrap();
+        s.history.trend_json(unix_time().as_secs(), span)
+    }
+
+    /// Forgets the records, because a new session begins.
+    pub fn restart_peaks(&self) {
+        let mut s = self.state.lock().unwrap();
+        s.peaks = (s.seq, Peaks::starting(unix_time().as_millis()));
+    }
+
     pub fn save_config(&self, body: &str) -> Result<(), String> {
         let config = Config::parse(body)?;
-        config
-            .save(&self.data_dir)
-            .map_err(|e| format!("No se pudo guardar: {e}"))?;
+        config.save(&self.data_dir).map_err(|e| {
+            say!(
+                "No se pudo guardar: {e}",
+                "The settings could not be saved: {e}"
+            )
+        })?;
+        lang::choose(config.lang);
         let mut s = self.state.lock().unwrap();
         if s.config.plug != config.plug {
             (s.outlet, s.plug_error) = (None, None);
         }
         s.config = config;
         s.config_version += 1;
+        drop(s);
+        self.saved.notify_all();
         Ok(())
     }
 
@@ -443,6 +519,9 @@ impl Hub {
         }
         for (_, json) in s.samples.iter().filter(|(seq, _)| *seq > sent) {
             events += &format!("data: {json}\n\n");
+        }
+        if s.peaks.0 > sent {
+            events += &format!("event: peaks\ndata: {}\n\n", s.peaks.1.json());
         }
         if s.detail.0 > sent {
             events += &format!("event: detail\ndata: {}\n\n", s.detail.1);
@@ -479,26 +558,38 @@ fn sampler(hub: &Hub) {
         let best = plug.unwrap_or(measured);
         let watched = hub.watchers.load(Ordering::Relaxed) > 0;
         let details = watched.then(|| {
-            detail
-                .get_or_insert_with(|| Detail::open(&sensors.gpu_names()))
-                .json(&sensors.smbios, &sensors.disks, &reading.hwinfo)
+            detail.get_or_insert_with(Detail::open).json(
+                &sensors.adapters,
+                &sensors.smbios,
+                &sensors.disks,
+                &reading.hwinfo,
+            )
         });
         if !watched {
             detail = None;
         }
 
+        let records = sensors.records(&reading, best);
+
         let elapsed = last_tick.map(|t| tick.duration_since(t));
         last_tick = Some(tick);
-        let wh = elapsed
-            .filter(|e| *e <= MAX_GAP)
-            .map_or(0.0, |e| best * e.as_secs_f64() / 3600.0);
+        let known = elapsed.filter(|e| *e <= MAX_GAP.max(3 * config.every()));
 
         let now = unix_time();
         let mut s = hub.state.lock().unwrap();
-        s.history.add(now.as_secs(), wh);
+        if let Some(seconds) = known.map(|e| e.as_secs_f64()) {
+            let groups = reading.groups(total, plug);
+            let wh = best * seconds / 3600.0;
+            s.history.add(now.as_secs(), seconds, wh, &groups);
+        }
         s.watts = best;
         s.seq += 1;
         let seq = s.seq;
+        for (part, watts, celsius) in records {
+            if s.peaks.1.update(&part, watts, celsius, now.as_millis()) {
+                s.peaks.0 = seq;
+            }
+        }
         if seen_version != Some(version) || disks_changed {
             seen_version = Some(version);
             s.meta = sensors.meta(&config);
@@ -511,7 +602,7 @@ fn sampler(hub: &Hub) {
             |r: Option<Range>| r.map_or("null".into(), |r| format!("[{:.2},{:.2}]", r.lo, r.hi));
         let fans = reading.hwinfo.fans.iter();
         let sample = format!(
-            r#"{{"t":{},"cpu":{},"cores":{},"gpus":{},"ram":{},"disks":{},"fans":{},"board":{},"busy":{},"rpm":{},"hwinfo":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"rest":{},"total_wh":{:.4},"plug_error":{}}}"#,
+            r#"{{"t":{},"cpu":{},"cores":{},"gpus":{},"ram":{},"disks":{},"fans":{},"board":{},"busy":{},"rpm":{},"hwinfo":{},"hwinfo_ms":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"rest":{},"total_wh":{:.4},"plug_error":{}}}"#,
             now.as_millis(),
             reading.cpu.json(),
             json::list(reading.cores.iter().map(|w| format!("{w:.2}"))),
@@ -527,6 +618,7 @@ fn sampler(hub: &Hub) {
                 HwinfoState::NotSharing => "silent",
                 HwinfoState::Sharing => "on",
             }),
+            json::number(reading.hwinfo.every.map(|e| e.as_millis() as f64), 0),
             range(total),
             range(balance.loss),
             range(balance.outlet),
@@ -539,9 +631,12 @@ fn sampler(hub: &Hub) {
         if s.samples.len() > SAMPLES {
             s.samples.pop_front();
         }
-        drop(s);
         hub.updated.notify_all();
 
+        // Until the next reading, or until the settings change.
+        let wait = config.every().saturating_sub(tick.elapsed());
+        let same = |s: &mut State| s.config_version == version;
+        drop(hub.saved.wait_timeout_while(s, wait, same).unwrap());
         std::thread::sleep(TICK.saturating_sub(tick.elapsed()));
     }
 }
@@ -594,6 +689,16 @@ mod tests {
         assert_eq!(r.measured(), 37.0);
         assert_eq!(r.total(), Some(Range::new(98.0, 120.0)));
         assert_eq!(card.json(), r#"[55.00,"est",null,50.00,60.00]"#);
+    }
+
+    #[test]
+    fn the_chart_groups_add_up_to_the_total() {
+        let r = reading(Part::Measured(35.0, "x"), vec![Part::Measured(50.0, "x")]);
+        let sum = |watts: Watts| watts.iter().flatten().sum::<f64>();
+        let total = r.total();
+        assert_eq!(sum(r.groups(total, None)), total.unwrap().middle());
+        assert_eq!(sum(r.groups(total, Some(150.0))), 150.0);
+        assert_eq!(r.groups(None, None)[3], None);
     }
 
     #[test]

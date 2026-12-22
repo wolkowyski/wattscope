@@ -5,6 +5,7 @@ use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
 use crate::config::PlugKind;
+use crate::say;
 
 const TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_RESPONSE: u64 = 64 * 1024;
@@ -15,11 +16,13 @@ pub fn read_watts(kind: PlugKind, addr: SocketAddr) -> Result<f64, String> {
         PlugKind::Shelly1 => ("/meter/0", "power"),
         PlugKind::Tasmota => ("/cm?cmnd=Status%2010", "Power"),
     };
-    let body = get(addr, path).map_err(|_| format!("no responde en {}", addr.ip()))?;
+    let ip = addr.ip();
+    let body =
+        get(addr, path).map_err(|_| say!("no responde en {ip}", "does not answer at {ip}"))?;
     json_number(&body, field).ok_or_else(|| {
-        format!(
-            "{} responde, pero no informa potencia: revisá el modelo elegido",
-            addr.ip()
+        say!(
+            "responde en {ip}, pero no informa potencia: revisá el modelo elegido",
+            "answers at {ip} but does not report its power: check the chosen model"
         )
     })
 }

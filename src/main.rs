@@ -16,14 +16,18 @@ mod history;
 mod http;
 mod inventory;
 mod json;
+mod lang;
+mod peaks;
 mod plug;
 mod psu;
 mod sources;
 mod tray;
+mod trend;
 mod win;
 
 use std::net::{SocketAddr, TcpListener};
 use std::path::PathBuf;
+use std::time::Duration;
 
 use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 
@@ -38,9 +42,35 @@ fn data_dir() -> PathBuf {
     )
 }
 
-fn is_wattscope(port: u16) -> bool {
-    plug::get(SocketAddr::from(([127, 0, 0, 1], port)), "/version")
-        .is_ok_and(|r| r.contains(&format!("\r\n\r\n{}", http::NAME)))
+/// The version of the wattscope that answers on that port, if there is one.
+fn running_version(port: u16) -> Option<String> {
+    let answer = plug::get(SocketAddr::from(([127, 0, 0, 1], port)), "/version").ok()?;
+    let (_, body) = answer.split_once("\r\n\r\n")?;
+    Some(body.strip_prefix(http::NAME)?.trim().into())
+}
+
+fn is_older(version: &str, than: &str) -> bool {
+    let numbers = |v: &str| {
+        v.split('.')
+            .map(|n| n.parse().unwrap_or(0))
+            .collect::<Vec<u32>>()
+    };
+    numbers(version) < numbers(than)
+}
+
+/// Takes the place of an older version that is still running: otherwise, opening a new download
+/// would only show the page of the old one.
+fn replace_older(port: u16) -> Option<TcpListener> {
+    if !is_older(&running_version(port)?, env!("CARGO_PKG_VERSION")) {
+        return None;
+    }
+    tray::close_running();
+    let listener = (0..50).find_map(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        TcpListener::bind(("127.0.0.1", port)).ok()
+    })?;
+    tray::inherit_autostart();
+    Some(listener)
 }
 
 fn main() {
@@ -54,8 +84,9 @@ fn main() {
 
     for port in PORTS {
         let url = format!("http://127.0.0.1:{port}");
-        match TcpListener::bind(("127.0.0.1", port)) {
-            Ok(listener) => {
+        let listener = TcpListener::bind(("127.0.0.1", port)).ok();
+        match listener.or_else(|| replace_older(port)) {
+            Some(listener) => {
                 let data_dir = data_dir();
                 let first_run = !data_dir.exists();
                 let hub = collector::start(data_dir);
@@ -65,25 +96,34 @@ fn main() {
                 }
                 return tray::run(hub, url, first_run);
             }
-            Err(_) if is_wattscope(port) => {
+            None if running_version(port).is_some() => {
                 // Already running: launching it again means the user wants to see it.
                 if !background {
                     tray::open(&url);
                 }
                 return;
             }
-            Err(_) => {}
+            None => {}
         }
     }
-    tray::show_error(&format!(
-        "No se pudo iniciar: los puertos {} a {} están ocupados por otros programas.",
-        PORTS.start,
-        PORTS.end - 1
+    lang::choose(None);
+    let (first, last) = (PORTS.start, PORTS.end - 1);
+    tray::show_error(&say!(
+        "No se pudo iniciar: los puertos {first} a {last} están ocupados por otros programas.",
+        "It could not start: other programs are using the ports {first} to {last}."
     ));
 }
 
 #[cfg(test)]
 mod tests {
+    use super::is_older;
+
+    #[test]
+    fn versions_compare_by_number() {
+        assert!(is_older("0.3.0", "0.10.0") && is_older("0.9.9", "1.0.0"));
+        assert!(!is_older("0.4.0", "0.4.0") && !is_older("0.4.1", "0.4.0"));
+    }
+
     #[test]
     fn the_exe_properties_show_the_current_version() {
         let version: Vec<u8> = env!("CARGO_PKG_VERSION")

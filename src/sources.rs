@@ -222,6 +222,33 @@ pub struct HwinfoReading {
     /// Name and RPM of every fan that is spinning, except the ones on the video card.
     pub fans: Vec<(String, f64)>,
     pub temps: Vec<Temperature>,
+    /// How often HWiNFO itself reads the sensors.
+    pub every: Option<Duration>,
+}
+
+impl HwinfoReading {
+    /// The temperature of the processor, under the name it has on AMD or on Intel.
+    pub fn cpu_temp(&self) -> Option<f64> {
+        ["CPU (Tctl/Tdie)", "CPU Package", "CPU Die (average)"]
+            .into_iter()
+            .find_map(|label| {
+                let mut all = self.temps.iter();
+                all.find(|t| t.sensor.starts_with("CPU [") && t.label == label)
+            })
+            .map(|t| t.celsius)
+    }
+
+    /// The ones of the motherboard. The CPU has its own, better one.
+    pub fn board_temps(&self, product: Option<&str>) -> impl Iterator<Item = &Temperature> {
+        let own = move |t: &&Temperature| product.is_some_and(|p| t.sensor.contains(p));
+        self.temps.iter().filter(own).filter(|t| t.label != "CPU")
+    }
+
+    /// The hottest module.
+    pub fn ram_temp(&self) -> Option<f64> {
+        let modules = self.temps.iter().filter(|t| t.sensor.contains("DIMM"));
+        modules.map(|t| t.celsius).reduce(f64::max)
+    }
 }
 
 /// Only DDR5 modules measure their own power.
@@ -264,7 +291,7 @@ impl Hwinfo {
         let now = Instant::now();
         self.map = self.map.take().or_else(Mapping::open);
         if let Some(map) = &self.map {
-            if map.is_active() && self.news.is_fresh(map.poll_time(), now) {
+            if map.is_active() && self.news.is_fresh(map.poll_time(), map.every(), now) {
                 return map.reading();
             }
             // Let go of it: while someone holds the old block, a new HWiNFO cannot replace it.
@@ -295,12 +322,13 @@ struct News {
 }
 
 impl News {
-    /// HWiNFO polls every 2 s by default; without news for this long the values are frozen.
+    /// Without news for this long, or for three rounds of a slow HWiNFO, the values are frozen.
     const STALE: Duration = Duration::from_secs(15);
 
-    fn is_fresh(&mut self, poll_time: i64, now: Instant) -> bool {
+    fn is_fresh(&mut self, poll_time: i64, every: Option<Duration>, now: Instant) -> bool {
+        let stale = every.map_or(Self::STALE, |e| Self::STALE.max(3 * e));
         match self.last {
-            Some((time, since)) if time == poll_time => now.duration_since(since) <= Self::STALE,
+            Some((time, since)) if time == poll_time => now.duration_since(since) <= stale,
             _ => {
                 self.last = Some((poll_time, now));
                 true
@@ -377,12 +405,21 @@ impl Mapping {
         self.at(12)
     }
 
+    /// Only the versions that share it write something sensible there.
+    fn every(&self) -> Option<Duration> {
+        let ms: u32 = self.at(44);
+        (100..=3_600_000)
+            .contains(&ms)
+            .then(|| Duration::from_millis(ms.into()))
+    }
+
     fn reading(&self) -> HwinfoReading {
         // Header (packed): sig, ver, rev: u32; poll_time: i64; then 6 x u32 offsets/sizes/counts.
         let (sensors, sensor_size) = (self.usize_at(20), self.usize_at(24));
         let (readings, reading_size) = (self.usize_at(32), self.usize_at(36));
         let mut out = HwinfoReading {
             state: HwinfoState::Sharing,
+            every: self.every(),
             ..HwinfoReading::default()
         };
         for i in 0..self.usize_at(40) {
@@ -460,11 +497,17 @@ mod tests {
         let mut news = News::default();
         let start = Instant::now();
         let after = |secs| start + Duration::from_secs(secs);
-        assert!(news.is_fresh(100, start));
-        assert!(news.is_fresh(100, after(10)));
-        assert!(!news.is_fresh(100, after(16)));
-        assert!(!news.is_fresh(100, after(60)), "reopening the old block");
-        assert!(news.is_fresh(161, after(61)));
+        assert!(news.is_fresh(100, None, start));
+        assert!(news.is_fresh(100, None, after(10)));
+        assert!(!news.is_fresh(100, None, after(16)));
+        assert!(
+            !news.is_fresh(100, None, after(60)),
+            "reopening the old block"
+        );
+        assert!(news.is_fresh(161, None, after(61)));
+        let slow = Some(Duration::from_secs(20));
+        assert!(news.is_fresh(161, slow, after(61 + 50)));
+        assert!(!news.is_fresh(161, slow, after(61 + 70)));
     }
 
     #[test]
