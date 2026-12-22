@@ -38,7 +38,7 @@ La PC se ve en 3D: se gira, se separan sus piezas y se pinta por consumo, temper
 
 El gráfico va de los últimos 5 minutos a las últimas 24 horas, y los sensores se leen cada 1 a 10 segundos, a elección. La página y el ícono están en español y en inglés, y el costo se calcula en la moneda que elijas.
 
-El historial y la energía acumulada suman solo lo medido. En una notebook no se estima el total, porque la pantalla usa mucho y no hay datos para calcularla.
+El historial guarda por separado lo medido y lo que se estima en el enchufe, y muestra el costo de los dos. Si cambia el precio de la luz, lo anterior conserva el que tenía. En una notebook no se estima el total, porque la pantalla usa mucho y no hay datos para calcularla.
 
 ## Desde el celular
 
@@ -57,7 +57,7 @@ En la sección **Celular** se activa el acceso desde el teléfono, que viene apa
 ## Privacidad
 
 - No hay cuentas ni telemetría. La página solo se puede abrir desde la misma PC, salvo que actives el acceso desde el celular; en ese caso hace falta una clave, que se puede cambiar o apagar en cualquier momento.
-- La configuración, el historial y la última sesión son archivos de texto en `%LOCALAPPDATA%\wattscope`. La variable `WATTSCOPE_DATA` permite usar otra carpeta.
+- La configuración, el historial y las sesiones son archivos de texto en `%LOCALAPPDATA%\wattscope`. La variable `WATTSCOPE_DATA` permite usar otra carpeta.
 - Para borrar todo: destildá *Iniciar con Windows*, cerralo y eliminá esa carpeta y el ejecutable. Si le diste permiso en el firewall, la regla se llama `wattscope`.
 
 ## En qué equipos anda

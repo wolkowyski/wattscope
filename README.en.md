@@ -34,7 +34,7 @@ To update, just open the new file: it closes the old one and carries on with you
 
 The PC is shown in 3D: you can turn it, take it apart and colour it by power, temperature or usage. The relief behind it shows the same: the higher the hill, the more that part uses. The parts are yours. What Windows does not report is chosen with **Build**: the case (mid tower, full tower or fish tank), the size of the motherboard, the cooler, the lights and where each fan goes.
 
-The history and the accumulated energy only add up what is measured. On a laptop the total is not estimated, because the screen uses a lot and there is no data to work it out.
+The history keeps what is measured apart from what is estimated at the outlet, and shows the cost of both. If the price of electricity changes, what came before keeps the one it had. On a laptop the total is not estimated, because the screen uses a lot and there is no data to work it out.
 
 ## On your phone
 
@@ -53,7 +53,7 @@ The **Phone** section turns on the access from a phone, which is off by default.
 ## Privacy
 
 - No accounts and no telemetry. The page can only be opened from the same PC, unless you turn on the access from a phone; that one needs a key, which can be changed or turned off at any time.
-- The settings, the history and the last session are text files in `%LOCALAPPDATA%\wattscope`.
+- The settings, the history and the sessions are text files in `%LOCALAPPDATA%\wattscope`.
 - To remove everything: untick *Start with Windows*, close it, and delete that folder and the program. If you gave it permission in the firewall, the rule is called `wattscope`.
 
 ## Development

@@ -112,6 +112,19 @@ Las lecturas no son simultáneas. Sirve como respaldo para placas sin librería 
 - `Power` ya es la energía consumida entre dos lecturas dividida por el tiempo, así que no se pierden picos.
 - En el Ryzen 5 7600 aparecen el paquete y los 6 núcleos; no hay canal de RAM.
 
+### Contador de energía de NVML
+
+`nvmlDeviceGetTotalEnergyConsumption` cuenta milijoules desde que arrancó el driver. En la RTX 3090 se comparó con el promedio de las lecturas de potencia, en tramos de 20 s:
+
+| Carga | Contador | Lecturas | Diferencia |
+|---|---|---|---|
+| Variable, 110 a 209 W | 142,3 W | 149,0 W | −4,5 % |
+| Variable, 110 a 195 W | 128,9 W | 127,6 W | +1,0 % |
+| Estable, 184 a 237 W (7 tramos) | 199,7 a 210,9 W | 203,3 a 214,3 W | −1,5 a −2,3 % |
+
+- `nvmlDeviceGetPowerUsage` dio lo mismo que el campo 185, que NVIDIA define como el promedio de un segundo desde la arquitectura Ampere ([nvml.h](https://github.com/NVIDIA/go-nvml/blob/main/gen/nvml/nvml.h)). El campo instantáneo (186) promedió igual, dentro del 1 %.
+- Con carga estable el contador queda siempre cerca de 2 % por debajo. Sin un medidor externo no se sabe cuál de los dos acierta. Por eso se usa solo cuando una lectura suelta deja tiempo sin cubrir.
+
 ### Costo de lectura y huella
 
 | Fuente | Lectura | Notas |
