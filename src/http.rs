@@ -38,6 +38,7 @@ const APP_JS: &str = concat!(
     include_str!("../web/data.js"),
     include_str!("../web/alerts.js"),
     include_str!("../web/trial.js"),
+    include_str!("../web/glance.js"),
     include_str!("../web/live.js"),
 );
 /// Path, type and content of what the page is made of.
@@ -224,6 +225,7 @@ fn look(stream: &mut TcpStream, hub: &Hub, path: &str) -> Option<std::io::Result
     }
     Some(match path {
         "/icon.png" => respond_with(stream, "200 OK", "image/png", "", ICON),
+        "/now.json" => respond(stream, "200 OK", JSON, &hub.now_json()),
         "/sessions" => respond(stream, "200 OK", JSON, &hub.sessions_json()),
         "/version" => {
             let version = format!("{NAME}{}", env!("CARGO_PKG_VERSION"));

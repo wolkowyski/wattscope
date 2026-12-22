@@ -4,7 +4,9 @@ use std::ffi::c_void;
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
-use windows_sys::Win32::Globalization::GetUserDefaultGeoName;
+use windows_sys::Win32::Globalization::{
+    GetLocaleInfoEx, GetUserDefaultGeoName, LOCALE_SCURRENCY, LOCALE_SINTLSYMBOL,
+};
 use windows_sys::Win32::Security::Cryptography::{
     BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
 };
@@ -17,7 +19,8 @@ use windows_sys::Win32::System::Power::{
     CallNtPowerInformation, GetSystemPowerStatus, SYSTEM_POWER_STATUS, SystemExecutionState,
 };
 use windows_sys::Win32::System::Registry::{
-    HKEY, KEY_READ, REG_SZ, RRF_RT_REG_SZ, RegCloseKey, RegEnumValueW, RegGetValueW, RegOpenKeyExW,
+    HKEY, HKEY_CURRENT_USER, KEY_READ, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey,
+    RegEnumValueW, RegGetValueW, RegOpenKeyExW,
 };
 use windows_sys::Win32::System::SystemInformation::{GetLocalTime, GetTickCount};
 use windows_sys::Win32::System::Time::{
@@ -88,10 +91,48 @@ pub fn start_of_day([year, month, day]: [u16; 3]) -> Option<u64> {
     ok.then(|| (ticks / 10_000_000).checked_sub(FROM_1601_TO_1970))?
 }
 
-pub fn start_of_month() -> Option<u64> {
+fn local_time() -> SYSTEMTIME {
     let mut now = SYSTEMTIME::default();
     unsafe { GetLocalTime(&mut now) };
+    now
+}
+
+pub fn start_of_month() -> Option<u64> {
+    let now = local_time();
     start_of_day([now.wYear, now.wMonth, 1])
+}
+
+pub fn start_of_today() -> Option<u64> {
+    let now = local_time();
+    start_of_day([now.wYear, now.wMonth, now.wDay])
+}
+
+/// How the money of a country is written, like "$", if it is the one of this Windows.
+pub fn currency_sign(currency: &str) -> Option<String> {
+    let ask = |what| {
+        let mut text = [0u16; 16];
+        unsafe { GetLocaleInfoEx(std::ptr::null(), what, text.as_mut_ptr(), text.len() as i32) };
+        from_wide(&text)
+    };
+    (ask(LOCALE_SINTLSYMBOL) == currency).then(|| ask(LOCALE_SCURRENCY))
+}
+
+/// Reads a number from the registry of the user.
+pub fn registry_number(key: &str, value: &str) -> Option<u32> {
+    let (key, value) = (wide(key), wide(value));
+    let (mut number, mut size) = (0u32, size_of::<u32>() as u32);
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&raw mut number).cast(),
+            &mut size,
+        )
+    };
+    (rc == 0).then_some(number)
 }
 
 /// The country chosen in Windows, like "AR".

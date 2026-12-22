@@ -327,16 +327,16 @@ impl History {
         (watts.len() >= FEW).then(|| watts[watts.len() / 2])
     }
 
-    /// What everything since a moment has cost, at the price of each time: `prices` tells until when
-    /// each one was valid. Where the outlet is an estimate, its middle counts.
-    pub fn cost(&self, since: u64, prices: &[(u64, f64)]) -> f64 {
+    /// The watt-hours of the outlet since a moment and what they cost, at the price of each time:
+    /// `prices` tells until when each one was valid. Without an estimate, what was measured counts.
+    pub fn spent(&self, since: u64, prices: &[(u64, f64)]) -> [Range; 2] {
         let hours = self.hours.range(since..);
-        let costs = hours.map(|(t, Hour { energy, .. })| {
-            let used = energy.measured - energy.known + energy.outlet.middle();
+        let each = hours.map(|(t, Hour { energy, .. })| {
+            let used = energy.outlet + Range::exact(energy.measured - energy.known);
             let price = prices.iter().find(|(until, _)| t < until);
-            used / 1000.0 * price.map_or(0.0, |(_, price)| *price)
+            [used, used * (price.map_or(0.0, |(_, p)| *p) / 1000.0)]
         });
-        costs.sum()
+        each.fold([Range::default(); 2], |[a, b], [c, d]| [a + c, b + d])
     }
 
     /// The hours from the one of `since` on.
@@ -543,8 +543,8 @@ mod tests {
         for (t, hour) in h.hours.range(..START + 3 * HOUR) {
             some.count(*t, *hour);
         }
-        assert!((some.cost(START, &prices) - (7.0 + 7.1 + 72.0)).abs() < 1e-9);
-        assert!((some.cost(START + HOUR, &prices) - (7.1 + 72.0)).abs() < 1e-9);
+        assert!((some.spent(START, &prices)[1].middle() - (7.0 + 7.1 + 72.0)).abs() < 1e-9);
+        assert!((some.spent(START + HOUR, &prices)[1].middle() - (7.1 + 72.0)).abs() < 1e-9);
     }
 
     #[test]

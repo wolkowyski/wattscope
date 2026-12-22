@@ -45,6 +45,30 @@ pub fn current() -> Lang {
     }
 }
 
+/// A figure as it is written in the current language: `1.234,5` or `1,234.5`.
+pub fn number(value: f64, decimals: usize) -> String {
+    let (group, point) = match current() {
+        Lang::Spanish => (".", ","),
+        Lang::English => (",", "."),
+    };
+    let text = format!("{value:.decimals$}");
+    let (whole, rest) = text.split_once('.').unwrap_or((&text, ""));
+    let digits = whole.trim_start_matches('-').len();
+    let mut out = String::new();
+    for (i, c) in whole.chars().enumerate() {
+        let left = whole.len() - i;
+        if left < digits && left % 3 == 0 {
+            out += group;
+        }
+        out.push(c);
+    }
+    if !rest.is_empty() {
+        out += point;
+        out += rest;
+    }
+    out
+}
+
 /// `format!` in both languages: only the one in use is written.
 #[macro_export]
 macro_rules! say {
@@ -55,4 +79,20 @@ macro_rules! say {
             format!($es)
         }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_figure_follows_the_language() {
+        // Only this test reads the language, so changing it does not disturb the rest.
+        choose(Some(Lang::Spanish));
+        assert_eq!(number(1234567.891, 2), "1.234.567,89");
+        assert_eq!([number(-1234.0, 0), number(999.5, 1)], ["-1.234", "999,5"]);
+        choose(Some(Lang::English));
+        assert_eq!([number(1234.0, 1), number(12.0, 0)], ["1,234.0", "12"]);
+        choose(Some(Lang::Spanish));
+    }
 }

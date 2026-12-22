@@ -9,6 +9,8 @@
 
 mod alerts;
 mod backup;
+mod badge;
+mod browser;
 mod collector;
 mod config;
 mod detail;
@@ -38,6 +40,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+
+use crate::config::Config;
 
 /// The first one is the usual address; the rest are for when another program took it.
 const PORTS: std::ops::Range<u16> = 8787..8797;
@@ -96,26 +100,26 @@ fn main() {
         return port.into_iter().for_each(firewall::allow);
     }
     let background = arg.as_deref() == Some("--background");
+    let data_dir = data_dir();
 
     for port in PORTS {
         let url = format!("http://127.0.0.1:{port}");
         let listener = TcpListener::bind(("127.0.0.1", port)).ok();
         match listener.or_else(|| replace_older(port)) {
             Some(listener) => {
-                let data_dir = data_dir();
                 let first_run = !data_dir.exists();
                 let hub = collector::start(data_dir);
                 std::thread::spawn(move || http::serve(listener, hub, port));
                 std::thread::spawn(move || http::serve_phones(hub, port + PHONES));
                 if !background {
-                    tray::open(&url);
+                    hub.open(&url);
                 }
                 return tray::run(hub, url, first_run);
             }
             None if running_version(port).is_some() => {
                 // Already running: launching it again means the user wants to see it.
                 if !background {
-                    tray::open(&url);
+                    browser::open(&url, Config::load(&data_dir).own_window());
                 }
                 return;
             }

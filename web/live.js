@@ -14,16 +14,17 @@ function render() {
     renderLog();
     renderAuto();
     if (s) { renderSession(s); renderRecords(s); }
-  } else {
+  } else if (page === "pc") {
     renderPlate(s);
     renderTrial();
     renderPhone();
     renderData();
     if (s && !remote) renderEvery(s);
     if (!remote) renderUsual();
+    renderScreens();
   }
-  if (aim) aim.scrollIntoView({ behavior: "instant" });
-  aim = null;
+  aim?.scrollIntoView({ behavior: "instant" });
+  if (performance.now() > aimUntil) aim = null;
 }
 
 /* ---------- live stream ---------- */
@@ -99,6 +100,8 @@ function connect() {
     watchHwinfo(s);
     setText($("bar-watts"), s.measured > 0 ? `${nf0.format(s.measured)} W` : "");
     document.title = s.measured > 0 ? `${nf0.format(s.measured)} W, wattscope` : "wattscope";
+    for (const each of glances) each.update(s);
+    if (document.hidden && mini) moveDisc(1); // the small window goes on when the page is hidden
     if (document.hidden) return;
     // The first batch brings up to 300 samples: draw once, not once per sample.
     cancelAnimationFrame(frame);

@@ -20,13 +20,14 @@ $("told-close").addEventListener("click", () => {
 const options = [...document.querySelectorAll("[data-set]")];
 $("warn-alone").append(...[["", L("No avisar", "Do not warn")], [30, "30 min"], [60, "1 h"], [120, "2 h"], [240, "4 h"]].map(([value, text]) => el("option", { value }, text)));
 function sayOption(section, state, text) {
-  const status = $(`${section}-status`);
+  const status = $(section).querySelector(".set-status");
   status.dataset.state = state;
   setText(status, text);
 }
-const sectionOf = (field) => field.dataset.set === "programs" ? "programs" : "warnings";
+/** What a box that is not ticked, or that is, means: `data-on` and `data-off`, or "on" and nothing. */
+const boxValues = ({ dataset: { on = "on", off = "" } }) => [off, on];
 for (const field of options) field.addEventListener("change", async () => {
-  const section = sectionOf(field), value = field.type === "checkbox" ? field.checked ? "on" : "" : field.value.trim();
+  const section = field.closest("section").id, value = field.type === "checkbox" ? boxValues(field)[Number(field.checked)] : field.value.trim();
   if (!field.validity.valid) return sayOption(section, "error", field.validationMessage);
   sayOption(section, "wait", L("Guardando", "Saving"));
   const error = await saveConfig({ ...meta.config, [field.dataset.set]: value }).then(() => "", reasonOf);
@@ -36,7 +37,8 @@ for (const field of options) field.addEventListener("change", async () => {
 function renderOptions() {
   for (const field of options) {
     const value = meta.config[field.dataset.set] ?? "";
-    if (field.type === "checkbox") field.checked = value === "on";
+    if (field.type === "checkbox") field.checked = value === boxValues(field)[1];
+    else if (field.type === "radio") field.checked = field.value === (meta.window.own ? "own" : "tab");
     else if (field !== document.activeElement) field.value = value;
   }
   setText($("budget-label"), L(`Lo que querés gastar (${currencyInput.value})`, `What you want to spend (${currencyInput.value})`));
@@ -57,7 +59,7 @@ $("notice-try").addEventListener("click", async () => {
 $("programs-forget").addEventListener("click", async () => {
   if (!await ask(L("¿Borrar lo guardado de los programas?", "Delete what is known of the programs?"), L("Se borra qué programas usaste y cuánto gastó la PC con cada uno. El historial y las sesiones quedan.", "Which programs you used and what the PC used with each one are deleted. The history and the sessions stay."), L("Borrar", "Delete"))) return;
   const res = await fetch("/programs/forget", { method: "POST" }).catch(() => null);
-  sayOption("programs", res?.ok ? "ok" : "error", res?.ok ? L("Listo: no queda ningún programa guardado.", "Done: no program is saved.") : res ? await res.text() : NO_ANSWER);
+  sayOption("watching", res?.ok ? "ok" : "error", res?.ok ? L("Listo: no queda ningún programa guardado.", "Done: no program is saved.") : res ? await res.text() : NO_ANSWER);
   programs.key = "";
   loadFronts();
 });

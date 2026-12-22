@@ -34,6 +34,8 @@
   <symbol id="i-lamp" viewBox="0 0 48 48"><path d="M17 33c0-4-6-7-6-15a13 13 0 0 1 26 0c0 8-6 11-6 15zM18 38h12M21 43h6"/></symbol>
   <symbol id="i-fridge" viewBox="0 0 48 48"><rect x="11" y="4" width="26" height="38" rx="3"/><path d="M11 18h26M17 10v4M17 23v7M15 42v3M33 42v3"/></symbol>
   <symbol id="i-air" viewBox="0 0 48 48"><rect x="4" y="9" width="40" height="17" rx="3"/><path d="M11 20h26M14 32c0 4-3 4-3 8M24 32c0 4-3 4-3 8M34 32c0 4-3 4-3 8"/></symbol>
+  <symbol id="i-full" viewBox="0 0 48 48"><path d="M6 17V8h11M31 8h11v9M42 31v9H31M17 40H6v-9"/></symbol>
+  <symbol id="i-mini" viewBox="0 0 48 48"><path d="M42 20V8H6v32h14"/><rect x="25" y="26" width="19" height="14"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 48 48"><path d="M14 37a9 9 0 0 1-1-18 12 12 0 0 1 23-1 9.5 9.5 0 0 1-1 19z"/></symbol>
 </svg>
 <canvas class="ground" id="ground" aria-hidden="true"></canvas>
@@ -96,6 +98,10 @@
           <li><i class="est"></i><span data-en="Estimated">Estimado</span></li>
           <li><i class="none"></i><span data-en="No sensor">Sin sensor</span></li>
         </ul>
+        <div class="edge-do">
+          <button type="button" data-do="mini" title="Mini ventana, siempre a la vista" data-en-title="Small window, always in sight" aria-label="Mini ventana" data-en-aria-label="Small window" hidden><svg class="icon" aria-hidden="true"><use href="#i-mini"/></svg></button>
+          <button type="button" data-do="screen" title="Pantalla completa" data-en-title="Full screen" aria-label="Pantalla completa" data-en-aria-label="Full screen"><svg class="icon" aria-hidden="true"><use href="#i-full"/></svg></button>
+        </div>
       </div>
 
       <div class="notice" id="no-sensors" hidden>
@@ -398,6 +404,7 @@
       <a href="#watching" class="only-pc" data-en="Programs">Programas</a>
       <a href="#warnings" class="only-pc" data-en="Warnings">Avisos</a>
       <a href="#phone" class="only-pc" data-en="On your phone">En tu celular</a>
+      <a href="#screens" class="only-pc" data-en="Other screens">Otras pantallas</a>
       <a href="#data" class="only-pc" data-en="Your data">Tus datos</a>
       <a href="#help" data-en="Help">Ayuda</a>
     </nav>
@@ -585,6 +592,41 @@
         </div>
       </section>
 
+      <section id="screens" class="only-pc" aria-labelledby="screens-title">
+        <div class="title"><h2 id="screens-title" data-en="Other screens">Otras pantallas</h2></div>
+        <div class="card">
+          <fieldset class="group">
+            <legend data-en="Where wattscope opens">Dónde se abre wattscope</legend>
+            <div class="radios">
+              <label class="check"><input type="radio" name="window" value="own" data-set="window"><span data-en="In a window of its own, like any program">En su propia ventana, como cualquier programa</span></label>
+              <label class="check"><input type="radio" name="window" value="tab" data-set="window"><span data-en="In a tab of the browser">En una pestaña del navegador</span></label>
+            </div>
+            <p class="note" id="window-note"></p>
+            <label class="check"><input type="checkbox" data-set="tray" data-on="" data-off="icon"><span data-en="Show the watts on the icon next to the clock">Mostrar los watts en el ícono al lado del reloj</span></label>
+            <p class="set-status" role="status"></p>
+          </fieldset>
+          <fieldset class="group">
+            <legend data-en="Always in sight">Siempre a la vista</legend>
+            <div class="chores">
+              <p><button type="button" data-do="mini" data-en="Small window">Mini ventana</button> <span id="mini-note" data-en="It stays over the rest while you do something else. It does not show over games that take the whole screen for themselves.">Queda arriba de todo mientras hacés otra cosa. No aparece sobre los juegos en pantalla completa exclusiva.</span></p>
+              <p><button type="button" data-do="screen" data-en="Full screen">Pantalla completa</button> <span data-en="For a second monitor, or for an old phone: there it is on the page Now.">Para un segundo monitor o un celular viejo: ahí está en la página Ahora.</span></p>
+            </div>
+          </fieldset>
+          <fieldset class="group">
+            <legend data-en="For your streams">Para tus transmisiones</legend>
+            <p class="note" data-en="In OBS add a “Browser” source with this address, 900 wide and 90 high. The background is transparent.">En OBS agregá una fuente «Navegador» con esta dirección, de 900 de ancho y 90 de alto. El fondo es transparente.</p>
+            <div class="stream" id="stream"></div>
+            <div class="stream-parts" id="stream-parts"></div>
+            <p class="copy"><code id="stream-link"></code><button type="button" data-copy="stream-link" data-en="Copy">Copiar</button></p>
+          </fieldset>
+          <fieldset class="group">
+            <legend data-en="For other programs">Para otros programas</legend>
+            <p class="note" data-en="The reading of now in JSON, for Rainmeter, a script or whatever you like. Only the programs of this PC can read it. <a href='https://github.com/wolkowyski/wattscope#datos-abiertos' target='_blank' rel='noopener noreferrer'>What each figure is</a>, and how to read it from Home Assistant.">La lectura de ahora en JSON, para Rainmeter, un script o lo que quieras. Solo la pueden leer los programas de esta PC. <a href="https://github.com/wolkowyski/wattscope#datos-abiertos" target="_blank" rel="noopener noreferrer">Qué es cada dato</a>, y cómo leerla desde Home Assistant.</p>
+            <p class="copy"><code id="now-link"></code><button type="button" data-copy="now-link" data-en="Copy">Copiar</button></p>
+          </fieldset>
+        </div>
+      </section>
+
       <section id="data" class="only-pc" aria-labelledby="data-title">
         <div class="title"><h2 id="data-title" data-en="Your data">Tus datos</h2></div>
         <div class="card">
@@ -638,6 +680,9 @@
     </div>
   </div>
   </main>
+  <!-- The whole window for a few big figures, on another monitor or on a stream. -->
+  <div class="page" id="screen" data-page="screen" hidden><button type="button" id="screen-out" data-en="Exit">Salir</button></div>
+  <div class="page" id="obs" data-page="obs" hidden></div>
   <dialog id="ask" aria-labelledby="ask-title">
     <h2 id="ask-title"></h2>
     <p id="ask-text"></p>

@@ -2,6 +2,7 @@
 //! The collector keeps them, so the page of the PC and the one of a phone show the same.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::history::Energy;
 use crate::json;
@@ -111,6 +112,12 @@ impl Sessions {
 
     pub fn is_running(&self) -> bool {
         self.running.is_some()
+    }
+
+    /// How long the one that is running has lasted at that Unix time.
+    pub fn running_for(&self, now: Duration) -> Option<Duration> {
+        let start = self.running.as_ref()?.start.0;
+        Some(now.saturating_sub(Duration::from_millis(start as u64)))
     }
 
     pub fn update(

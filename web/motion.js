@@ -7,15 +7,15 @@ const rim = $("rim"), heat = document.querySelector(".heat svg");
 let rimSpeed = 0, rimPos = 0, lastFrame = 0, ticks = 0;
 function moveDisc(seconds) {
   rimPos = (rimPos + rimSpeed * seconds) % RIM; // the pattern repeats on every turn
-  rim.style.transform = `translateX(${(-rimPos / 16).toFixed(3)}rem)`;
+  for (const each of [rim, ...[...glances].map(({ wheel }) => wheel)]) each.style.transform = `translateX(${(-rimPos / 16).toFixed(3)}rem)`;
 }
 setInterval(() => {
   const now = performance.now(), seconds = Math.min(now - lastFrame, 1000) / 1000;
-  const live = document.body.dataset.state === "live" && !document.hidden && onScreen.size > 0;
+  const live = document.body.dataset.state === "live" && !document.hidden && (onScreen.size > 0 || !!onView);
   const smooth = live && document.hasFocus() && !reducedMotion.matches && !trials.running; // the test measures the PC, not this
   if (!smooth && (now - lastFrame < 1000 || !live)) return; // the disc still steps every second
   lastFrame = now;
-  if (onScreen.has("meter")) moveDisc(seconds);
+  if (onScreen.has("meter") || onView) moveDisc(seconds);
   if (!smooth) return;
   // So slow that a few frames are enough: 3 per second for the background and 6 behind the PC.
   if (++ticks % 4 === 0) ground.paint(seconds * 4);

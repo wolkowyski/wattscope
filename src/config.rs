@@ -6,7 +6,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::alerts::Limits;
-use crate::lang::Lang;
+use crate::browser;
+use crate::lang::{self, Lang};
 use crate::psu::Psu;
 use crate::say;
 use crate::win::{random, start_of_day};
@@ -132,6 +133,9 @@ fn is_day(text: &str) -> bool {
 /// Of the settings that are only a yes.
 const ON: &str = "on";
 
+const WINDOWS: [(&str, bool); 2] = [("own", true), ("tab", false)];
+const PLAIN_ICON: &str = "icon";
+
 /// What the page asks for instead of a key, to get a new one.
 const NEW_KEY: &str = "new";
 const KEY_LENGTH: usize = 16;
@@ -177,6 +181,10 @@ pub struct Config {
     /// The files of the ones that begin a session by themselves, in lower case.
     pub auto: Vec<String>,
     pub limits: Limits,
+    /// The page opens in a window of its own, or in a tab. Without an answer, it depends on the browser.
+    pub window: Option<bool>,
+    /// The icon next to the clock is the one of the program, and not the watts.
+    pub plain_icon: bool,
     /// The key that lets phones in. Without it, nothing outside this PC can connect.
     pub phone: Option<String>,
 }
@@ -268,6 +276,8 @@ impl Config {
                     let budget = Some(number(name, 0.0, 1e9)?);
                     config.limits.budget = budget.filter(|b| *b > 0.0);
                 }
+                "window" => config.window = Some(pick(&WINDOWS, value).ok_or_else(unknown)?),
+                "tray" => config.plain_icon = value == PLAIN_ICON,
                 "phone" if value == NEW_KEY => config.phone = Some(new_key()),
                 "phone" => {
                     let valid = value.len() == KEY_LENGTH
@@ -326,6 +336,19 @@ impl Config {
         Some(until.chain([(u64::MAX, current)]).collect())
     }
 
+    /// Which money the prices are in.
+    pub fn currency(&self) -> &str {
+        let usual = match lang::current() {
+            Lang::Spanish => "ARS",
+            Lang::English => "USD",
+        };
+        self.currency.as_deref().unwrap_or(usual)
+    }
+
+    pub fn own_window(&self) -> bool {
+        self.window.unwrap_or_else(browser::prefers_own_window)
+    }
+
     pub fn without_key(&self) -> Self {
         Self {
             phone: None,
@@ -379,6 +402,11 @@ impl Config {
             ("warn_alone", number(self.limits.alone)),
             ("warn_resting", on(self.limits.resting)),
             ("budget", number(self.limits.budget)),
+            (
+                "window",
+                self.window.map_or("", |own| id_of(&WINDOWS, own)).into(),
+            ),
+            ("tray", if self.plain_icon { PLAIN_ICON } else { "" }.into()),
             ("phone", self.phone.clone().unwrap_or_default()),
         ];
         rest.into_iter().chain(looks).collect()
@@ -430,7 +458,7 @@ mod tests {
                     cooler=water\nfans=System 1|3|top|1;System 1|2|rear|1;|6|side|0\n\
                     every=5\nlang=en\ntariff=112.5\nold_tariffs=2026-10-01|80;2026-12-01|98.5\ncurrency=ARS\n\
                     programs=on\nauto=cs2.exe|game two.exe\nhot_cpu=90\nhot_gpu=84.5\nwarn_alone=60\nwarn_resting=on\nbudget=12000\n\
-                    phone=abcdefgh23456789\n\
+                    window=own\ntray=icon\nphone=abcdefgh23456789\n\
                     radiator=side\ncase=dual\nboard=matx\nskin=white\nlights=#2fa8ff\n";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.text(), text);
@@ -442,7 +470,7 @@ mod tests {
             Config::default().text(),
             "psu=\npsu_w=\ngpu_w=\nplug=\nplug_ip=\n\
              cooler=\nfans=\nevery=1\nlang=\ntariff=\nold_tariffs=\ncurrency=\n\
-             programs=\nauto=\nhot_cpu=\nhot_gpu=\nwarn_alone=\nwarn_resting=\nbudget=\nphone=\n\
+             programs=\nauto=\nhot_cpu=\nhot_gpu=\nwarn_alone=\nwarn_resting=\nbudget=\nwindow=\ntray=\nphone=\n\
              radiator=\ncase=\nboard=\nskin=\nlights=\n"
         );
     }
@@ -545,6 +573,7 @@ cooler=water"
             "hot_cpu=900",
             "warn_alone=1",
             "budget=-5",
+            "window=door",
             "phone=short",
             "phone=ABCDEFGH23456789",
             "nonsense",

@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::alerts::{self, Alerts, Moment, Notice};
 use crate::backup;
+use crate::browser;
 use crate::config::{Config, PlugKind};
 use crate::detail::Detail;
 use crate::estimate::{self, Range};
@@ -28,9 +29,9 @@ use crate::session::Sessions;
 use crate::sources::{
     CpuEnergyMeter, CpuReading, DiskActivity, Hwinfo, HwinfoReading, HwinfoState, Nvml,
 };
-use crate::trend::Watts;
+use crate::trend::{Heat, Watts};
 use crate::trial::{Seen, Trials};
-use crate::win::{clock_skew, country, is_alone, on_battery, start_of_month};
+use crate::win::{clock_skew, country, is_alone, on_battery, start_of_month, start_of_today};
 
 const SAMPLES: usize = 300;
 /// The shortest time between two readings: rates mean nothing over less.
@@ -129,6 +130,28 @@ impl Reading {
             None => total.map(|_| small.iter().filter_map(middle).sum()),
         };
         [middle(&self.cpu), gpus, middle(&self.ram), rest]
+    }
+
+    /// The beginning of `Hub::now_json`.
+    fn brief(&self, now: u64, watts: f64, outlet: Option<Range>, heat: &Heat) -> String {
+        let part = |part: Part, celsius: Option<f64>| {
+            let watts = json::number(part.range().map(Range::middle), 1);
+            let measured = matches!(part, Part::Measured(..));
+            let celsius = json::number(celsius, 0);
+            format!(r#"{{"watts":{watts},"measured":{measured},"celsius":{celsius}}}"#)
+        };
+        let gpus = self.gpus.iter().copied();
+        let gpu = gpus.reduce(|a, b| match (a, b) {
+            (Part::Measured(a, from), Part::Measured(b, _)) => Part::Measured(a + b, from),
+            _ => Part::estimated([a, b].iter().filter_map(|p| p.range())),
+        });
+        let outlet = outlet.map_or("null".into(), |r| format!("[{:.1},{:.1}]", r.lo, r.hi));
+        format!(
+            r#""time":{now},"watts":{watts:.1},"outlet":{outlet},"cpu":{},"gpu":{},"ram":{},"#,
+            part(self.cpu, heat[0]),
+            part(gpu.unwrap_or(Part::Unknown), heat[1]),
+            part(self.ram, self.hwinfo.ram_temp()),
+        )
     }
 
     /// What was used since the last reading, `seconds` ago.
@@ -364,13 +387,15 @@ impl Sensors {
             let watts = json::number(Some(p.rated_w), 0);
             format!(r#"{{"name":{name},"source":{source},"watts":{watts},"curve":{curve}}}"#)
         });
+        let (able, own) = (browser::has_own_window(), config.own_window());
+        let window = format!(r#"{{"able":{able},"own":{own}}}"#);
         let config = config.entries();
         let config: Vec<String> = config
             .iter()
             .map(|(k, v)| format!("{}:{}", json::text(k), json::text(v)))
             .collect();
         format!(
-            r#"{{"version":{},"history":{edition},"lang":{},"cpu":{},"gpus":{},"gpu_needs_limit":{},"board":{},"portable":{},"country":{},"ram":{},"disks":{},"tiers":{},"psu":{psu},"config":{{{}}}}}"#,
+            r#"{{"version":{},"history":{edition},"lang":{},"cpu":{},"gpus":{},"gpu_needs_limit":{},"board":{},"portable":{},"country":{},"ram":{},"disks":{},"tiers":{},"psu":{psu},"window":{window},"config":{{{}}}}}"#,
             json::text(env!("CARGO_PKG_VERSION")),
             json::text(lang::current().id()),
             json::text_or_null(cpu_name().as_deref()),
@@ -459,11 +484,24 @@ struct State {
     seen: Seen,
     /// There is a video card to test.
     has_gpu: bool,
+    /// The part of `now_json` that changes with each reading.
+    brief: String,
     /// Latest smart plug reading and when it arrived.
     outlet: Option<(f64, Instant)>,
     plug_error: Option<String>,
-    /// Best measured total of the latest sample.
-    watts: f64,
+}
+
+/// What the icon next to the clock can say.
+pub struct Summary {
+    /// Best measured total, and what the outlet gives meanwhile.
+    pub watts: f64,
+    pub outlet: Option<Range>,
+    /// The watt-hours of today at the outlet, and their cost if there is a price.
+    pub energy: Range,
+    pub cost: Option<Range>,
+    /// How long the session that is running has lasted.
+    pub session: Option<Duration>,
+    pub testing: bool,
 }
 
 /// Worked out every few minutes: it is a month of hours.
@@ -481,7 +519,7 @@ impl Usual {
         Self {
             quietest: history.quietest(now),
             alone: history.usual_alone(now),
-            spent: prices.map(|(prices, since)| history.cost(since, &prices)),
+            spent: prices.map(|(prices, since)| history.spent(since, &prices)[1].middle()),
         }
     }
 }
@@ -527,9 +565,9 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
             trials: (1, Trials::load(&data_dir)),
             seen: Seen::default(),
             has_gpu: false,
+            brief: String::new(),
             outlet: None,
             plug_error: None,
-            watts: 0.0,
         }),
         updated: Condvar::new(),
         saved: Condvar::new(),
@@ -551,8 +589,67 @@ impl Hub {
         Watching(self, from_phone)
     }
 
-    pub fn watts(&self) -> f64 {
-        self.state.lock().unwrap().watts
+    pub fn summary(&self) -> Summary {
+        let s = self.state.lock().unwrap();
+        let prices = s.config.prices();
+        let today = start_of_today().unwrap_or(u64::MAX);
+        let [energy, cost] = s
+            .history
+            .spent(today, prices.as_deref().unwrap_or_default());
+        Summary {
+            watts: s.seen.watts,
+            outlet: s.seen.outlet,
+            energy,
+            cost: prices.map(|_| cost),
+            session: s.sessions.1.running_for(unix_time()),
+            testing: s.trials.1.is_running(),
+        }
+    }
+
+    /// What other programs of this PC, or of the house with the key, can read:
+    /// `{"time", "watts", "outlet", "cpu", "gpu", "ram", "today", "month", "currency"}`.
+    pub fn now_json(&self) -> String {
+        let s = self.state.lock().unwrap();
+        let prices = s.config.prices();
+        let since = |start: Option<u64>| {
+            let (start, prices) = (start?, prices.as_deref().unwrap_or_default());
+            let [energy, cost] = s.history.spent(start, prices);
+            let ends = |r: Range, digits| format!("[{:.digits$},{:.digits$}]", r.lo, r.hi);
+            let cost = if prices.is_empty() {
+                "null".into()
+            } else {
+                ends(cost, 2)
+            };
+            Some(format!(r#"{{"wh":{},"cost":{cost}}}"#, ends(energy, 1)))
+        };
+        let [today, month] =
+            [start_of_today(), start_of_month()].map(|start| since(start).unwrap_or("null".into()));
+        format!(
+            r#"{{{}"today":{today},"month":{month},"currency":{}}}"#,
+            s.brief,
+            json::text(s.config.currency())
+        )
+    }
+
+    /// Opens the page as the user prefers.
+    pub fn open(&self, url: &str) {
+        let config = self.state.lock().unwrap().config.clone();
+        browser::open(url, config.own_window());
+    }
+
+    /// Changes something from outside the page.
+    pub fn change_config(&self, change: impl FnOnce(&mut Config)) {
+        let mut config = self.state.lock().unwrap().config.clone();
+        change(&mut config);
+        let _ = self.save_config(&config.text()); // it was valid, and the disk can wait
+    }
+
+    pub fn currency(&self) -> String {
+        self.state.lock().unwrap().config.currency().into()
+    }
+
+    pub fn plain_icon(&self) -> bool {
+        self.state.lock().unwrap().config.plain_icon
     }
 
     /// Saves the last minutes before the program closes.
@@ -848,6 +945,7 @@ fn sampler(hub: &Hub) {
             heat,
             failed: load.as_ref().is_some_and(Load::failed),
         };
+        s.brief = reading.brief(now.as_secs(), best, s.seen.outlet, &heat);
         let testing = s.trials.1.is_running();
         s.trials.1.follow(&s.seen);
         if testing {
@@ -868,7 +966,6 @@ fn sampler(hub: &Hub) {
                 s.usual = Usual::of(&s.history, &config, at);
             }
         }
-        s.watts = best;
         s.seq += 1;
         let seq = s.seq;
         if let Some(open) = &open {

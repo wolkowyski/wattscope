@@ -1,13 +1,15 @@
 /* ---------- pages ---------- */
 // There is one address and three pages: what goes after the # says which one, or which section of
 // one of them. All of them share the same readings, so changing page asks for nothing.
-const SLUGS = { ahora: "now", now: "now", historial: "history", history: "history", "tu-pc": "pc", "your-pc": "pc" };
+const SLUGS = { ahora: "now", now: "now", historial: "history", history: "history", "tu-pc": "pc", "your-pc": "pc", pantalla: "screen", screen: "screen", obs: "obs" };
 const pages = new Map([...document.querySelectorAll("[data-page]")].map((node) => [node.dataset.page, node]));
 const menu = $("menu");
-let page = "", aim = null; // `aim`: the section to go to when there is something in it
+let page = "", aim = null, aimUntil = 0; // `aim`: the section to go to, while what comes before it is still filling up
+for (const type of ["wheel", "pointerdown", "keydown"]) addEventListener(type, () => { aim = null; }, { passive: true });
 /** The mark that slides under the current page. */
 function markPage() {
   const a = menu.querySelector("[aria-current]");
+  if (!a) return;
   menu.style.setProperty("--mark-x", `${a.offsetLeft}px`);
   menu.style.setProperty("--mark-w", `${a.offsetWidth}px`);
 }
@@ -15,20 +17,24 @@ function showPage(name) {
   page = name;
   for (const [each, node] of pages) node.hidden = each !== name;
   for (const a of menu.children) a.toggleAttribute("aria-current", a.dataset.to === name);
-  menu.querySelector("[aria-current]").setAttribute("aria-current", "page");
+  menu.querySelector("[aria-current]")?.setAttribute("aria-current", "page");
   markPage();
+  showGlance(name);
 }
 /** Opens the page of a section, if it is in another one, and goes there. */
 function goTo(section) {
   const name = section.closest("[data-page]").dataset.page;
-  if (name !== page) showPage(name);
+  if (name !== page) {
+    showPage(name);
+    aim = section;
+    aimUntil = performance.now() + (meta ? 1500 : 5000);
+  }
   section.scrollIntoView();
   if (meta) render();
 }
 function route() {
-  const hash = location.hash.slice(1), section = hash && !(hash in SLUGS) && $(hash);
+  const hash = location.hash.slice(1).split(":")[0], section = hash && !(hash in SLUGS) && $(hash); // after the colon, what to show on a stream
   if (section && section.closest("[data-page]")) {
-    if (!meta) aim = section;
     return goTo(section);
   }
   showPage(SLUGS[hash] ?? "now");
