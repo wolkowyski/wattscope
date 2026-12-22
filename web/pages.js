@@ -1,19 +1,21 @@
 /* ---------- pages ---------- */
 // There is one address and three pages: what goes after the # says which one, or which section of
 // one of them. All of them share the same readings, so changing page asks for nothing.
-const SLUGS = { ahora: "now", now: "now", historial: "history", history: "history", "tu-pc": "pc", "your-pc": "pc", pantalla: "screen", screen: "screen", obs: "obs" };
+const SLUGS = { ahora: "now", now: "now", historial: "history", history: "history", "tu-pc": "pc", "your-pc": "pc", pantalla: "screen", screen: "screen", obs: "obs", bienvenida: "hello", welcome: "hello" };
 const pages = new Map([...document.querySelectorAll("[data-page]")].map((node) => [node.dataset.page, node]));
 const menu = $("menu");
-let page = "", aim = null, aimUntil = 0; // `aim`: the section to go to, while what comes before it is still filling up
+let page = "", waiting = false, aim = null, aimUntil = 0; // `aim`: the section to go to, while what comes before it is still filling up
 for (const type of ["wheel", "pointerdown", "keydown"]) addEventListener(type, () => { aim = null; }, { passive: true });
 /** The mark that slides under the current page. */
 function markPage() {
   const a = menu.querySelector("[aria-current]");
-  if (!a) return;
+  if (!a) return menu.style.setProperty("--mark-w", 0);
   menu.style.setProperty("--mark-x", `${a.offsetLeft}px`);
   menu.style.setProperty("--mark-w", `${a.offsetWidth}px`);
 }
 function showPage(name) {
+  if (remote && name === "hello") name = "now"; // it is about setting up this PC
+  if (page === "hello" && name !== page) leaveHello();
   page = name;
   for (const [each, node] of pages) node.hidden = each !== name;
   for (const a of menu.children) a.toggleAttribute("aria-current", a.dataset.to === name);
@@ -39,9 +41,19 @@ function route() {
   if (section && section.closest("[data-page]")) {
     return goTo(section);
   }
+  // Who opens it for the first time sees the welcome, and the settings say who that is.
+  if (!hash && !remote && !meta && !localStorage.getItem("wattscope.welcomed")) { waiting = true; return; }
   showPage(SLUGS[hash] ?? "now");
   scrollTo({ top: 0, behavior: "instant" });
   if (meta) render();
+}
+/** Once the settings are here: somebody new goes to the welcome, unless the address asks for something else. */
+function greet() {
+  waiting = false;
+  if (!remote && meta.config.welcome !== "done" && !location.hash) {
+    window.history.replaceState(null, "", L("#bienvenida", "#welcome"));
+    showPage("hello");
+  } else if (!page) route();
 }
 addEventListener("hashchange", route);
 addEventListener("resize", markPage);

@@ -15,6 +15,8 @@ function render() {
     renderLog();
     renderAuto();
     if (s) { renderSession(s); renderRecords(s); }
+  } else if (page === "hello") {
+    renderHello(s);
   } else if (page === "pc") {
     renderPlate(s);
     renderTrial();
@@ -54,7 +56,7 @@ function connect() {
   events.addEventListener("meta", (e) => {
     const fresh = JSON.parse(e.data);
     if (meta && meta.version !== fresh.version) return location.reload(); // updated meanwhile
-    const replaced = meta && meta.history !== fresh.history;
+    const replaced = meta && meta.history !== fresh.history, first = !meta;
     if (unsaved) Object.assign(fresh.config, unsaved); // chosen on the drawing and still on its way
     if (remote) { /* each phone keeps its own language */ }
     else if (!fresh.config.lang) {
@@ -64,10 +66,13 @@ function connect() {
       localStorage.setItem("wattscope.lang", fresh.lang);
       return location.reload();
     }
+    if (fresh.config.welcome === "done") localStorage.setItem("wattscope.welcomed", "yes"); // from now on, without waiting to know
+    else localStorage.removeItem("wattscope.welcomed");
     const switched = meta?.config.programs !== fresh.config.programs;
     meta = fresh;
     setText($("version"), meta.version);
     takeRates();
+    if (first) greet();
     renderForm();
     renderOptions();
     document.documentElement.classList.toggle("control", canControl());
@@ -112,6 +117,7 @@ function connect() {
     frame = requestAnimationFrame(render);
   };
   events.onerror = async () => {
+    if (waiting) { waiting = false; showPage("now"); }
     setStatus("lost", L("Sin conexión", "Not connected"), remote ? L("La PC no responde: puede estar apagada, suspendida o en otra red.", "The PC does not answer: it may be off, asleep or on another network.")
       : L("wattscope está cerrado. Abrilo y se reconecta solo.", "wattscope is closed. Open it and this page will reconnect."));
     document.title = L("wattscope, sin conexión", "wattscope, not connected");

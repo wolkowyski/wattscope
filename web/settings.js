@@ -164,7 +164,7 @@ async function askDoor() {
   } catch { /* the status at the top already says that wattscope is closed */ }
   renderPhone();
 }
-if (!remote) setInterval(() => { if (!document.hidden && onScreen.has("phone")) askDoor(); }, 3000);
+if (!remote) setInterval(() => { if (!document.hidden && (onScreen.has("phone") || onScreen.has("hello-phone"))) askDoor(); }, 3000);
 async function setPhone(value) {
   phoneError = await saveConfig({ ...meta.config, phone: value }).then(() => "", reasonOf);
   phoneAsked = Date.now();
@@ -180,10 +180,28 @@ async function askWindows() {
   phoneError = res?.ok ? "" : res ? await res.text() : NO_ANSWER;
   await askDoor();
 }
+/** What the drawing of the phone shows, the address that it opens and what stands in the way: Windows (`shut`) or another program (`stuck`). */
+function phoneScreen() {
+  const key = meta.config.phone, link = away ? door?.away : door?.home, screen = [];
+  const stuck = !!key && door?.open === false && Date.now() - phoneAsked > 5000;
+  const shut = !!key && !away && door?.open && (door.firewall === "closed" || door.firewall === "public") && door.firewall;
+  if (!key) screen.push(L("Apagado", "Off"));
+  else if (stuck) screen.push(L("No se pudo abrir: otro programa usa ese puerto. Se vuelve a intentar solo.", "It could not be opened: another program uses that port. It tries again by itself."));
+  else if (shut) screen.push(shut === "public" ? L("La red figura como pública", "The network is set as public") : L("Falta el permiso de Windows", "The permission of Windows is missing"));
+  else if (!door?.open) screen.push(L("Abriendo la conexión", "Opening the connection"));
+  else if (!link) screen.push(away ? L("Falta conectar Tailscale", "Tailscale is not connected") : L("La PC no está en ninguna red", "The PC is not on any network"));
+  else {
+    const rows = qrCode(`${link}#${key}`), edge = rows.length + 8; // with the blank border that readers need
+    screen.push(svg("svg", { class: "qr", viewBox: `-4 -4 ${edge} ${edge}`, role: "img", "aria-label": L("Código para entrar desde el teléfono", "Code to come in from the phone"), "shape-rendering": "crispEdges" },
+      svg("path", { d: rows.flatMap((row, y) => row.map((dark, x) => dark ? `M${x} ${y}h1v1h-1z` : "")).join("") })),
+      el("span", {}, link.replace(/^http:\/\/|\/$/g, "")), el("b", {}, key.match(/.{4}/g).join("-")));
+  }
+  if (!screen.some((node) => node instanceof SVGElement)) screen.unshift(svg("svg", { class: "icon sign", "aria-hidden": "true" }, svg("use", { href: key ? "#i-lock" : "#i-outlet" })));
+  return { nodes: screen, link, shut, stuck };
+}
 function renderPhone() {
   if (remote || !meta) return;
-  const key = meta.config.phone, link = away ? door?.away : door?.home, control = meta.config.phone_control === "on";
-  const stuck = !!key && door?.open === false && Date.now() - phoneAsked > 5000;
+  const key = meta.config.phone, control = meta.config.phone_control === "on", { nodes, link, shut, stuck } = phoneScreen();
   const now = JSON.stringify([key, door, away, control, stuck, phoneError, asking, door?.devices?.map(({ since }) => momentSince(since))]);
   if (now === phoneDrawn) return;
   phoneDrawn = now;
@@ -196,14 +214,13 @@ function renderPhone() {
   const keep = L("Si querés, elegí «Agregar a la pantalla de inicio» en el navegador: queda como una app.", "If you like, choose “Add to home screen” in the browser: it stays like an app.");
   /** How what the phone sees travels: with a lock, or without it. */
   const travels = (safe, text) => { const p = el("p", { className: "travels" }, icon(safe ? "lock" : "open"), el("span", {}, text)); p.dataset.safe = safe; return p; };
-  const text = [], screen = [];
+  const text = [];
   if (!key) {
     text.push(el("p", {}, L("Mirá desde el teléfono cuánto gasta la PC, sus temperaturas y cómo va la sesión. Sirve para dejarla trabajando y saber qué pasa. Desde ahí se mira, y nada más, salvo que vos dejes manejar las sesiones.", "See on your phone how much the PC uses, its temperatures and how the session goes. It is for leaving it at work and knowing what happens. From there you can look, and nothing else, unless you let it control the sessions.")),
       travels(false, L("En tu casa los datos van por el wifi sin cifrar: quien ya esté dentro de tu red podría verlos, y también la clave. Son los consumos, las temperaturas y los nombres de tus partes y sesiones; nunca archivos ni contraseñas.", "At home the data goes over the wifi without encryption: somebody who is already in your network could see it, and the key too. It is the consumption, the temperatures and the names of your parts and sessions; never files or passwords.")),
       travels(true, L("Fuera de casa va por Tailscale, que lo cifra de punta a punta. En tu casa también lo podés usar así.", "Away from home it goes through Tailscale, which encrypts it from end to end. You can use it like that at home too.")),
       act("on", L("Activar", "Turn on"), () => setPhone("new"), "primary"),
       note(L("Está apagado: nadie puede entrar. Si al activarlo Windows pregunta por la red, aceptá para las redes privadas.", "It is off: nobody can come in. If Windows asks about the network when you turn it on, accept for private networks.")));
-    screen.push(L("Apagado", "Off"));
   } else {
     const choice = el("fieldset", { className: "choice" }, el("legend", { className: "sr" }, L("Desde dónde", "Where from")), ...[[false, L("En casa", "At home")], [true, L("Fuera de casa", "Away from home")]].map(([value, name]) => {
       const input = el("input", { type: "radio", name: "away", checked: value === away });
@@ -212,7 +229,6 @@ function renderPhone() {
       return el("label", {}, input, el("span", {}, name));
     }));
     text.push(choice);
-    const shut = !away && door?.open && (door.firewall === "closed" || door.firewall === "public") && door.firewall;
     if (shut === "public") {
       const settings = el("a", { href: "ms-settings:network" }, L("configuración de red", "network settings"));
       text.push(el("p", {}, el("b", {}, L("Windows tiene esta red como pública", "Windows has this network as public")), L(" y en las públicas no deja entrar a nadie. Si es la de tu casa, abrí la ", " and lets nobody in on those. If it is the one of your home, open the "), settings, L(", entrá a las propiedades de tu conexión y elegí «Red privada».", ", go to the properties of your connection and choose “Private network”.")));
@@ -235,21 +251,10 @@ function renderPhone() {
       el("p", { className: "save" }, act("new", L("Cambiar la clave", "Change the key"), () => setPhone("new")), act("off", L("Apagar", "Turn off"), () => setPhone(""))),
       ...(shut ? [] : [note(away ? L("Tailscale es un servicio de otra empresa, gratis para uso personal. Une tus equipos en una red privada y cifrada: no hay que abrir nada en el router ni publicar la PC en internet.", "Tailscale is a service of another company, free for personal use. It joins your devices in a private, encrypted network: nothing has to be opened in the router and the PC is not published on the internet.")
         : L("¿No carga? Fijate que el teléfono no esté en la red de invitados, que suele estar separada, ni usando una VPN. Cambiar la clave deja afuera a los teléfonos que ya entraron.", "It does not load? Check that the phone is not on the guest network, which is usually apart, nor using a VPN. Changing the key keeps out the phones that already came in."))]));
-    if (stuck) screen.push(L("No se pudo abrir: otro programa usa ese puerto. Se vuelve a intentar solo.", "It could not be opened: another program uses that port. It tries again by itself."));
-    else if (shut) screen.push(shut === "public" ? L("La red figura como pública", "The network is set as public") : L("Falta el permiso de Windows", "The permission of Windows is missing"));
-    else if (!door?.open) screen.push(L("Abriendo la conexión", "Opening the connection"));
-    else if (!link) screen.push(away ? L("Falta conectar Tailscale", "Tailscale is not connected") : L("La PC no está en ninguna red", "The PC is not on any network"));
-    else {
-      const rows = qrCode(`${link}#${key}`), edge = rows.length + 8; // with the blank border that readers need
-      screen.push(svg("svg", { class: "qr", viewBox: `-4 -4 ${edge} ${edge}`, role: "img", "aria-label": L("Código para entrar desde el teléfono", "Code to come in from the phone"), "shape-rendering": "crispEdges" },
-        svg("path", { d: rows.flatMap((row, y) => row.map((dark, x) => dark ? `M${x} ${y}h1v1h-1z` : "")).join("") })),
-        el("span", {}, link.replace(/^http:\/\/|\/$/g, "")), el("b", {}, key.match(/.{4}/g).join("-")));
-    }
   }
   if (phoneError) text.push(el("p", { role: "alert" }, phoneError));
-  if (!screen.some((node) => node instanceof SVGElement)) screen.unshift(svg("svg", { class: "icon sign", "aria-hidden": "true" }, svg("use", { href: key ? "#i-lock" : "#i-outlet" })));
   $("phone-text").replaceChildren(...text);
-  $("handset").replaceChildren(...screen);
+  $("handset").replaceChildren(...nodes);
   if (focused) $("phone-text").querySelector(`[data-act="${focused}"]`)?.focus();
 }
 

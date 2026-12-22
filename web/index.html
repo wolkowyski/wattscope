@@ -42,13 +42,13 @@
 <canvas class="ground" id="ground" aria-hidden="true"></canvas>
 <div class="wrap">
   <header>
-    <h1 class="brand">
+    <h1 class="brand"><a href="#bienvenida" data-en-href="#welcome" title="Ver la bienvenida" data-en-title="See the welcome">
       <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round">
         <rect x="3" y="3" width="42" height="42" rx="10" stroke-width="4"/>
         <path d="M19 13 14 22M29 13 34 22M24 29v8" stroke-width="5"/>
       </svg>
       wattscope
-    </h1>
+    </a></h1>
     <nav id="menu" aria-label="Páginas" data-en-aria-label="Pages">
       <a href="#ahora" data-en-href="#now" data-to="now" data-en="Now">Ahora</a>
       <a href="#historial" data-en-href="#history" data-to="history" data-en="History">Historial</a>
@@ -92,6 +92,97 @@
   <div class="alert" id="trial-alert" role="status" hidden>
     <p id="trial-alert-text"></p>
     <button type="button" class="danger only-pc" data-trial-stop data-en="Stop">Parar</button>
+  </div>
+
+  <!-- What somebody new sees first: what it does, where each figure comes from and how to get more of them. -->
+  <div class="page hello only-pc" id="hello" data-page="hello" hidden>
+    <div class="tour" id="tour">
+      <div class="tour-pc" id="hello-stage" aria-hidden="true"><canvas id="hello-pc"></canvas></div>
+      <div class="tour-text">
+        <section class="stop first" id="hello-first" data-look="whole" aria-labelledby="hello-title">
+          <h2 id="hello-title"><b class="hello-watts" id="hello-watts"></b> <span id="hello-say"></span></h2>
+          <p data-en="wattscope measures what each part of your PC uses and turns it into money. It needs no account, everything stays on this PC, and what cannot be measured is told as it is.">wattscope mide lo que usa cada parte de tu PC y lo pasa a plata. No pide cuenta, todo queda en esta PC, y lo que no se puede medir lo dice.</p>
+          <p class="save"><a class="button primary" href="#hello-cpu" id="hello-go" data-en="Take the tour">Hacer el recorrido</a> <a class="button plain-link" href="#ahora" data-en-href="#now" data-en="Go straight to the figures">Ir directo a los datos</a></p>
+        </section>
+        <section class="stop" id="hello-cpu" data-look="cpu" aria-labelledby="hello-cpu-title">
+          <h3 id="hello-cpu-title" data-en="Windows measures the processor">El procesador lo mide Windows</h3>
+          <p data-en="Windows 11 has an energy meter, <b>Windows Energy Meter</b>, that reads the counter that the processor itself keeps inside. It gives the watts of all of it and of each core, without administrator permissions.">Windows 11 trae un medidor de energía, <b>Windows Energy Meter</b>, que lee el contador que el propio procesador lleva adentro. Da los watts del total y de cada núcleo, sin permisos de administrador.</p>
+          <p class="hello-live" data-live="cpu"></p>
+        </section>
+        <section class="stop" id="hello-gpu" data-look="gpu0" aria-labelledby="hello-gpu-title">
+          <h3 id="hello-gpu-title" data-en="Its driver measures the video card">La placa de video la mide su driver</h3>
+          <p data-en="If it is an NVIDIA one, wattscope asks <b>NVML</b>, which comes with the driver. With other brands it is estimated: the share of its limit that Windows reports, times the limit that you fill in.">Si es NVIDIA, wattscope le pregunta a <b>NVML</b>, que viene con el driver. Con otras marcas se estima: el porcentaje de su límite que informa Windows, por el límite que cargás vos.</p>
+          <p class="hello-live" data-live="gpu"></p>
+        </section>
+        <section class="stop" id="hello-more" data-look="apart" aria-labelledby="hello-more-title">
+          <h3 id="hello-more-title" data-en="HWiNFO sees what Windows does not">HWiNFO ve lo que Windows no</h3>
+          <p data-en="The watts of DDR5 memory, the temperatures of the processor, the disks and the motherboard, and how fast the fans and the pump spin. It is another program, free for personal use, and here below is how to set it up. Without it wattscope works all the same, with fewer figures.">Los watts de la memoria DDR5, las temperaturas del procesador, de los discos y de la placa madre, y a cuánto giran los ventiladores y la bomba. Es otro programa, gratis para uso personal, y más abajo está cómo ponerlo. Sin él, wattscope anda igual, con menos datos.</p>
+          <p class="hello-live" data-live="hwinfo"></p>
+        </section>
+        <section class="stop" id="hello-rest" data-look="apart" aria-labelledby="hello-rest-title">
+          <h3 id="hello-rest-title" data-en="What nobody measures is estimated, and it shows">Lo que nadie mide se estima, y se nota</h3>
+          <p data-en="Disks, fans and motherboards have no meter. They are worked out with published figures and always come with their margin, after a ≈. Each kind of figure has its line, on every drawing:">Los discos, los ventiladores y la placa madre no tienen medidor. Se calculan con datos publicados y siempre van con su margen, después de un ≈. Cada tipo de dato tiene su línea, en todos los dibujos:</p>
+          <ul class="key"><li><i></i><span data-en="Measured">Medido</span></li><li><i class="est"></i><span data-en="Estimated">Estimado</span></li><li><i class="none"></i><span data-en="No sensor">Sin sensor</span></li></ul>
+          <p class="hello-live" data-live="rest"></p>
+        </section>
+        <section class="stop" id="hello-psu" data-look="psu" aria-labelledby="hello-psu-title">
+          <h3 id="hello-psu-title" data-en="And the supply keeps a part for itself">Y la fuente se queda con una parte</h3>
+          <p data-en="Between the outlet and the parts, the power supply loses energy as heat. With its model it is known how much, because the 80 PLUS laboratory already measured it. If you have a Shelly or Tasmota smart plug, the total stops being an estimate.">Entre el enchufe y las partes, la fuente pierde energía en calor. Con su modelo se sabe cuánta, porque el laboratorio de 80 PLUS ya la midió. Si tenés un enchufe inteligente Shelly o Tasmota, el total deja de ser una estimación.</p>
+          <p class="hello-live" data-live="outlet"></p>
+        </section>
+      </div>
+    </div>
+
+    <section id="hwinfo" aria-labelledby="hwinfo-title">
+      <div class="title"><h2 id="hwinfo-title" data-en="Add HWiNFO in four steps">Sumá HWiNFO en cuatro pasos</h2></div>
+      <p class="plain" data-en="It takes about three minutes and it is optional. The names go in English because that is how HWiNFO shows them.">Lleva unos tres minutos y es opcional. Los nombres van en inglés porque HWiNFO los muestra así.</p>
+      <ol class="steps">
+        <li>
+          <div><h3 data-en="Download it from its official page">Descargalo de su página oficial</h3>
+            <p data-en="The installer leaves it in the Start menu. The portable one is a ZIP: you unpack it and open it, without installing anything. Both read the same.">El instalador lo deja en el menú Inicio. La versión portable es un ZIP: se descomprime y se abre, sin instalar nada. Las dos leen lo mismo.</p>
+            <p class="save"><a class="button" href="https://www.hwinfo.com/download/" target="_blank" rel="noopener noreferrer" data-en="Open hwinfo.com">Abrir hwinfo.com</a></p></div>
+          <figure class="win" aria-hidden="true"><figcaption>hwinfo.com</figcaption><div class="win-row"><b>Installer</b><b>Portable</b></div></figure>
+        </li>
+        <li>
+          <div><h3 data-en="Open it and accept the permission">Abrilo y aceptá el permiso</h3>
+            <p data-en="Windows asks you to confirm because HWiNFO reads the hardware directly, and that takes administrator permissions. The window has to say that it is from <b>REALiX</b>, who makes it. wattscope never needs that permission to measure.">Windows te pide confirmarlo porque HWiNFO lee el hardware directamente, y para eso hacen falta permisos de administrador. La ventana tiene que decir que es de <b>REALiX</b>, su autor. wattscope nunca necesita ese permiso para medir.</p></div>
+          <figure class="win" aria-hidden="true"><figcaption>HWiNFO64</figcaption><p>REALiX, s.r.o.</p><div class="win-row"><b class="on">Sí</b><b>No</b></div></figure>
+        </li>
+        <li>
+          <div><h3 data-en="Tick “Sensors-only” and press “Settings”">Marcá «Sensors-only» y tocá «Settings»</h3>
+            <p data-en="That way it opens faster and goes straight to the sensors, which is all that is needed.">Así abre más rápido y va directo a los sensores, que es lo único que hace falta.</p></div>
+          <figure class="win" aria-hidden="true"><figcaption>HWiNFO® 64</figcaption><ul><li class="ticked">Sensors-only</li><li>Summary-only</li></ul><div class="win-row"><b class="on">Settings</b><b>Start</b></div></figure>
+        </li>
+        <li>
+          <div><h3 data-en="Turn on “Shared Memory Support”">Activá «Shared Memory Support»</h3>
+            <p data-en="It is in the first tab, “General / User Interface”. Press “OK” and then “Start”. If you want it to open with Windows, “Auto Start” is in the same place.">Está en la primera pestaña, «General / User Interface». Tocá «OK» y después «Start». Si querés que se abra con Windows, «Auto Start» está en el mismo lugar.</p></div>
+          <figure class="win" aria-hidden="true"><figcaption>Settings</figcaption><p class="win-tab">General / User Interface</p><ul><li class="ticked mark">Shared Memory Support</li><li>Auto Start</li></ul><div class="win-row"><b class="on">OK</b></div></figure>
+        </li>
+      </ol>
+      <div class="check-box" id="hwinfo-check" role="status"><b></b><p></p></div>
+      <p class="note" data-en="The free version stops sharing after 12 hours. wattscope tells you when it happens, and it is turned on again in the same place. For work, HWiNFO asks for a paid license.">La versión gratuita deja de compartir a las 12 horas. wattscope te avisa cuando pasa, y se vuelve a activar en el mismo lugar. Para usarlo en un trabajo, HWiNFO pide una licencia paga.</p>
+    </section>
+
+    <section id="hello-yours" aria-labelledby="hello-yours-title">
+      <div class="title"><h2 id="hello-yours-title" data-en="Make it yours">Hacela tuya</h2></div>
+      <p class="plain" data-en="What Windows cannot know. Everything can be skipped and changed later in Your PC.">Lo que Windows no puede saber. Todo se puede saltar y cambiar después en Tu PC.</p>
+      <ul class="yours" id="yours"></ul>
+    </section>
+
+    <section id="hello-phone" aria-labelledby="hello-phone-title">
+      <div class="title"><h2 id="hello-phone-title" data-en="On your phone too">También en tu celular</h2></div>
+      <div class="phone card">
+        <div class="phone-text" id="hello-phone-text"></div>
+        <div class="handset" id="hello-handset"></div>
+      </div>
+    </section>
+
+    <section class="hello-end" aria-labelledby="hello-end-title">
+      <h2 id="hello-end-title" data-en="That is all">Eso es todo</h2>
+      <p data-en="This page is always in Help, and it opens when you press the name of wattscope.">Esta página queda siempre en Ayuda, y se abre tocando el nombre de wattscope.</p>
+      <p class="save"><a class="button primary" href="#ahora" data-en-href="#now" data-en="See my PC">Ver mi PC</a></p>
+      <label class="check"><input type="checkbox" id="hello-once" checked><span data-en="Do not show this again when wattscope opens">No volver a mostrar esto al abrir wattscope</span></label>
+    </section>
   </div>
 
   <div class="page" data-page="now">
@@ -747,7 +838,7 @@
 
       <section id="help" aria-labelledby="help-title">
         <div class="title"><h2 id="help-title" data-en="How to read these numbers">Cómo leer estos números</h2></div>
-        <p class="save only-pc again"><button type="button" id="guide-again" data-en="Go through the first settings again">Repasar los primeros ajustes</button></p>
+        <p class="save only-pc again"><a class="button" href="#bienvenida" data-en-href="#welcome" data-en="See the welcome again">Volver a ver la bienvenida</a> <a class="button" href="#hwinfo" data-en="How to set up HWiNFO">Cómo poner HWiNFO</a></p>
         <div class="help">
           <details>
             <summary data-en="What is measured and what is estimated?">¿Qué es medido y qué es estimado?</summary>
@@ -786,7 +877,7 @@
       <h2 id="guide-title" tabindex="-1"></h2>
       <p id="guide-text"></p>
     </div>
-    <ol id="guide-steps" hidden></ol>
+    <ol id="guide-steps"></ol>
     <div class="guide-do"><button type="button" id="guide-later"></button><button type="button" id="guide-next" class="primary"></button></div>
   </aside>
   <dialog id="card" class="wide" aria-labelledby="card-head">

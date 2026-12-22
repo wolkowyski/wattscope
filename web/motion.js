@@ -51,7 +51,7 @@ const onScreen = new Set(); // what does not show does not move either
 const watcher = new IntersectionObserver((entries) => {
   for (const { target, isIntersecting } of entries) onScreen[isIntersecting ? "add" : "delete"](target.id);
 });
-for (const id of ["diagram", "view", "panel", "meter", "phone", "trial", "working"]) watcher.observe($(id));
+for (const id of ["diagram", "view", "panel", "meter", "phone", "trial", "working", "tour", "hello-phone"]) watcher.observe($(id));
 
 /* ---------- relief map ---------- */
 // Contour lines that a shader draws. Without WebGL, or if it would run on the processor, there are
@@ -137,5 +137,5 @@ function reliefMap(canvas, { tones, amount, hills }) {
   new ResizeObserver(() => paint(0)).observe(canvas);
   return { paint };
 }
-const ground = reliefMap($("ground"), { tones: ["--cpu", "--gpu", "--ram"], amount: () => document.documentElement.dataset.theme === "dark" ? 0.2 : 0.17 });
+const ground = reliefMap($("ground"), { tones: ["--cpu", "--gpu", "--ram"], amount: () => (document.documentElement.dataset.theme === "dark" ? 0.2 : 0.17) * (page === "hello" ? 1.4 : 1) });
 const relief = reliefMap($("relief"), { tones: ["--land", "--warm", "--glow"], amount: () => 0.7, hills: () => scene.hills ?? [] });

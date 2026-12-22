@@ -1,6 +1,6 @@
 /* ---------- the first settings, step by step ---------- */
-// A bar at the bottom that takes whoever is new to the real sections, one by one. It fills in
-// nothing by itself, every step can be skipped, and Help starts it again.
+// A bar at the bottom that takes whoever comes from the welcome to the real sections, one by one.
+// It fills in nothing by itself and every step can be skipped.
 const guideBar = $("guide");
 /** Each step: its section, what to do there and whether it is already done. */
 const GUIDE = [
@@ -10,12 +10,12 @@ const GUIDE = [
   { id: "phone", name: L("Celular", "Phone"), title: L("Miralo desde el celular", "See it on your phone"), text: L("Si querés. Activalo y escaneá el código con la cámara.", "If you like. Turn it on and scan the code with the camera."), done: () => !!meta.config.phone },
 ];
 const guideSteps = () => GUIDE.filter((step) => !(step.desk && meta.portable));
-let guideAt = Number(sessionStorage.getItem("wattscope.guide") ?? -1), guiding = sessionStorage.getItem("wattscope.guide") != null; // -1: the greeting
+let guideAt = Number(sessionStorage.getItem("wattscope.guide") ?? 0), guiding = sessionStorage.getItem("wattscope.guide") != null;
 function keepGuide(at) {
   document.querySelector(".guided")?.classList.remove("guided");
   if (scene.building) openBuilder(false);
   guiding = at != null;
-  guideAt = at ?? -1;
+  guideAt = at ?? 0;
   if (guiding) sessionStorage.setItem("wattscope.guide", at); // changing the language loads the page again
   else sessionStorage.removeItem("wattscope.guide");
 }
@@ -34,21 +34,18 @@ function guideTo(at) {
 }
 function endGuide() {
   keepGuide(null);
-  if (meta.config.welcome !== "done") saveConfig({ ...meta.config, welcome: "done" }).catch(() => {}); // it is offered again next time
-  meta.config.welcome = "done";
   renderGuide();
 }
 function renderGuide() {
-  const shows = !remote && (guiding || meta.config.welcome !== "done") && page !== "screen" && page !== "obs", steps = guideSteps(), step = steps[guideAt];
+  const shows = !remote && guiding && !["screen", "obs", "hello"].includes(page), steps = guideSteps(), step = steps[guideAt];
   guideBar.hidden = !shows;
   document.body.classList.toggle("with-guide", shows);
   if (!shows) return;
-  setText($("guide-title"), step ? step.title : L("wattscope ya está midiendo", "wattscope is already measuring"));
-  setText($("guide-text"), step ? step.text : L(`Con ${steps.length} datos que Windows no sabe queda a tu medida. Lleva un par de minutos y todo se puede saltar.`, `With ${steps.length} things that Windows does not know, it fits your PC. It takes a couple of minutes and everything can be skipped.`));
-  setText($("guide-later"), step ? L("Dejarlo acá", "Leave it here") : L("Ahora no", "Not now"));
-  setText($("guide-next"), !step ? L("Empezar", "Start") : guideAt === steps.length - 1 ? L("Terminar", "Finish") : step.done() ? L("Siguiente", "Next") : L("Saltar", "Skip"));
+  setText($("guide-title"), step.title);
+  setText($("guide-text"), step.text);
+  setText($("guide-later"), L("Dejarlo acá", "Leave it here"));
+  setText($("guide-next"), guideAt === steps.length - 1 ? L("Terminar", "Finish") : step.done() ? L("Siguiente", "Next") : L("Saltar", "Skip"));
   const list = $("guide-steps");
-  list.hidden = !step;
   if (list.children.length !== steps.length) list.replaceChildren(...steps.map(({ name }, i) => {
     const button = el("button", { type: "button" }, name);
     button.addEventListener("click", () => guideTo(i));
@@ -64,7 +61,6 @@ function renderGuide() {
 }
 $("guide-next").addEventListener("click", () => guideTo(guideAt + 1));
 $("guide-later").addEventListener("click", endGuide);
-$("guide-again").addEventListener("click", () => { keepGuide(-1); guideTo(0); });
 
 /* ---------- a newer version ---------- */
 const RELEASES = "https://github.com/wolkowyski/wattscope/releases/latest";
