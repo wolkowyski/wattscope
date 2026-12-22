@@ -8,7 +8,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 
 - ¿Cuántos watts usa mi PC ahora, y qué componente usa más?
 - ¿Cuánta energía llevó hoy, este mes o en una sesión (un juego, un render)?
-- ¿Cuánto me cuesta?
+- ¿Cuánto me cuesta, y con qué programa se fue?
 - ¿Qué parte de eso está medida y qué parte no se puede saber?
 
 ## 2. Principios
@@ -21,7 +21,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | Local | Sin nube, cuentas ni telemetría. El servidor escucha únicamente en `127.0.0.1`, salvo que el usuario deje entrar a su celular. |
 | Degradar sin romper | Si falta una fuente se usa la siguiente; si no hay más, se estima; si tampoco hay con qué, «Sin sensor». |
 
-**Fuera de alcance por ahora:** Linux y macOS, varias PCs, alertas y control de hardware.
+**Fuera de alcance por ahora:** Linux y macOS, varias PCs y control de hardware.
 
 ## 3. Vista general
 
@@ -49,6 +49,9 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `backup` | Respaldar, restaurar y borrar lo guardado |
 | `trend`, `peaks` | Las últimas 24 horas para el gráfico y los máximos de cada parte, en memoria |
 | `session` | Principio, fin, energía y máximos de cada sesión que mide el usuario |
+| `running` | Qué programas están abiertos, cuál es la ventana en uso y cuánto trabajó cada uno. No corre hasta que el usuario lo activa |
+| `programs` | Lo que gastó la PC con cada programa y el estimado de cada uno, en disco |
+| `alerts` | Cuándo avisar: temperatura, PC sin usar, reposo raro y presupuesto. No toca Windows, así que tiene sus propias pruebas |
 | `lang` | Idioma del ícono, los avisos y los errores |
 | `http` | Página, flujo en vivo, historial, lista de fuentes, configuración e informe; y la puerta de solo lectura para celulares |
 | `tray` | Ícono, menú e inicio con Windows |
@@ -59,8 +62,8 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `web/base.js`, `web/live.js` | Lo que usan todos los demás, y la conexión con el recolector |
 | `web/pages.js` | Qué página se ve, según lo que sigue al `#` |
 | `web/diagram.js`, `web/energy.js`, `web/parts.js`, `web/scene.js`, `web/chart.js` | La página Ahora: el diagrama, el medidor con los precios, cada parte, el dibujo en 3D y el gráfico |
-| `web/history.js`, `web/sessions.js` | La página Historial: los períodos, los hábitos y las equivalencias; y las sesiones |
-| `web/settings.js`, `web/data.js` | La página Tu PC: la configuración y el celular; y los datos guardados |
+| `web/history.js`, `web/programs.js`, `web/sessions.js` | La página Historial: los períodos, los hábitos y las equivalencias; los programas; y las sesiones |
+| `web/settings.js`, `web/data.js`, `web/alerts.js` | La página Tu PC: la configuración y el celular; los datos guardados; y los avisos |
 | `web/ledger.js` | Las cuentas del historial: qué suma cada período y cuánto costó. No toca la página, así que tiene sus propias pruebas |
 | `web/motion.js` | El reloj de las animaciones y el relieve del fondo |
 | `web/pc.js` | La PC en 3D: dónde va cada pieza y cómo se dibuja |
@@ -106,9 +109,9 @@ Energy Meter entrega la energía consumida entre dos lecturas dividida por el ti
 
 **La GPU** informa el promedio del último segundo desde la serie 30, así que con una lectura por segundo no se pierde nada. Con lecturas más espaciadas, o en una placa anterior, que da un valor instantáneo, el historial usa el contador de energía del driver. No se usa siempre porque no es más exacto: sobre el mismo tiempo da alrededor de 2 % menos que las lecturas, y no hay forma de saber cuál de los dos acierta.
 
-El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y si no la suma de sensores) y el rango estimado de lo que salió del enchufe. Los períodos anteriores a la versión 0.7 no tienen ese rango, así que de ellos se muestra solo el mínimo. Está en `history.csv`, una línea cada 5 minutos y otra al salir o apagar la PC. Un cierre forzado pierde como mucho esos 5 minutos. Cada línea lleva también los watts promedio de cada grupo, las temperaturas del procesador y de la placa de video, y cuánto tiempo estuvo la PC sin que nadie la usara.
+El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y si no la suma de sensores) y el rango estimado de lo que salió del enchufe. Los períodos anteriores a la versión 0.7 no tienen ese rango, así que de ellos se muestra solo el mínimo. Está en `history.csv`, una línea cada 5 minutos y otra al salir o apagar la PC. Un cierre forzado pierde como mucho esos 5 minutos. Cada línea lleva también los watts promedio de cada grupo, las temperaturas del procesador y de la placa de video (la media y la más alta), y cuánto tiempo estuvo la PC sin que nadie la usara.
 
-**La PC sin usar** es la que lleva más de 10 minutos sin que se toque el teclado ni el mouse, y sin que ningún programa le pida a Windows que no se duerma (un video, una llamada, un juego o una descarga lo hacen). Las dos cosas las informa Windows sin permisos. No se mira qué programa está abierto.
+**La PC sin usar** es la que lleva más de 10 minutos sin que se toque el teclado ni el mouse, y sin que ningún programa le pida a Windows que no se duerma (un video, una llamada, un juego o una descarga lo hacen). Las dos cosas las informa Windows sin permisos. Un juego que se maneja solo con joystick y no le pide a Windows que siga despierto contaría mal.
 
 **Las cuentas las hace la página.** Pide las horas una sola vez y con cada lectura recibe la que está en curso, así que pasar de un mes a otro no le pregunta nada al recolector. Todo sale de `web/ledger.js`:
 
@@ -116,7 +119,7 @@ El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y
 - **Comparar** con el período anterior usa solo horas completas, hasta el mismo momento, y no compara nada si el historial no cubre ese período entero.
 - **Cómo va a cerrar el mes** supone que los días que faltan van a ser como los que pasaron, al precio de hoy. Aparece recién con dos días de historial.
 
-**Respaldo.** Es un archivo de texto con el historial, las sesiones y la configuración, sin la clave del celular: quien tenga el archivo no debe poder entrar con ella. Al restaurar se revisa entero antes de tocar nada, y lo que había queda al lado con la terminación `.bak`. Borrar lo medido borra también esa copia.
+**Respaldo.** Es un archivo de texto con el historial, las sesiones, los programas y la configuración, sin la clave del celular: quien tenga el archivo no debe poder entrar con ella. Al restaurar se revisa entero antes de tocar nada, y lo que había queda al lado con la terminación `.bak`. Borrar lo medido borra también esa copia.
 
 **Las horas siguen al reloj local.** En países como la India la hora local está corrida 30 minutos respecto de la universal; si se agruparan por esta, el día cortaría a las 0:30.
 
@@ -124,9 +127,22 @@ El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y
 
 **El gráfico de 24 horas** sale de la memoria, con un punto cada 10 segundos (unos 400 KB). Después de reiniciar, lo anterior vuelve desde el archivo con un punto cada 5 minutos. El servidor agrupa los puntos para que nunca viajen más de unos 360, y como un promedio esconde los picos, cada uno lleva además su mínimo y su máximo.
 
-**Las sesiones** las guarda el recolector y no el navegador: así siguen con la página cerrada, y la PC y el celular ven las mismas. La que está en curso es una marca (hora y energía acumulada) con sus máximos, en `session.txt`; se escribe al empezar, junto con cada línea del historial y al cerrar, para que tampoco se pierda si se apaga la PC. Las terminadas quedan en `sessions.txt`, una por línea.
+**Las sesiones** las guarda el recolector y no el navegador: así siguen con la página cerrada, y la PC y el celular ven las mismas. La que está en curso es una marca (hora y energía acumulada) con sus máximos, en `session.txt`; se escribe al empezar, junto con cada línea del historial y al cerrar, para que tampoco se pierda si se apaga la PC. Al empezar se guarda también lo pendiente del historial: si no, un corte de luz en los primeros minutos le dejaría a la sesión una marca más alta que el total que quedó en disco. Las terminadas quedan en `sessions.txt`, una por línea.
 
 **Por qué texto y no SQLite:** solo se guardan promedios cada 5 minutos, son unos 8 MB por año con la PC siempre prendida, no suma dependencias y casi no escribe en disco.
+
+**Los programas** son dos respuestas distintas que nunca se suman:
+
+- **Lo que gastó la PC mientras lo usabas.** Es medido: toda la energía de la PC mientras ese programa era la ventana en uso y había alguien usándola. No dice que todo sea culpa de él.
+- **Lo de cada uno, estimado.** Ningún sensor mide los watts de un programa. Lo que se reparte es lo que la CPU y la GPU gastaron **por encima de la hora más tranquila del último mes**: si se repartiera todo, a un programa que trabaja un 1 % en una PC quieta le tocaría el consumo entero. La CPU se reparte por los ciclos que usó cada proceso y la GPU por cuánto ocupó cada uno los motores que dibujan y calculan. Lo que queda (el reposo, y los programas que casi no trabajaron) se muestra aparte, así que la suma da siempre lo medido. No incluye la fuente, los ventiladores ni el resto.
+
+Los procesos se miran cada 5 segundos. Sus contadores solo crecen, así que nada se pierde en el medio, salvo un programa que abre y cierra entre dos miradas: eso queda sin repartir. Windows entrega la lista completa en una sola llamada (0,7 ms con 145 procesos) y los motores de la GPU en otra (0,4 ms). Todo lo que está en la carpeta de Windows, o a lo que Windows no deja preguntarle, va junto con el nombre «Windows».
+
+**Privacidad de los programas.** Está apagado hasta que el usuario lo activa. Se guarda el nombre del archivo y el que el programa dice de sí mismo, nunca el título de la ventana. La puerta de los celulares no los entrega: las lecturas solo dicen que cambió, sin decir a cuál. Están en `programs.csv`, aparte del historial, y se borran solos o con todo lo demás.
+
+**Las sesiones automáticas** miran si un programa elegido está abierto, no si está adelante: así una partida no se corta al cambiar de ventana. Si el usuario la termina a mano no vuelve a empezar hasta que el programa se cierre y se abra. Si la PC se apaga en el medio, termina en el último momento guardado.
+
+**Los avisos** los decide el recolector y no la página, para que lleguen con ella cerrada. Cada uno tiene un freno: la temperatura tiene que durar 20 segundos y no se repite antes de media hora; los de la PC sin usar salen una vez por ausencia, y el presupuesto cuando se cruza el 80 % y el total. El reposo habitual es la mediana de las horas sin uso del último mes, y hacen falta cinco para que valga. Cada aviso viaja en los dos idiomas, porque el celular puede tener otro que la PC, y sin nombres de programas.
 
 ### 4.4 Proceso, bandeja y página
 
@@ -172,7 +188,7 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 ### 4.8 Acceso desde el celular
 
 - **Es la misma página, no una app aparte.** No hay que publicar nada en una tienda, funciona en Android y en iPhone, y se actualiza con el programa. Se puede agregar a la pantalla de inicio.
-- **Otra puerta.** El celular entra por otro puerto (el de siempre más 10) que existe solo mientras el usuario lo quiere. Lo que llega por ahí únicamente puede leer: no cambia la configuración, no pide el informe técnico y no recibe la clave ni la IP del enchufe.
+- **Otra puerta.** El celular entra por otro puerto (el de siempre más 10) que existe solo mientras el usuario lo quiere. Lo que llega por ahí únicamente puede leer: no cambia la configuración, no pide el informe técnico y no recibe la clave, la IP del enchufe ni los programas.
 - **Clave de 80 bits** con el generador de Windows. Viaja en el código QR después del `#`, la parte de la dirección que el navegador no manda, y se cambia por una cookie que ningún script puede leer. Cambiarla corta también a los que ya estaban mirando.
 - **En casa va sin cifrar** (HTTP), porque un certificado para una IP privada haría que todos los navegadores muestren una advertencia. Alguien conectado al mismo wifi que supiera interceptarlo podría ver el consumo.
 - **Fuera de casa, con Tailscale.** Une los equipos en una red privada cifrada con WireGuard. wattscope no habla con ese servicio: solo se fija si la PC tiene una dirección de esa red y arma el código con ella. Un servidor propio en el medio habría significado pagarlo, mantenerlo y hacer pasar por ahí los datos de la gente.
@@ -208,10 +224,13 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D15 | PC en 3D con WebGL 2 escrito a mano | El SVG no podía mostrar volumen, luces ni sombras, y para que cada uno arme su PC se tiene que parecer a la suya. Son unas 750 líneas propias, sin bibliotecas | Seguir con SVG; Three.js (una dependencia grande para usar una parte mínima); modelos 3D descargados (peso, licencias, y no se pueden armar) |
 | D16 | Pedir el permiso del firewall con un botón | Sin la regla, el celular queda cargando y nadie sabe por qué. Se pide solo al tocar el botón y con la regla más chica posible | Instalador con permisos; explicar los pasos en texto; abrir el puerto para cualquier programa |
 | D17 | Tres páginas con `#`, dentro de un mismo documento | Una sola página ya era muy larga y el historial la iba a duplicar. Así no se vuelve a cargar nada y la conexión en vivo no se corta | Seguir con una sola; páginas separadas en el servidor (recargan el 3D y cortan la conexión) |
+| D18 | Programas: la ventana en uso como dato medido y el reparto como estimado, en dos vistas separadas | Son dos preguntas distintas, y un solo número habría parecido una medición por proceso que no existe | Solo el reparto; repartir también el reposo |
+| D19 | Repartir la CPU por ciclos, con `NtQuerySystemInformation` | Una llamada trae todos los procesos sin permisos. Los ciclos están en un campo que Windows no documenta, así que una prueba comprueba en cada compilación que sigan ahí | Preguntarle a cada proceso (cientos de llamadas, y los del sistema no contestan); los contadores de rendimiento (más pesados) |
+| D20 | Avisos con el ícono de la bandeja | Ya está, y Windows los muestra como cualquier notificación | Notificaciones modernas (piden registrar la aplicación); avisos al celular con la página cerrada (hace falta un servicio en internet) |
 
 ## 6. Próximos pasos posibles
 
 1. GPU AMD medida con ADLX, e investigar el equivalente de Intel.
 2. En notebooks, el total con la descarga de la batería que informa Windows.
-3. Avisos (temperatura alta, gasto del mes), también en el celular.
-4. Comparar dos sesiones y, si el usuario lo activa, saber cuánto se usó con cada programa.
+3. Una prueba guiada, con límite de temperatura y botón para pararla.
+4. El flujo de aire en el dibujo de la PC.

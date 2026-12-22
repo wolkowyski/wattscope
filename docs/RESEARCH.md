@@ -194,6 +194,16 @@ El 2026-12-22 un iPhone 14 leyó el código, pero la página quedó cargando par
 
 Con el permiso dado, el mismo iPhone cargó la página entera por wifi, con la PC en 3D y sin trabas.
 
+## Qué hizo cada programa
+
+Medido el 2026-12-22 en la PC de desarrollo (Windows 11, Ryzen 5 7600, RTX 3090), sin permisos de administrador.
+
+- **Costo:** la lista de 145 procesos llega en 0,7 a 1,3 ms y los 227 motores de GPU en 0,3 a 0,4 ms. Cada 5 segundos no se nota.
+- **A quién se le puede preguntar:** 49 de los 145 procesos no dejan ver su archivo. Son todos de Windows (servicios, `dwm`, `csrss`). Un programa abierto como administrador, como HWiNFO, sí deja.
+- **Los ciclos sirven y el tiempo no:** el tiempo de CPU de Windows avanza de a 15,6 ms, así que un proceso que trabaja poco figura en cero o de más. Los ciclos cuentan todo.
+- **Las cuentas cierran:** en 30 segundos con un juego abierto, los sensores dieron 53,4 W de CPU y 193,4 W de GPU, y la suma de lo repartido y lo que quedó sin repartir, 55,1 y 196,8 W. La diferencia es de los segundos que entran en cada ventana. Con dos procesos de cálculo sumados aparecieron con su parte (6,8 W) y la suma volvió a cerrar.
+- **Lo que no se puede comprobar:** que la parte de cada programa sea la real. No hay ningún medidor por programa contra el cual compararla; por eso va siempre con ≈.
+
 ## Acceso desde fuera de casa
 
 Consultado el 2026-12-22, en resúmenes de búsqueda de la documentación oficial. Falta probarlo con una cuenta real.
@@ -228,6 +238,8 @@ Del código GPL no se copia nada: se estudian el enfoque y los resultados, y se 
 | 8 | El total estimado contra un medidor real | Medidor de enchufe, en reposo y con carga |
 | 9 | Acceso desde fuera de casa con Tailscale, desde un Android, y la página agregada a la pantalla de inicio | Por wifi ya se probó con un iPhone 14 |
 | 10 | La PC en 3D en una GPU integrada | Cuadros por segundo y consumo; en un teléfono, el gasto de batería |
+| 11 | «Sin usar» con un juego que se maneja solo con joystick | Ver si le pide a Windows que siga despierto |
+| 12 | El aviso de reposo más alto de lo habitual en el uso diario | Hacen falta varios días de historial |
 
 ## Correcciones a análisis externos
 

@@ -8,6 +8,8 @@ Shows how much electricity your Windows PC uses right now: what each part draws,
 
 ![The PC in 3D over a relief map, with what each part uses](docs/img/parts.png)
 
+![The history of a month, with sample data: what each part used every day and what it cost](docs/img/history.png)
+
 ## How to use it
 
 It needs 64-bit Windows 11. It does not ask for administrator rights or install drivers.
@@ -38,6 +40,18 @@ The page has three parts: **Now**, with the live consumption; **History**, with 
 
 The history keeps what is measured apart from what is estimated at the outlet, and shows the cost of both. It also tells which part of the PC used it, at what hours you use it most, how long it was on with nobody using it, how the month will end and what all of that is equal to. Any period can be printed or downloaded for Excel. If the price of electricity changes, what came before keeps the one it had. On a laptop the total is not estimated, because the screen uses a lot and there is no data to work it out.
 
+### Which program used it
+
+If you turn it on, wattscope writes down which program is the window in use and what the PC uses meanwhile: hours, average, highest, energy and cost. Apart from that, always with ≈, it estimates how much each one made the CPU and the GPU use. It is off by default: it only keeps the name of the program, never the title of its window, and it does not leave your PC.
+
+![What the PC used with each program, with sample data](docs/img/programs.png)
+
+With it, a **session** can begin by itself when a game opens and end when it closes. You can also start them by hand, and two sessions are compared part by part: for example, the same game before and after changing its graphics settings.
+
+### Warnings
+
+In **Your PC** you choose the ones you want: high temperature, PC left on with nobody using it, more power at rest than what is usual in your PC, and a budget for the month. Windows shows them even with the page closed, and so does your phone if it has it open.
+
 ## On your phone
 
 In **Your PC**, *On your phone* turns on the access from a phone, which is off by default. Scan a code and you see the same page: power, temperatures, cost and the session being measured. From there you can only look: nothing can be changed.
@@ -55,7 +69,8 @@ In **Your PC**, *On your phone* turns on the access from a phone, which is off b
 ## Privacy
 
 - No accounts and no telemetry. The page can only be opened from the same PC, unless you turn on the access from a phone; that one needs a key, which can be changed or turned off at any time.
-- The settings, the history and the sessions are text files in `%LOCALAPPDATA%\wattscope`. In **Your PC**, *Your data* backs them up, restores them or deletes them.
+- The names of the programs are only kept if you turn it on, and phones do not see them, except for the one of a session that began by itself.
+- The settings, the history, the sessions and the programs are text files in `%LOCALAPPDATA%\wattscope`. In **Your PC**, *Your data* backs them up, restores them or deletes them.
 - To remove everything: untick *Start with Windows*, close it, and delete that folder and the program. If you gave it permission in the firewall, the rule is called `wattscope`.
 
 ## Development

@@ -8,6 +8,8 @@ Muestra cuánta electricidad usa tu PC con Windows ahora mismo: qué consume cad
 
 ![La PC en 3D sobre un mapa de relieve, con el consumo de cada parte señalado](docs/img/parts.png)
 
+![El historial de un mes, con datos de ejemplo: lo que se llevó cada parte por día y lo que costó](docs/img/history.png)
+
 ## Cómo usarlo
 
 Hace falta Windows 11 de 64 bits. No pide permisos de administrador ni instala drivers.
@@ -42,6 +44,18 @@ El gráfico en vivo va de los últimos 5 minutos a las últimas 24 horas, con la
 
 El historial guarda por separado lo medido y lo que se estima en el enchufe, y muestra el costo de los dos. También dice en qué parte de la PC se fue, a qué horas la usás más, cuánto tiempo estuvo prendida sin que nadie la usara, cómo va a cerrar el mes y a qué equivale todo eso. Si cambia el precio de la luz, lo anterior conserva el que tenía. Cada período se puede imprimir o bajar para Excel. En una notebook no se estima el total, porque la pantalla usa mucho y no hay datos para calcularla.
 
+### Con qué programa se fue
+
+Si lo activás, wattscope anota qué programa es la ventana en uso y cuánto gasta la PC mientras tanto: horas, promedio, máximo, energía y costo. Aparte, siempre con ≈, estima cuánto hizo gastar cada uno a la CPU y a la GPU. Viene apagado: guarda solo el nombre del programa, nunca el título de la ventana, y no sale de tu PC.
+
+![Lo que gastó la PC con cada programa, con datos de ejemplo](docs/img/programs.png)
+
+Con eso una **sesión** puede empezar sola al abrir un juego y terminar al cerrarlo. También se empiezan a mano, y dos sesiones se comparan parte por parte: por ejemplo, el mismo juego antes y después de cambiar la calidad gráfica.
+
+### Avisos
+
+En **Tu PC** elegís cuáles querés: temperatura alta, PC prendida sin que nadie la use, reposo más alto de lo habitual en tu equipo y presupuesto del mes. Los muestra Windows aunque la página esté cerrada, y también el celular si la tiene abierta.
+
 ## Desde el celular
 
 En **Tu PC**, *En tu celular* activa el acceso desde el teléfono, que viene apagado. Se escanea un código y se ve la misma página: consumo, temperaturas, costo y la sesión que se está midiendo. Desde ahí solo se mira, no se puede cambiar nada.
@@ -59,7 +73,8 @@ En **Tu PC**, *En tu celular* activa el acceso desde el teléfono, que viene apa
 ## Privacidad
 
 - No hay cuentas ni telemetría. La página solo se puede abrir desde la misma PC, salvo que actives el acceso desde el celular; en ese caso hace falta una clave, que se puede cambiar o apagar en cualquier momento.
-- La configuración, el historial y las sesiones son archivos de texto en `%LOCALAPPDATA%\wattscope`. En **Tu PC**, *Tus datos* se pueden respaldar, restaurar o borrar. La variable `WATTSCOPE_DATA` permite usar otra carpeta.
+- Los nombres de los programas se guardan solo si lo activás, y el celular no los ve, salvo el de las sesiones que empiezan solas.
+- La configuración, el historial, las sesiones y los programas son archivos de texto en `%LOCALAPPDATA%\wattscope`. En **Tu PC**, *Tus datos* se pueden respaldar, restaurar o borrar. La variable `WATTSCOPE_DATA` permite usar otra carpeta.
 - Para borrar todo: destildá *Iniciar con Windows*, cerralo y eliminá esa carpeta y el ejecutable. Si le diste permiso en el firewall, la regla se llama `wattscope`.
 
 ## En qué equipos anda
@@ -98,8 +113,9 @@ La última comprueba que en el dibujo de la PC ninguna pieza atraviese a otra, e
 
 La lista de fuentes sale de la [exportación oficial de 80 PLUS](https://www.clearesult.com/80plus/certified-psus/all-certified-psus). Para actualizarla, descargala y corré `py scripts/psu_list.py <archivo>`.
 
-Al subir una etiqueta `v*`, GitHub compila el ejecutable, comprueba que arranque y publica la versión.
+Al subir una etiqueta `v*`, GitHub compila el ejecutable, comprueba que arranque y publica la versión con lo que dice de ella `CHANGELOG.md`.
 
+- [CHANGELOG.md](CHANGELOG.md): las novedades de cada versión.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): cómo está hecho y por qué.
 - [docs/RESEARCH.md](docs/RESEARCH.md): fuentes evaluadas, mediciones y validaciones pendientes.
 
