@@ -298,7 +298,8 @@ main { transition: opacity .3s; }
 #plan:focus { outline: none; }
 #plan:focus-visible { outline: 2px solid var(--focus); outline-offset: -.375rem; }
 #leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.leaders { fill: none; }
+.leaders { fill: none; transition: opacity .2s; }
+.leaders.waiting { opacity: 0; transition: none; }
 .leaders path { stroke: var(--c); stroke-width: 1.5; }
 .leaders circle { fill: var(--c); stroke: var(--paper); stroke-width: 1.5; }
 .leaders [data-kind="est"] path { stroke-dasharray: 6 4; }

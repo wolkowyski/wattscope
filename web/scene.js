@@ -76,6 +76,10 @@ function drawScene(seconds = 0) {
   if (from !== scene.seenFrom) {
     scene.seenFrom = from;
     drawLeaders(size);
+  } else if (from !== scene.plannedFrom) { // nothing moved since the last picture
+    scene.plannedFrom = from;
+    if (planLeaders(size)) scene.seenFrom = ""; // the names changed places: the lines have to follow them
+    else drawLeaders(size);
   }
 }
 const toneOf = (name) => getComputedStyle(view).getPropertyValue(name).trim();
@@ -104,20 +108,102 @@ function animate() {
 addEventListener("focus", animate);
 if (pc3d) pc3d.onback = () => { scene.made = ""; render(); }; // the driver restarted and took the pieces with it
 
-/** A spot of the part that nothing covers, the same as before while it can be seen. */
-function spotOf(key) {
-  const { layout, apart } = scene, eye = pc3d.eye();
-  const place = ({ p, at }) => at.map((v, i) => v + p.away[i] * Pc3d.eased(apart));
-  const seen = (spot) => { const q = place(spot); return pc3d.hit(eye, q.map((v, i) => v - eye[i]), apart)?.key === key; };
-  const last = scene.spots.get(key);
-  if (last && seen(last)) return { at: place(last), hidden: false };
-  const spots = layout.pieces.filter((p) => p.key === key && !p.fades).flatMap((p) => {
+/* Each name has a line to its part. While the drawing moves, the line follows a spot of the part;
+   when it stops, all of them are planned together so that they cross as little as possible. */
+const placeOf = ({ p, at }) => at.map((v, i) => v + p.away[i] * Pc3d.eased(scene.apart));
+const isSeen = (key, spot) => { const eye = pc3d.eye(); return pc3d.hit(eye, placeOf(spot).map((v, i) => v - eye[i]), scene.apart)?.key === key; };
+/** Where a line could end: the best spot of each piece of the part, its middle and near its edges. */
+function spotsOf(key) {
+  const pieces = scene.layout.pieces.filter((p) => p.key === key && !p.fades), main = pieces.filter((p) => p.pin);
+  return (main.length ? main : pieces).flatMap((p) => {
     const [x, y, z, X, Y, Z] = pc3d.extent(p)[0] ?? [];
     return [...(p.pin ? [{ p, at: p.pin }] : []), ...(x == null ? [] : [[(x + X) / 2, (y + Y) / 2, Z + 0.4], [x + 14, (y + Y) / 2, Z + 0.4], [X - 14, (y + Y) / 2, Z + 0.4], [(x + X) / 2, Y - 8, Z + 0.4], [x - 0.4, (y + Y) / 2, Z - 12], [X + 0.4, (y + Y) / 2, Z - 12], [(x + X) / 2, y - 0.4, Z - 12], [(x + X) / 2, Y + 0.4, Z - 12]].map((at) => ({ p, at })))];
   });
-  const spot = spots.find(seen);
+}
+/** A spot of the part that nothing covers, the same as before while it can be seen. */
+function spotOf(key) {
+  const last = scene.spots.get(key);
+  if (last && isSeen(key, last)) return { at: placeOf(last), hidden: false };
+  const spots = spotsOf(key), spot = spots.find((one) => isSeen(key, one));
   if (spot) scene.spots.set(key, spot);
-  return spots.length ? { at: place(spot ?? last ?? spots[0]), hidden: !spot } : null;
+  return spots.length ? { at: placeOf(spot ?? last ?? spots[0]), hidden: !spot } : null;
+}
+/** Where the line under a name ends, on the side of the drawing. */
+function edgeOf(node, origin) {
+  const r = rectOf(node), left = node.parentNode === $("tabs").firstElementChild;
+  const out = left ? 14 : -14;
+  return [(left ? r.r : r.l) - origin.l + out, r.b - origin.t - 0.5, out];
+}
+const cross = ([a, b], [c, d]) => {
+  const side = (p, q, o) => Math.sign((q[0] - p[0]) * (o[1] - p[1]) - (q[1] - p[1]) * (o[0] - p[0]));
+  return side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b);
+};
+/** Chooses the spot of each line and, on the first view, also which name goes where. Tells whether some name moved. */
+function planLeaders({ w: W, h: H }) {
+  if (narrow.matches || scene.building || !tabs.size) return false;
+  const origin = rectOf(view), names = [...tabs.keys()], nodes = names.map((key) => tabs.get(key).node), slots = nodes.map((node) => edgeOf(node, origin));
+  const CELL = 12, seen = new Map(), eye = pc3d.eye();
+  /** Which part shows in that spot of the drawing. */
+  const partAt = (x, y) => {
+    const id = Math.round(x / CELL) * 1e4 + Math.round(y / CELL);
+    if (!seen.has(id)) seen.set(id, pc3d.hit(eye, pc3d.ray(x / W, y / H), scene.apart)?.key ?? null);
+    return seen.get(id);
+  };
+  const spots = names.map((key) => {
+    const all = spotsOf(key), free = all.filter((spot) => isSeen(key, spot));
+    return (free.length ? free : all.slice(0, 1)).map((spot) => { const [x, y] = pc3d.project(placeOf(spot)); return { spot, end: [x * W, y * H] }; });
+  });
+  /** The best way from a slot to a part: over as few other parts as possible, and short. */
+  const ways = names.map((key, i) => slots.map((start) => spots[i].map(({ spot, end }) => {
+    const length = Math.hypot(end[0] - start[0], end[1] - start[1]), steps = Math.floor(length / CELL);
+    let cost = length / 200 + (spot.at === spot.p.pin ? 0 : 2) + (key === "fans" ? 0 : (spot.p.i ?? 0) * 1.5); // any fan is as good as another one
+    for (let k = 1; k < steps; k++) {
+      const other = partAt(start[0] + (end[0] - start[0]) * k / steps, start[1] + (end[1] - start[1]) * k / steps);
+      if (other && other !== key) cost++;
+    }
+    return { spot, line: [start, end], cost };
+  }).sort((a, b) => a.cost - b.cost).slice(0, 6)));
+  /** Gives each part, in order, the way that crosses the fewest lines already chosen. */
+  const choose = (order) => {
+    const chosen = [];
+    let total = 0;
+    order.forEach((slot, i) => {
+      const priced = ways[i][slot].map((way) => ({ way, cost: way.cost + chosen.reduce((sum, { line }) => sum + (cross(line, way.line) ? 12 : 0) + (Math.hypot(line[1][0] - way.line[1][0], line[1][1] - way.line[1][1]) < 26 ? 4 : 0), 0) }));
+      const best = priced.reduce((a, b) => b.cost < a.cost ? b : a, { way: null, cost: Infinity });
+      if (!best.way) return;
+      chosen.push(best.way);
+      total += best.cost;
+    });
+    return { chosen, total };
+  };
+  let order = names.map((_, i) => i), best = choose(order);
+  const [yaw, pitch] = scene.layout.home, first = scene.yaw === yaw && scene.pitch === pitch && scene.zoom === 1 && scene.apart === 0;
+  // Two names change places while that makes it better.
+  for (let better = first; better;) {
+    better = false;
+    for (let i = 0; i < order.length; i++) for (let j = i + 1; j < order.length; j++) {
+      const other = order.slice();
+      [other[i], other[j]] = [other[j], other[i]];
+      const plan = choose(other);
+      if (plan.total < best.total - 0.5) { [order, best, better] = [other, plan, true]; }
+    }
+  }
+  names.forEach((key, i) => { const way = best.chosen.find(({ spot }) => spot.p.key === key); if (way && spots[i].length) scene.spots.set(key, way.spot); });
+  if (order.every((slot, i) => slot === i)) return false;
+  const before = nodes.map((node) => node.getBoundingClientRect()), sides = [...$("tabs").children], held = nodes.map((node) => [sides.indexOf(node.parentNode), [...node.parentNode.children].indexOf(node)]), focused = document.activeElement;
+  const placed = names.map((_, i) => ({ node: nodes[i], at: held[order[i]] }));
+  sides.forEach((side, k) => side.replaceChildren(...placed.filter(({ at }) => at[0] === k).sort((a, b) => a.at[1] - b.at[1]).map(({ node }) => node)));
+  if (nodes.includes(focused)) focused.focus({ preventScroll: true });
+  localStorage.setItem("wattscope.names", JSON.stringify(sides.map((side) => [...side.children].map((node) => node.dataset.part))));
+  if (reducedMotion.matches) return true;
+  // The names slide to their new place, and the lines come back when they are there.
+  const slides = nodes.map((node, i) => {
+    const now = node.getBoundingClientRect();
+    return node.animate([{ transform: `translate(${before[i].left - now.left}px, ${before[i].top - now.top}px)` }, { transform: "none" }], { duration: 350, easing: "ease-out" }).finished;
+  });
+  $("leaders").classList.add("waiting");
+  Promise.all(slides).finally(() => { $("leaders").classList.remove("waiting"); scene.seenFrom = ""; animate(); });
+  return true;
 }
 /** From the line under each name to its part, solid, dashed or dotted like the cables. */
 function drawLeaders({ w: W, h: H }) {
@@ -137,9 +223,8 @@ function drawLeaders({ w: W, h: H }) {
     leader.at = null;
     if (!spot) continue;
     const [px, py] = pc3d.project(spot.at), [x, y] = leader.at = [px * W, py * H];
-    const r = rectOf(tab.node), left = tab.node.parentNode === $("tabs").firstElementChild;
-    const from = (left ? r.r : r.l) - origin.l, line = r.b - origin.t - 0.5;
-    leader.line.setAttribute("d", `M${from} ${line}h${left ? 14 : -14}L${x.toFixed(1)} ${y.toFixed(1)}`);
+    const [from, line, out] = edgeOf(tab.node, origin);
+    leader.line.setAttribute("d", `M${from - out} ${line}h${out}L${x.toFixed(1)} ${y.toFixed(1)}`);
     leader.end.setAttribute("cx", x.toFixed(1));
     leader.end.setAttribute("cy", y.toFixed(1));
     leader.node.classList.toggle("behind", spot.hidden);

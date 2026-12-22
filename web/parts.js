@@ -322,8 +322,10 @@ function renderParts(s) {
       for (const [type, key] of [["pointerenter", p.key], ["pointerleave", null], ["focus", p.key], ["blur", null]]) t.node.addEventListener(type, () => point(key));
       tabs.set(p.key, t);
     }
-    // In the order they are seen, so the arrow keys follow it.
-    sides.forEach((side, i) => side.replaceChildren(...scene.layout.sides[i].flatMap((kind) => list.filter((p) => p.key.replace(/\d+$/, "") === kind)).map((p) => tabs.get(p.key).node)));
+    // In the order they are seen, so the arrow keys follow it: the one that suited the lines last time, or the usual one.
+    const kept = JSON.parse(localStorage.getItem("wattscope.names") ?? "[[],[]]"), usual = scene.layout.sides.map((side) => side.flatMap((kind) => list.filter((p) => signOf(p.key) === kind)).map((p) => p.key));
+    const order = kept.flat().sort().join() === usual.flat().sort().join() ? kept : usual;
+    sides.forEach((side, i) => side.replaceChildren(...order[i].map((key) => tabs.get(key).node)));
   }
   const part = list.find((p) => p.key === openPart) ?? list[0];
   openPart = part.key;

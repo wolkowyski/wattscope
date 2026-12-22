@@ -147,6 +147,7 @@ Otras decisiones:
 - **Color:** con «Real» se ven los colores y las luces. Para el consumo, la temperatura o el uso hay una sola escala, de frío a caliente, y las luces se apagan porque la ensuciarían. Lo que no tiene ese dato queda gris.
 - **Relieve:** las curvas de nivel de atrás no son un adorno: cada parte es una montaña con la altura del mismo dato que da el color.
 - **Qué se tocó:** se busca la primera caja que atraviesa el rayo que sale de la cámara. Las líneas que van de cada nombre a su parte usan lo mismo para apuntar a un lugar que se vea; si está toda tapada, terminan en un círculo vacío.
+- **Líneas que no se cruzan:** cuando el dibujo se queda quieto se eligen todas juntas. Cada una tiene un costo (cuánto pasa por encima de otras partes, si cruza a otra línea, cuánto mide), y en la vista inicial también se intercambian de lugar los nombres mientras el total baje. Tarda unos 30 ms y no se repite mientras se gira.
 - **Sin WebGL 2,** o si lo haría con el procesador, no hay dibujo: los nombres y sus datos ocupan su lugar.
 
 ### 4.7 Dos idiomas
