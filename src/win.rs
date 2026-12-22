@@ -1,7 +1,9 @@
 //! Small helpers shared by the modules that talk to Windows.
 
 use std::ffi::c_void;
+use std::time::Duration;
 
+use windows_sys::Win32::Globalization::GetUserDefaultGeoName;
 use windows_sys::Win32::Security::Cryptography::{
     BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
 };
@@ -10,10 +12,13 @@ use windows_sys::Win32::System::Performance::{
     PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW, PdhGetRawCounterArrayW,
     PdhOpenQueryW,
 };
+use windows_sys::Win32::System::Power::{CallNtPowerInformation, SystemExecutionState};
 use windows_sys::Win32::System::Registry::{
     HKEY, KEY_READ, REG_SZ, RRF_RT_REG_SZ, RegCloseKey, RegEnumValueW, RegGetValueW, RegOpenKeyExW,
 };
+use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::System::Time::{GetTimeZoneInformation, TIME_ZONE_INFORMATION};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -57,6 +62,37 @@ pub fn clock_skew() -> u64 {
     };
     // The bias is what has to be added to the local time to get the one of Greenwich, in minutes.
     u64::from((-(zone.Bias + season)).rem_euclid(60).unsigned_abs()) * 60
+}
+
+/// The country chosen in Windows, like "AR".
+pub fn country() -> Option<String> {
+    let mut name = [0u16; 16];
+    let length = unsafe { GetUserDefaultGeoName(name.as_mut_ptr(), name.len() as i32) };
+    let name = from_wide(&name);
+    // A region like "419", Latin America, is not a country.
+    (length > 0 && name.len() == 2).then_some(name)
+}
+
+/// Whether the PC is on with nobody using it: no key or mouse moved for `after`, and no program
+/// asks Windows to stay awake, as a video, a call, a game or a download do.
+pub fn is_alone(after: Duration) -> bool {
+    let mut last = LASTINPUTINFO {
+        cbSize: size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
+    if unsafe { GetLastInputInfo(&mut last) } == 0 {
+        return false;
+    }
+    let idle = unsafe { GetTickCount() }.wrapping_sub(last.dwTime);
+    if u128::from(idle) < after.as_millis() {
+        return false;
+    }
+    let mut asked = 0u32;
+    let size = size_of_val(&asked) as u32;
+    let state = (&raw mut asked).cast();
+    let rc =
+        unsafe { CallNtPowerInformation(SystemExecutionState, std::ptr::null(), 0, state, size) };
+    rc == 0 && asked == 0
 }
 
 /// Reads a string value from the registry.

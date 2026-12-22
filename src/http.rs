@@ -9,7 +9,7 @@ use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use crate::collector::{Hub, unix_time};
+use crate::collector::Hub;
 use crate::diagnose;
 use crate::firewall;
 use crate::history::Energy;
@@ -45,12 +45,13 @@ const PAIR_HTML: &str = include_str!("../web/pair.html");
 const PAIR_JS: &str = include_str!("../web/pair.js");
 /// For the home screen of a phone.
 const ICON: &[u8] = include_bytes!("../assets/icon.png");
-/// How far back the page can go when it groups energy by day and month.
-const REPORT_SECONDS: u64 = 400 * 24 * 3600;
 const MAX_REQUEST: u64 = 16 * 1024;
+/// A backup is a longer one: a year of history with the PC always on takes 8 MB.
+const MAX_BACKUP: u64 = 256 * 1024 * 1024;
 /// What `/version` answers starts like this, so a second launch recognises the first one.
 pub const NAME: &str = "wattscope ";
 const COOKIE: &str = "wattscope";
+const RESTORE: &str = "/restore";
 /// Connections from outside at the same time: plenty for a family, and not enough to do harm.
 const MAX_PHONES: usize = 24;
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -133,7 +134,8 @@ struct Request {
 }
 
 impl Request {
-    fn read(stream: &TcpStream) -> std::io::Result<Self> {
+    /// `long`: the path that can receive a backup.
+    fn read(stream: &TcpStream, long: Option<&str>) -> std::io::Result<Self> {
         // Some browsers try HTTPS first even if the address says HTTP. Hanging up at once, instead
         // of waiting for a line that will not come, makes them go on with HTTP.
         const TLS_HANDSHAKE: u8 = 0x16;
@@ -176,8 +178,19 @@ impl Request {
                 _ => {}
             }
         }
+        if long == Some(&request.path) {
+            reader.get_mut().set_limit(MAX_BACKUP);
+        }
         reader.take(length).read_to_string(&mut request.body)?;
         Ok(request)
+    }
+}
+
+/// Nothing, or why it could not be done.
+fn answer(stream: &mut TcpStream, done: Result<(), String>) -> std::io::Result<()> {
+    match done {
+        Ok(()) => respond(stream, "200 OK", TEXT, ""),
+        Err(e) => respond(stream, "400 Bad Request", TEXT, &e),
     }
 }
 
@@ -198,10 +211,7 @@ fn look(stream: &mut TcpStream, hub: &Hub, path: &str) -> Option<std::io::Result
             let number = number.parse().ok()?;
             let json = match name {
                 "/trend" => hub.trend_json(u64::clamp(number, 60, DAY)),
-                "/history" => {
-                    let oldest = unix_time().as_secs().saturating_sub(REPORT_SECONDS);
-                    hub.history_json(number.max(oldest))
-                }
+                "/history" => hub.history_json(number),
                 _ => return None,
             };
             respond(stream, "200 OK", JSON, &json)
@@ -226,7 +236,7 @@ fn change_sessions(sessions: &mut Sessions, now: (u128, Energy), order: &str) {
 
 fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
     stream.set_read_timeout(Some(TIMEOUT))?;
-    let request = Request::read(&stream)?;
+    let request = Request::read(&stream, Some(RESTORE))?;
     let foreign = |origin: &String| {
         let host = origin.strip_prefix("http://");
         !host.is_some_and(|host| is_own_host(host, port))
@@ -247,10 +257,10 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
         },
         ("GET", "/psus") => respond(&mut stream, "200 OK", TEXT, psu::LIST),
         ("GET", "/diagnose") => respond(&mut stream, "200 OK", TEXT, &diagnose::report()),
-        ("POST", "/config") => match hub.save_config(&request.body) {
-            Ok(()) => respond(&mut stream, "200 OK", TEXT, ""),
-            Err(e) => respond(&mut stream, "400 Bad Request", TEXT, &e),
-        },
+        ("GET", "/backup") => respond(&mut stream, "200 OK", TEXT, &hub.backup()),
+        ("POST", "/config") => answer(&mut stream, hub.save_config(&request.body)),
+        ("POST", RESTORE) => answer(&mut stream, hub.restore(&request.body)),
+        ("POST", "/forget") => answer(&mut stream, hub.forget()),
         ("GET", path) if let Some(done) = look(&mut stream, hub, path) => done,
         _ => respond(&mut stream, "404 Not Found", TEXT, "not found"),
     }
@@ -276,7 +286,7 @@ fn same_key(given: &str, key: &str) -> bool {
 fn handle_phone(mut stream: TcpStream, hub: &Hub) -> std::io::Result<()> {
     stream.set_read_timeout(Some(TIMEOUT))?;
     stream.set_write_timeout(Some(TIMEOUT))?;
-    let request = Request::read(&stream)?;
+    let request = Request::read(&stream, None)?;
     let Some(key) = hub.phone_key() else {
         return Ok(());
     };
@@ -407,7 +417,7 @@ mod tests {
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
         let mut client = TcpStream::connect(server.local_addr().unwrap()).unwrap();
         client.write_all(&[0x16, 3, 1, 2, 0]).unwrap(); // no line ever ends
-        assert!(Request::read(&server.accept().unwrap().0).is_err());
+        assert!(Request::read(&server.accept().unwrap().0, None).is_err());
     }
 
     #[test]
@@ -417,7 +427,7 @@ mod tests {
         client
             .write_all(b"POST /pair HTTP/1.1\r\nCookie: a=1; wattscope=abcd; b=2\r\nContent-Length: 4\r\n\r\nkeyX")
             .unwrap();
-        let request = Request::read(&server.accept().unwrap().0).unwrap();
+        let request = Request::read(&server.accept().unwrap().0, None).unwrap();
         assert_eq!(
             (request.key.as_str(), request.body.as_str()),
             ("abcd", "keyX")

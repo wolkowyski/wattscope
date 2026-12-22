@@ -7,6 +7,7 @@
 
 #![windows_subsystem = "windows"]
 
+mod backup;
 mod collector;
 mod config;
 mod detail;

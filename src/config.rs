@@ -10,7 +10,7 @@ use crate::psu::Psu;
 use crate::say;
 use crate::win::random;
 
-const FILE: &str = "config.txt";
+pub const FILE: &str = "config.txt";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PlugKind {
@@ -284,12 +284,18 @@ impl Config {
         Duration::from_secs(self.every.unwrap_or(1).into())
     }
 
+    pub fn without_key(&self) -> Self {
+        Self {
+            phone: None,
+            ..self.clone()
+        }
+    }
+
     /// Without what a phone has no use for: the key and the devices of the network.
     pub fn for_phones(&self) -> Self {
         Self {
-            phone: None,
             plug: None,
-            ..self.clone()
+            ..self.without_key()
         }
     }
 
@@ -327,7 +333,7 @@ impl Config {
         rest.into_iter().chain(looks).collect()
     }
 
-    fn text(&self) -> String {
+    pub fn text(&self) -> String {
         self.entries()
             .iter()
             .map(|(k, v)| format!("{k}={v}\n"))

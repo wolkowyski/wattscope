@@ -4,11 +4,12 @@
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::backup;
 use crate::config::{Config, PlugKind};
 use crate::detail::Detail;
 use crate::estimate::{self, Range};
@@ -24,7 +25,7 @@ use crate::sources::{
     CpuEnergyMeter, CpuReading, DiskActivity, Hwinfo, HwinfoReading, HwinfoState, Nvml,
 };
 use crate::trend::Watts;
-use crate::win::clock_skew;
+use crate::win::{clock_skew, country, is_alone};
 
 const SAMPLES: usize = 300;
 /// The shortest time between two readings: rates mean nothing over less.
@@ -32,6 +33,8 @@ const TICK: Duration = Duration::from_secs(1);
 /// Gaps longer than this, or than three readings, mean the PC was suspended: nothing is known
 /// about them, so they add no energy.
 const MAX_GAP: Duration = Duration::from_secs(10);
+/// Without a key or the mouse for this long, and nothing playing or working, nobody uses the PC.
+const LEFT_ALONE: Duration = Duration::from_secs(600);
 
 // ---------- readings ----------
 
@@ -312,7 +315,8 @@ impl Sensors {
         parts
     }
 
-    fn meta(&self, config: &Config) -> String {
+    /// `edition` is the one of the history.
+    fn meta(&self, config: &Config, edition: u32) -> String {
         let ram = self.smbios.modules.iter().map(|m| {
             format!(
                 r#"{{"kind":{},"gb":{},"speed":{},"part":{},"slot":{}}}"#,
@@ -359,7 +363,7 @@ impl Sensors {
             .map(|(k, v)| format!("{}:{}", json::text(k), json::text(v)))
             .collect();
         format!(
-            r#"{{"version":{},"lang":{},"cpu":{},"gpus":{},"gpu_needs_limit":{},"board":{},"portable":{},"ram":{},"disks":{},"tiers":{},"psu":{psu},"config":{{{}}}}}"#,
+            r#"{{"version":{},"history":{edition},"lang":{},"cpu":{},"gpus":{},"gpu_needs_limit":{},"board":{},"portable":{},"country":{},"ram":{},"disks":{},"tiers":{},"psu":{psu},"config":{{{}}}}}"#,
             json::text(env!("CARGO_PKG_VERSION")),
             json::text(lang::current().id()),
             json::text_or_null(cpu_name().as_deref()),
@@ -367,6 +371,7 @@ impl Sensors {
             self.other_gpus.len() == 1,
             json::text_or_null(self.smbios.board.as_deref()),
             self.smbios.portable,
+            json::text_or_null(country().as_deref()),
             json::list(ram),
             json::list(disks),
             json::list(tiers),
@@ -430,6 +435,8 @@ struct State {
     detail: (u64, String),
     seq: u64,
     history: History,
+    /// Grows when the history changes as a whole, so that a page knows when to forget what it has.
+    history_edition: u32,
     /// The sessions and the records, with the `seq` of their latest news.
     sessions: (u64, Sessions),
     /// Latest smart plug reading and when it arrived.
@@ -443,6 +450,10 @@ pub fn unix_time() -> Duration {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
+}
+
+fn load_history(dir: &Path) -> History {
+    History::load(dir.into(), unix_time().as_secs(), clock_skew())
 }
 
 /// Loads what was saved and starts reading. The hub lives as long as the process.
@@ -460,7 +471,8 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
             samples: VecDeque::new(),
             detail: (0, String::new()),
             seq: 0,
-            history: History::load(data_dir.clone(), unix_time().as_secs(), clock_skew()),
+            history: load_history(&data_dir),
+            history_edition: 0,
             sessions: (1, Sessions::load(&data_dir, unix_time().as_millis())),
             outlet: None,
             plug_error: None,
@@ -520,6 +532,53 @@ impl Hub {
         s.config_version += 1;
         drop(s);
         self.saved.notify_all();
+    }
+
+    pub fn backup(&self) -> String {
+        let mut s = self.state.lock().unwrap();
+        s.history.flush(unix_time().as_secs());
+        backup::make(&self.data_dir, &s.config)
+    }
+
+    /// Everything as a backup says, except the key of the phones.
+    pub fn restore(&self, text: &str) -> Result<(), String> {
+        self.replace_history(|config| {
+            let mut restored = backup::restore(&self.data_dir, text)?;
+            restored.phone = config.phone.clone();
+            Ok(restored)
+        })
+    }
+
+    /// Deletes everything measured so far.
+    pub fn forget(&self) -> Result<(), String> {
+        self.replace_history(|config| backup::forget(&self.data_dir).map(|()| config.clone()))
+    }
+
+    /// `change` replaces the files and tells the settings from then on.
+    fn replace_history(
+        &self,
+        change: impl FnOnce(&Config) -> Result<Config, String>,
+    ) -> Result<(), String> {
+        let mut s = self.state.lock().unwrap();
+        if s.sessions.1.is_running() {
+            return Err(say!(
+                "Hay una sesión en curso: terminala primero.",
+                "A session is running: finish it first."
+            ));
+        }
+        s.history.flush(unix_time().as_secs());
+        let config = change(&s.config);
+        // Even if it failed, the files are what counts from now on.
+        s.history = load_history(&self.data_dir);
+        s.history_edition += 1;
+        s.sessions
+            .1
+            .replace(&self.data_dir, unix_time().as_millis());
+        s.sessions.0 = s.seq + 1;
+        s.config_version += 1;
+        drop(s);
+        self.saved.notify_all();
+        self.save_config(&config?.text())
     }
 
     pub fn phone_key(&self) -> Option<String> {
@@ -619,6 +678,11 @@ fn sampler(hub: &Hub) {
         }
 
         let records = sensors.records(&reading, best);
+        let warmest = |sign: &str| {
+            let same = records.iter().filter(|(part, ..)| part.starts_with(sign));
+            same.filter_map(|(.., celsius)| *celsius).reduce(f64::max)
+        };
+        let heat = [warmest("cpu"), warmest("gpu")];
 
         let elapsed = last_tick.map(|t| tick.duration_since(t));
         last_tick = Some(tick);
@@ -629,7 +693,9 @@ fn sampler(hub: &Hub) {
         if let Some(seconds) = known.map(|e| e.as_secs_f64()) {
             let groups = reading.groups(total, plug);
             let energy = reading.energy(seconds, &groups, &balance, plug);
-            if s.history.add(now.as_secs(), seconds, energy, &groups) {
+            let alone = is_alone(LEFT_ALONE);
+            let now = now.as_secs();
+            if s.history.add(now, seconds, energy, &groups, &heat, alone) {
                 s.sessions.1.save_running();
             }
         }
@@ -644,8 +710,9 @@ fn sampler(hub: &Hub) {
         }
         if seen_version != Some(version) || disks_changed {
             seen_version = Some(version);
-            s.meta = sensors.meta(&config);
-            s.phone_meta = sensors.meta(&config.for_phones());
+            let edition = s.history_edition;
+            s.meta = sensors.meta(&config, edition);
+            s.phone_meta = sensors.meta(&config.for_phones(), edition);
             s.meta_seq = seq;
         }
         if let Some(details) = details {
@@ -655,7 +722,7 @@ fn sampler(hub: &Hub) {
             |r: Option<Range>| r.map_or("null".into(), |r| format!("[{:.2},{:.2}]", r.lo, r.hi));
         let fans = reading.hwinfo.fans.iter();
         let sample = format!(
-            r#"{{"t":{},"cpu":{},"cores":{},"gpus":{},"ram":{},"disks":{},"fans":{},"board":{},"busy":{},"rpm":{},"hwinfo":{},"hwinfo_ms":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"rest":{},"used":[{}],"hour":{},"plug_error":{},"phones":{}}}"#,
+            r#"{{"t":{},"cpu":{},"cores":{},"gpus":{},"ram":{},"disks":{},"fans":{},"board":{},"busy":{},"rpm":{},"heat":{},"hwinfo":{},"hwinfo_ms":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"rest":{},"used":[{}],"hour":{},"plug_error":{},"phones":{}}}"#,
             now.as_millis(),
             reading.cpu.json(),
             json::list(reading.cores.iter().map(|w| format!("{w:.2}"))),
@@ -666,6 +733,7 @@ fn sampler(hub: &Hub) {
             reading.board.json(),
             json::list(reading.busy.iter().map(|b| json::number(*b, 3))),
             json::list(fans.map(|(n, rpm)| format!("[{},{rpm:.0}]", json::text(n)))),
+            json::list(heat.iter().map(|c| json::number(*c, 0))),
             json::text(match reading.hwinfo.state {
                 HwinfoState::Closed => "closed",
                 HwinfoState::NotSharing => "silent",

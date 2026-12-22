@@ -10,7 +10,7 @@ use crate::peaks::Peaks;
 /// The one that is running, to go on with it if the program is closed meanwhile.
 const RUNNING: &str = "session.txt";
 /// One line per finished session: when it began, its name and the rest, separated by tabs.
-const FINISHED: &str = "sessions.txt";
+pub const FINISHED: &str = "sessions.txt";
 const MAX_NAME: usize = 60;
 
 /// When, in Unix milliseconds, and the energy accumulated until then.
@@ -68,6 +68,11 @@ impl Finished {
     }
 }
 
+/// Whether a line of the file of finished sessions is whole.
+pub fn is_line(text: &str) -> bool {
+    Finished::parse(text).is_some()
+}
+
 impl Sessions {
     /// A session goes on if the program was closed meanwhile.
     pub fn load(dir: &Path, now: u128) -> Self {
@@ -80,6 +85,17 @@ impl Sessions {
             finished,
             edition: 0,
         }
+    }
+
+    /// The ones that a backup brought. The page asks for them again.
+    pub fn replace(&mut self, dir: &Path, now: u128) {
+        let edition = self.edition + 1;
+        *self = Self::load(dir, now);
+        self.edition = edition;
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.running.is_some()
     }
 
     /// The mark of the start in the first line and the records in the second one.
