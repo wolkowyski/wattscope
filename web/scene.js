@@ -5,7 +5,7 @@ const plan = $("plan"), view = $("view"), planTip = $("plan-tip");
 const pc3d = Pc3d.start(plan);
 view.classList.toggle("flat", !pc3d); // without WebGL the names and their figures take its place
 const TILT = [-0.12, 1.35], ZOOM = [0.7, 2.6];
-const scene = { layout: null, leaders: new Map(), spots: new Map(), apart: reducedMotion.matches ? 0 : 1, near: 0, focus: null, air: localStorage.getItem("wattscope.air") === "on" ? 1 : 0, gone: new Float32Array(17), yaw: 0, pitch: 0, zoom: 1, time: 0, made: "", moving: {}, hover: null, hot: null, building: false, header: null };
+const scene = { layout: null, leaders: new Map(), spots: new Map(), apart: reducedMotion.matches ? 0 : 1, near: 0, focus: null, air: localStorage.getItem("wattscope.air") === "on" ? 1 : 0, gone: new Float32Array(17), yaw: 0, pitch: 0, zoom: 1, time: 0, made: "", moving: {}, hover: null, hot: null, flares: new Map(), building: false, header: null };
 const svg = (tag, attributes = {}, ...children) => {
   const node = document.createElementNS(SVG, tag);
   for (const [k, v] of Object.entries(attributes)) node.setAttribute(k, v);
@@ -55,7 +55,7 @@ function buildScene(s) {
 function areaOf({ w: W, h: H }) {
   if (scene.building) return narrow.matches ? [0.03, 0.05, 0.97, 0.95] : [0.02, 0.06, 1 - 372 / W, 0.95];
   if (scene.photo) { const { l, t, r, b } = frameOfPhoto({ w: W, h: H }), x = (r - l) * 0.08, y = (b - t) * 0.08; return [(l + x) / W, (t + y) / H, (r - x) / W, (b - y) / H]; }
-  return narrow.matches ? [0.04, 0.05, 0.96, 0.95] : [244 / W, 34 / H, 1 - 244 / W, 1 - 34 / H];
+  return narrow.matches ? [0.04, 0.05, 0.96, 0.95] : [(56 + 188 * TEXT) / W, 34 / H, 1 - (56 + 188 * TEXT) / W, 1 - 34 / H];
 }
 let quality = 1, slow = 0; // it goes down on a PC or a phone that cannot keep up
 function drawScene(seconds = 0, detail = quality) {
@@ -76,7 +76,7 @@ function drawScene(seconds = 0, detail = quality) {
     yaw: scene.yaw, pitch: scene.pitch, zoom: scene.zoom, apart: scene.apart, area: areaOf(size), time: scene.time, open: scene.building,
     focus: { key: scene.focus, near: scene.near }, air: scene.air > 0 && { alpha: scene.air, gone: scene.gone, heats: scene.warmth ?? [0, 0], tones: scaleTones().flat() },
     ...(isReal() ? lightsNow() : { ...lightsNow(), lights: 0 }), tint: toneOf(tone),
-    hot: (p) => scene.building ? p.key === "fans" && groups[p.i]?.header === scene.header : !!scene.hot && !scene.photo && p.key === scene.hot,
+    hot: (p) => scene.building ? p.key === "fans" && groups[p.i]?.header === scene.header : scene.photo ? 0 : Math.max(scene.hot && p.key === scene.hot ? 1 : 0, flareOf(p.key)),
   }, detail);
   if (scene.photo) return;
   const from = [scene.yaw, scene.pitch, scene.zoom, scene.apart, scene.near, scene.focus, size.w, size.h, narrow.matches, tabs.layout].join();
@@ -88,6 +88,11 @@ function drawScene(seconds = 0, detail = quality) {
     if (planLeaders(size)) scene.seenFrom = ""; // the names changed places: the lines have to follow them
     else drawLeaders(size);
   }
+}
+/** How much a part still shines after its use rose at once, from 1 to 0. */
+function flareOf(key) {
+  const k = 1 - (performance.now() - (scene.flares.get(key) ?? -Infinity)) / 1500;
+  return k > 0 && k <= 1 ? k * 0.9 : 0;
 }
 /** The lights that were chosen: none, one colour or all of them. */
 function lightsNow() {

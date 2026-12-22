@@ -858,7 +858,7 @@ void main() {
       for (const p of scene.pieces) {
         if (!solid(p)) continue;
         gl.uniform4fv(u("heat"), p.heat);
-        gl.uniform4f(u("pick"), ...tint, look.hot?.(p) ? (look.open ? 0.4 : 1) : 0);
+        gl.uniform4f(u("pick"), ...tint, Number(look.hot?.(p) ?? 0) * (look.open ? 0.4 : 1));
         gl.uniform1f(u("dim"), p.key === chosen ? 0 : approach * 0.72);
         const m = place(p, apart);
         send(main, p.drawn, m);

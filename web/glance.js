@@ -87,7 +87,7 @@ async function openMini() {
   if (mini) return mini.close();
   try { mini = await documentPictureInPicture.requestWindow({ width: 340, height: 200 }); } catch { return; }
   const { document: other } = mini, one = glance();
-  Object.assign(other.documentElement.dataset, { theme: document.documentElement.dataset.theme, view: "mini" });
+  Object.assign(other.documentElement.dataset, document.documentElement.dataset, { view: "mini" });
   other.documentElement.lang = lang;
   other.title = "wattscope";
   other.head.append(Object.assign(other.createElement("link"), { rel: "stylesheet", href: new URL("/style.css", location.href).href }));

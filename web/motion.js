@@ -61,6 +61,7 @@ void main() {
   float a = line * amount * mix(1., .55 + hot, peaks) + hot * .12 * peaks;
   color = vec4(mix(mixed, heat, peaks) * a, a);
 }`;
+let reliefPower = Number(localStorage.getItem("wattscope.relief") ?? 1); // how strong it was chosen, 0 for none
 /** `hills` gives `[x, y, height]` of what rises, if there is something. */
 function reliefMap(canvas, { tones, amount, hills }) {
   let gl, at = {}, time = 40;
@@ -90,8 +91,9 @@ function reliefMap(canvas, { tones, amount, hills }) {
   const heights = new Float32Array(24);
   /** `bigger`: how many times the usual detail, for a photo. */
   function paint(seconds, bigger = 0) {
-    const { clientWidth: w, clientHeight: h } = canvas;
-    if (!gl || !w || !h) return;
+    const { clientWidth: w, clientHeight: h } = canvas, strength = amount() * reliefPower;
+    canvas.style.visibility = strength ? "" : "hidden";
+    if (!gl || !w || !h || !strength) return;
     time += seconds * (0.4 + Math.min(watts / 250, 2)); // the more the PC uses, the faster it flows
     const scale = bigger || Math.min(devicePixelRatio, hills ? 1.25 : 1), W = Math.round(w * scale), H = Math.round(h * scale);
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
@@ -100,7 +102,7 @@ function reliefMap(canvas, { tones, amount, hills }) {
     gl.uniform1f(at.unit, U * scale);
     gl.uniform1f(at.time, time);
     gl.uniform1f(at.peaks, hills ? 1 : 0);
-    gl.uniform1f(at.amount, amount());
+    gl.uniform1f(at.amount, Math.min(strength, 1));
     const style = getComputedStyle(canvas);
     gl.uniform3fv(at.tones, tones.flatMap((name) => [1, 3, 5].map((i) => parseInt(style.getPropertyValue(name).trim().slice(i, i + 2), 16) / 255)));
     if (hills) {

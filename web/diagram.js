@@ -37,6 +37,33 @@ function layCable(key, part, line, x, y, down = false) {
   c.dots.style.strokeWidth = w * 0.4;
   c.head.setAttribute("d", down ? `M${x} ${y}l${-h} ${-TIP}h${2 * h}z` : `M${x} ${y}l${-TIP} ${-h}v${2 * h}z`);
 }
+/* A rise is seen to travel: from the outlet to the supply, along its strand and to the part, which
+   lights up for a moment. Only what stands out: a card that goes up and down all the time does not. */
+const RISE = { watts: 10, share: 0.25, rest: 6000 }; // how much over its usual, and the least time between two
+const usualOf = new Map();
+function watchRises(list) {
+  const now = performance.now();
+  for (const { key, watts: value } of list) {
+    if (value == null) continue;
+    const last = usualOf.get(key), fresh = !last || now - last.at > 15_000; // the page was away meanwhile
+    const rises = !fresh && value - last.usual >= Math.max(RISE.watts, last.usual * RISE.share) && now - last.pulsed > RISE.rest;
+    usualOf.set(key, { at: now, usual: fresh || rises ? value : last.usual + (value - last.usual) * 0.2, pulsed: rises ? now : last?.pulsed ?? 0 });
+    if (rises && goesByItself()) sendPulse(key);
+  }
+}
+function sendPulse(key) {
+  const LONG = 30, along = (c, delay) => {
+    const length = c.core.getTotalLength(), node = c.core.cloneNode(), ms = 160 + length * 1.1;
+    node.setAttribute("class", "pulse");
+    Object.assign(node.style, { strokeWidth: parseFloat(c.core.style.strokeWidth) + 1, strokeDasharray: `${LONG} ${length + LONG}` });
+    c.group.append(node);
+    node.animate([{ strokeDashoffset: LONG }, { strokeDashoffset: -length }], { duration: ms, delay, fill: "both", easing: "linear" }).finished.finally(() => node.remove());
+    return delay + ms;
+  };
+  const feed = cables.get("feed"), strand = cables.get(key), arrives = along(strand, feed.kind === "none" ? 0 : along(feed, 0) + 140); // what the supply takes
+  branches.get(key).spot.animate([{ transform: "none" }, { transform: "scale(1.3)", offset: 0.3 }, { transform: "none" }], { duration: 700, delay: arrives, easing: "ease-out" });
+  scene.flares.set(key, performance.now() + arrives);
+}
 function drawCables() {
   if (!wiring) return;
   const { feed, parts } = wiring, vertical = narrow.matches, origin = rectOf($("diagram"));
@@ -346,4 +373,5 @@ function renderDiagram(s) {
     ? [L(", más ", ", plus "), [fmtRange(extra)], L(" del resto", " of the rest")]
     : [L(", más ", ", plus "), [`≈ ${fmtRange(extra)}`], L(" estimados", " estimated")]));
   drawCables(); // last: it reads where everything ended up
+  watchRises(list);
 }

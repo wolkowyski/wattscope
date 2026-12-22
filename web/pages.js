@@ -24,6 +24,7 @@ function showPage(name) {
 /** Opens the page of a section, if it is in another one, and goes there. */
 function goTo(section) {
   const name = section.closest("[data-page]").dataset.page;
+  section.closest(".off")?.classList.remove("off"); // somebody hid it, and now asks for it
   if (name !== page) {
     showPage(name);
     aim = section;

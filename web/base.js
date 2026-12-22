@@ -18,8 +18,8 @@ const SERIES = [
   { key: "others", name: L("Resto", "Rest"), color: "--others" }, // estimated, unless a smart plug sees it
 ];
 /** Pixels in a sixteenth of a rem, the unit of every drawing: they grow with the text. */
-let U = 1;
-const measureUnit = () => { U = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16; };
+let U = 1, TEXT = 1; // `TEXT`: how much bigger the letters were chosen
+const measureUnit = () => { const style = getComputedStyle(document.documentElement); U = parseFloat(style.fontSize) / 16; TEXT = Number(style.getPropertyValue("--text")); };
 measureUnit();
 addEventListener("resize", measureUnit); // before the observers below draw again
 /** Where a node is, in those units. */
@@ -67,14 +67,31 @@ const savedTheme = localStorage.getItem("wattscope.theme") ?? "auto";
 for (const input of $("theme").querySelectorAll("input")) input.checked = input.value === savedTheme;
 $("theme").addEventListener("change", (e) => {
   localStorage.setItem("wattscope.theme", e.target.value);
-  const change = () => { applyTheme(); drawChart(); ground.paint(0); };
-  const button = e.target.closest("label").getBoundingClientRect();
+  recolour(e.target.closest("label"));
+});
+/** Draws everything with the colours that are chosen now, which open as a circle from `origin`. */
+function recolour(origin) {
+  const change = () => {
+    applyTheme();
+    measureUnit();
+    scene.tones = null;
+    const paper = getComputedStyle(document.body).backgroundColor;
+    for (const bar of document.querySelectorAll('meta[name="theme-color"]')) bar.content = paper; // the bar of the browser of a phone
+    if (mini) Object.assign(mini.document.documentElement.dataset, document.documentElement.dataset, { view: "mini" });
+    drawChart();
+    ground.paint(0);
+    relief.paint(0);
+    render();
+    animate();
+  };
+  if (!origin) return change();
+  const button = origin.getBoundingClientRect();
   document.documentElement.style.setProperty("--x", `${button.left + button.width / 2}px`);
   document.documentElement.style.setProperty("--y", `${button.top + button.height / 2}px`);
   if (document.startViewTransition) document.startViewTransition(change);
   else change();
-});
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { applyTheme(); drawChart(); ground.paint(0); });
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => recolour());
 
 $("lang").querySelector(`[value="${lang}"]`).checked = true;
 $("lang").addEventListener("change", async (e) => {

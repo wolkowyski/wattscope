@@ -152,7 +152,7 @@ function drawFronts({ top, height, from, to, x, tone, font }) {
     else runs.push({ place, from: i, to: i + 1 });
   }
   ctx.save();
-  ctx.font = `12px ${font}`;
+  ctx.font = `${12 * TEXT}px ${font}`;
   ctx.textAlign = "left";
   ctx.fillStyle = tone("--ink");
   for (const run of runs) {

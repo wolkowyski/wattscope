@@ -112,7 +112,7 @@ function drawChart() {
     for (let t = Math.ceil((t0 - zone) / every) * every + zone; t <= now; t += every) marks.push([t, clock(t)]);
   }
   ctx.lineWidth = 1;
-  ctx.font = `12px ${font}`;
+  ctx.font = `${12 * TEXT}px ${font}`;
   ctx.fillStyle = tone("--ink-2");
   ctx.textBaseline = "top";
   for (const [t, label] of marks) {
@@ -136,7 +136,7 @@ function drawChart() {
   const silent = !vis.some((p) => p.stack);
   if (vis.length < 2 || silent) {
     ctx.textAlign = "center";
-    ctx.font = `15px ${font}`;
+    ctx.font = `${15 * TEXT}px ${font}`;
     ctx.fillText(loading ? L("Cargando", "Loading") : failed ? L("No se pudo leer lo guardado", "What was saved could not be read")
       : vis.length < 2 ? L("Juntando lecturas", "Gathering readings") : L("Sin sensores para graficar", "No sensors to chart"), pad.l + pw / 2, pad.t + ph / 2);
     $("tip").style.display = "none";
@@ -204,7 +204,7 @@ function drawChart() {
   }
 
   // Direct labels at the pen end, only where the band is tall enough to point at.
-  ctx.font = `13px ${font}`;
+  ctx.font = `${13 * TEXT}px ${font}`;
   ctx.fillStyle = tone("--ink");
   ctx.textAlign = "left";
   if (now - last.t < 3 * step * 1000) bands.forEach((ser, k) => {

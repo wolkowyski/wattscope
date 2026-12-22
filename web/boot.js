@@ -1,9 +1,14 @@
 "use strict";
-// Runs before the first paint so the page never flashes the other theme.
+// Runs before the first paint so the page never flashes other colours or another size.
 function applyTheme() {
   const saved = localStorage.getItem("wattscope.theme");
   const dark = saved === "dark" || (saved !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const { dataset } = document.documentElement, chosen = (name) => localStorage.getItem(`wattscope.${name}`);
+  dataset.theme = dark ? "dark" : "light";
+  // Who asks Windows for more contrast gets it here too, unless they chose something else.
+  dataset.palette = chosen("palette") ?? (matchMedia("(prefers-contrast: more)").matches ? "contrast" : "ink");
+  dataset.colours = chosen("colours") ?? "";
+  dataset.size = chosen("size") ?? "";
 }
 applyTheme();
 // The collector knows which language was chosen; this is the one of the last visit.
