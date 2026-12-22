@@ -15,6 +15,7 @@ function fold(id, open) {
   if (events && had !== wantsDetail()) connect();
   else if (meta) render();
 }
+if (!pocket) $("board").remove(); // the diagram is the first thing there
 /** The page as a phone shows it. */
 function unpack() {
   $("board").hidden = false;

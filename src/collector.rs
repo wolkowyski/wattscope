@@ -1136,7 +1136,7 @@ fn sampler(hub: &Hub) {
             |r: Option<Range>| r.map_or("null".into(), |r| format!("[{:.2},{:.2}]", r.lo, r.hi));
         let fans = reading.hwinfo.fans.iter();
         let sample = format!(
-            r#"{{"t":{},"front":{},"cpu":{},"cores":{},"gpus":{},"ram":{},"disks":{},"fans":{},"board":{},"busy":{},"rpm":{},"heat":{},"hwinfo":{},"hwinfo_ms":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"rest":{},"used":[{}],"hour":{},"plug_error":{},"phones":{}}}"#,
+            r#"{{"t":{},"front":{},"cpu":{},"cores":{},"gpus":{},"ram":{},"disks":{},"fans":{},"board":{},"busy":{},"rpm":{},"heat":{},"hwinfo":{},"hwinfo_ms":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"rest":{},"used":[{}],"hour":{},"plug_error":{}}}"#,
             now.as_millis(),
             s.programs.changes(),
             reading.cpu.json(),
@@ -1163,7 +1163,6 @@ fn sampler(hub: &Hub) {
             s.history.total().text(4),
             s.history.latest_json(),
             json::text_or_null(plug_error.as_deref()),
-            hub.visitors().len(),
         );
         s.samples.push_back((seq, sample));
         if s.samples.len() > SAMPLES {
