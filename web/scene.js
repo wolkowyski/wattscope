@@ -30,17 +30,20 @@ function ramSlots() {
   const known = slots.every((n) => n != null && n >= 0 && n < 4) && new Set(slots).size === slots.length;
   return known ? slots : meta.ram.slice(0, 4).map((_, i) => [1, 3, 0, 2][i]);
 }
-/** Lays the PC out again when something in it changed. */
-function buildScene(s) {
+/** What there is in the PC and how it was built, as `Pc3d.layout` wants it. */
+function describePc(s) {
   const { config } = meta, groups = fanGroups(s), threads = detail?.cpu.threads.length ?? 0;
   const fans = groups.map((g) => ({ place: g.place, count: g.place === "pump" ? 0 : g.count, lit: isLit(g), colour: g.colour, flow: g.flow }));
   const sample = ["cooler", "front", "rear"].map((place) => ({ place, count: 1, lit: config.lights !== "off", unknown: true }));
-  const pc = {
+  return {
     portable: meta.portable, box: config.case || "mid", board: boardSize(), water: config.cooler === "water", radiator: config.radiator || "top", white: config.skin === "white",
     ram: ramSlots(), gpus: meta.gpus.map(shortName), disks: meta.disks.map((d) => d.kind), psu: meta.psu ? `${nf0.format(meta.psu.watts)} W` : "",
-    cores: Math.min(s.cores.length || threads, 64), fans: fans.length || meta.portable ? fans : sample, thick: config.slots, upright: config.card === "upright", strips: config.strips === "on", open: scene.building,
+    cores: Math.min(s.cores.length || threads, 64), fans: fans.length || meta.portable ? fans : sample, thick: config.slots, upright: config.card === "upright", strips: config.strips === "on",
   };
-  const made = JSON.stringify(pc);
+}
+/** Lays the PC out again when something in it changed. */
+function buildScene(s) {
+  const pc = { ...describePc(s), open: scene.building }, made = JSON.stringify(pc);
   if (made === scene.made) return;
   const before = scene.layout?.home, layout = Pc3d.layout(pc);
   if (!before || (scene.yaw === before[0] && scene.pitch === before[1])) [scene.yaw, scene.pitch] = layout.home; // unless the user turned it
@@ -68,11 +71,11 @@ function drawScene(seconds = 0, detail = quality) {
     scene.heating ||= p.goal.some((v, i) => Math.abs(v - p.heat[i]) > 0.01);
   }
   for (let i = 0; i < 17; i++) scene.gone[i] = (scene.gone[i] + airSpeed(scene.groups?.[i]) * seconds) % 1000;
-  const { lights } = meta.config, groups = scene.groups ?? [], tone = scene.building ? "--ink" : COLORS[signOf(scene.hot ?? "")] ?? "--ink";
+  const groups = scene.groups ?? [], tone = scene.building ? "--ink" : COLORS[signOf(scene.hot ?? "")] ?? "--ink";
   pc3d.draw({
     yaw: scene.yaw, pitch: scene.pitch, zoom: scene.zoom, apart: scene.apart, area: areaOf(size), time: scene.time, open: scene.building,
     focus: { key: scene.focus, near: scene.near }, air: scene.air > 0 && { alpha: scene.air, gone: scene.gone, heats: scene.warmth ?? [0, 0], tones: scaleTones().flat() },
-    lights: lights === "off" || !isReal() ? 0 : lights ? 1 : 2, dye: lights?.[0] === "#" ? lights : "#ffffff", tint: toneOf(tone),
+    ...(isReal() ? lightsNow() : { ...lightsNow(), lights: 0 }), tint: toneOf(tone),
     hot: (p) => scene.building ? p.key === "fans" && groups[p.i]?.header === scene.header : !!scene.hot && !scene.photo && p.key === scene.hot,
   }, detail);
   if (scene.photo) return;
@@ -85,6 +88,11 @@ function drawScene(seconds = 0, detail = quality) {
     if (planLeaders(size)) scene.seenFrom = ""; // the names changed places: the lines have to follow them
     else drawLeaders(size);
   }
+}
+/** The lights that were chosen: none, one colour or all of them. */
+function lightsNow() {
+  const { lights } = meta.config;
+  return { lights: lights === "off" ? 0 : lights ? 1 : 2, dye: lights?.[0] === "#" ? lights : "#ffffff" };
 }
 const toneOf = (name) => getComputedStyle(view).getPropertyValue(name).trim();
 

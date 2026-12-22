@@ -38,6 +38,7 @@ const APP_JS: &str = concat!(
     include_str!("../web/data.js"),
     include_str!("../web/alerts.js"),
     include_str!("../web/trial.js"),
+    include_str!("../web/card.js"),
     include_str!("../web/glance.js"),
     include_str!("../web/live.js"),
 );

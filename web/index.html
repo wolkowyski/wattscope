@@ -432,6 +432,7 @@
         <div class="plate">
           <h2 id="plate-title"></h2>
           <dl id="plate-parts"></dl>
+          <p class="save"><button type="button" id="card-open" data-en="Make a card to share">Hacer una tarjeta para compartir</button></p>
         </div>
       </section>
 
@@ -702,6 +703,16 @@
   <!-- The whole window for a few big figures, on another monitor or on a stream. -->
   <div class="page" id="screen" data-page="screen" hidden><button type="button" id="screen-out" data-en="Exit">Salir</button></div>
   <div class="page" id="obs" data-page="obs" hidden></div>
+  <dialog id="card" class="wide" aria-labelledby="card-head">
+    <h2 id="card-head" data-en="The card of your PC">La tarjeta de tu PC</h2>
+    <canvas id="card-paper" width="1600" height="1000" role="img"></canvas>
+    <p class="note" id="card-say"></p>
+    <div class="fields">
+      <label class="field"><span data-en="Name">Nombre</span><input id="card-name" maxlength="60" autocomplete="off"></label>
+      <label class="check"><input type="checkbox" id="card-cost" checked><span data-en="With what it uses in a month">Con lo que gasta en un mes</span></label>
+    </div>
+    <form method="dialog"><p id="card-status" role="status"></p><button data-en="Close">Cerrar</button><button type="button" id="card-copy" data-en="Copy">Copiar</button><button type="button" id="card-save" class="primary" autofocus data-en="Save">Guardar</button></form>
+  </dialog>
   <dialog id="ask" aria-labelledby="ask-title">
     <h2 id="ask-title"></h2>
     <p id="ask-text"></p>

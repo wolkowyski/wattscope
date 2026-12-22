@@ -46,11 +46,15 @@ function renderOptions() {
   if (rates.price) setText($("budget-note"), L("Avisa al 80 % y al llegar. Cuenta lo del enchufe, medido o estimado por el medio.", "It warns at 80 % and when you reach it. It counts the outlet, measured or in the middle of its estimate."));
   else setLinked($("budget-note"), L("Para esto hace falta saber ", "This needs to know "), [L("lo que te cuesta un kWh", "what one kWh costs you"), "#price"], ".");
 }
-/** What is usual with nobody there, with the hours that the page has. */
-function renderUsual() {
+/** The watts that are usual with nobody there, with the hours that the page has. Null without enough of them. */
+function usualRest() {
   const month = Date.now() / 1000 - 30 * Ledger.DAY, watts = hours.filter(([t, , , , , , , , , , alone]) => t >= month && t < Date.now() / 1000 - Ledger.DAY / 2 && alone >= 600).map((hour) => hour[11] / hour[10] * 3600).sort((a, b) => a - b);
-  setText($("resting-note"), watts.length < 5 ? L("Se avisa a los 20 minutos sin usarla. Lo habitual se aprende solo: todavía faltan horas sin uso para compararlas.", "It warns after 20 minutes not in use. It learns by itself what is usual: it still needs more hours not in use to compare.")
-    : L(`Se avisa a los 20 minutos sin usarla. Lo habitual en esta PC son ${fmtW(watts[watts.length >> 1])} medidos.`, `It warns after 20 minutes not in use. What is usual in this PC is ${fmtW(watts[watts.length >> 1])} measured.`));
+  return watts.length < 5 ? null : watts[watts.length >> 1];
+}
+function renderUsual() {
+  const usual = usualRest();
+  setText($("resting-note"), usual == null ? L("Se avisa a los 20 minutos sin usarla. Lo habitual se aprende solo: todavía faltan horas sin uso para compararlas.", "It warns after 20 minutes not in use. It learns by itself what is usual: it still needs more hours not in use to compare.")
+    : L(`Se avisa a los 20 minutos sin usarla. Lo habitual en esta PC son ${fmtW(usual)} medidos.`, `It warns after 20 minutes not in use. What is usual in this PC is ${fmtW(usual)} measured.`));
 }
 $("notice-try").addEventListener("click", async () => {
   const res = await fetch("/notice", { method: "POST" }).catch(() => null);

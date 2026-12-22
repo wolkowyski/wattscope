@@ -68,6 +68,7 @@ function renderData() {
 const plateTitle = () => [plainCpu(meta.cpu), ...meta.gpus.map(shortName)].filter(Boolean).join(L(" y ", " and ")) || L("Tu PC", "Your PC");
 function renderPlate(s) {
   setText($("plate-title"), plateTitle());
+  $("card-open").disabled = !s || hoursState === "loading"; // it needs the last 30 days
   const total = sessions.parts.total, psu = psuTitle();
   const rows = [...parts(s).filter((p) => p.model).map((p) => [p.name, p.model]), [PART_NAMES.psu, psu ?? L("Sin elegir", "Not chosen")], total?.[0] && [L("Lo más alto", "The highest"), L(`${fmtW(total[0])} medidos, ${momentSince(total[1])}`, `${fmtW(total[0])} measured, ${momentSince(total[1])}`)]].filter(Boolean);
   const list = $("plate-parts"), text = JSON.stringify(rows);

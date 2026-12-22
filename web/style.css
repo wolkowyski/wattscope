@@ -739,9 +739,10 @@ select { font: inherit; color: var(--ink); }
 .pc-grid section:first-child { margin-top: 0; }
 .card { --paper: var(--sheet); display: grid; gap: var(--s4); margin-top: var(--s3); padding: var(--s4); border: 1px solid var(--rule); border-radius: var(--radius-m); background: var(--paper); }
 /* Like the plate with the data that every appliance has at the back. */
-.plate { --ink: var(--plate-ink); --ink-2: var(--plate-ink-2); --rule: #465157; padding: var(--s4); border-radius: var(--radius-m); background: var(--plate); color: var(--ink); }
+.plate { --paper: var(--plate); --ink: var(--plate-ink); --ink-2: var(--plate-ink-2); --rule: #465157; padding: var(--s4); border-radius: var(--radius-m); background: var(--plate); color: var(--ink); }
 .plate dl { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--s5); margin: var(--s3) 0 0; }
 .plate dl div { padding: var(--s2) 0; border-top: 1px solid var(--rule); }
+.plate .save { margin-top: var(--s3); }
 .plate dt { font-size: var(--t-sm); color: var(--ink-2); } .plate dd { margin: 0; }
 .chores { display: grid; gap: var(--s3); }
 .chores p { display: grid; grid-template-columns: 13rem 1fr; align-items: center; gap: var(--s3); }
@@ -750,6 +751,10 @@ select { font: inherit; color: var(--ink); }
 [data-state="error"]:is(#data-status, #price-status, .set-status) { color: var(--critical); }
 [data-state="ok"]:is(#data-status, #price-status, .set-status) { color: var(--ok); }
 dialog { max-width: 30rem; padding: var(--s4); border: 2px solid var(--ink); border-radius: var(--radius-m); background: var(--sheet); color: var(--ink); }
+dialog.wide { width: min(58rem, calc(100vw - 2rem)); max-width: none; }
+#card-paper { display: block; width: min(100%, 160vh - 32rem); margin: var(--s3) auto 0; }
+#card .note { margin: var(--s2) 0 var(--s3); } #card .fields { margin-bottom: var(--s4); align-items: end; } #card .check { flex: none; height: 2.25rem; }
+#card form { align-items: center; flex-wrap: wrap; } #card-status { margin: 0 auto 0 0; font-size: var(--t-sm); }
 dialog::backdrop { background: var(--shade); }
 dialog h2 { font-size: var(--t-md); } dialog p { margin: var(--s3) 0 var(--s4); }
 dialog form { display: flex; justify-content: end; gap: var(--s2); } dialog button { font-size: var(--t-base); padding: var(--s2) var(--s3); }
