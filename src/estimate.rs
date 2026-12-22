@@ -107,12 +107,13 @@ pub fn cooling(groups: &[FanGroup], seen: &[(String, f64)], water: bool) -> Opti
         return None;
     }
     let spinning = seen.iter().map(|(name, rpm)| {
-        let group = groups.iter().find(|g| g.is_header(name));
-        match group {
-            Some(g) if g.place == Place::Pump => PUMP,
-            Some(g) => fan(*rpm) * g.fans() + g.lights(LIGHTS),
-            None => fan(*rpm),
-        }
+        // A chain can go through several walls of the case, and each one is a group.
+        let chain = groups.iter().filter(|g| g.is_header(name));
+        let all = chain.map(|g| match g.place {
+            Place::Pump => PUMP,
+            _ => fan(*rpm) * g.fans() + g.lights(LIGHTS),
+        });
+        all.reduce(Range::add).unwrap_or(fan(*rpm))
     });
     let unseen = groups
         .iter()
@@ -191,7 +192,8 @@ mod tests {
         assert_eq!(cooling(&[], &[], false), None);
         assert_eq!(cooling(&[], &seen, false), Some(fan(1000.0) * 2.0));
         let groups = [
-            group("CPU", 3, Place::Top, false),
+            group("CPU", 2, Place::Top, false),
+            group("CPU", 1, Place::Rear, false),
             group("System 1", 1, Place::Pump, false),
             group("System 9", 2, Place::Rear, true), // stopped, with the lights on
             group("", 4, Place::Side, false),        // hangs from a hub that nobody reads
@@ -200,7 +202,7 @@ mod tests {
         let found = cooling(&groups, &seen, true).unwrap();
         assert!((found.lo - all.lo).abs() < 1e-9 && (found.hi - all.hi).abs() < 1e-9);
         // With HWiNFO closed they are still there, at an unknown speed.
-        let dark = cooling(&groups[..1], &[], true).unwrap();
+        let dark = cooling(&groups[..2], &[], true).unwrap();
         assert_eq!(dark, UNSEEN_FAN * 3.0 + PUMP);
     }
 

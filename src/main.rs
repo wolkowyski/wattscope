@@ -12,6 +12,7 @@ mod config;
 mod detail;
 mod diagnose;
 mod estimate;
+mod firewall;
 mod history;
 mod http;
 mod inventory;
@@ -20,6 +21,7 @@ mod lang;
 mod peaks;
 mod plug;
 mod psu;
+mod session;
 mod sources;
 mod tray;
 mod trend;
@@ -33,6 +35,9 @@ use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 
 /// The first one is the usual address; the rest are for when another program took it.
 const PORTS: std::ops::Range<u16> = 8787..8797;
+
+/// The phones come in through another port, this much further: the usual one never leaves this PC.
+pub const PHONES: u16 = 10;
 
 /// `WATTSCOPE_DATA` overrides the folder, mainly to try things without touching the real history.
 fn data_dir() -> PathBuf {
@@ -80,6 +85,10 @@ fn main() {
         println!("{}", diagnose::report());
         return;
     }
+    if arg.as_deref() == Some(firewall::ALLOW) {
+        let port = std::env::args().nth(2).and_then(|port| port.parse().ok());
+        return port.into_iter().for_each(firewall::allow);
+    }
     let background = arg.as_deref() == Some("--background");
 
     for port in PORTS {
@@ -91,6 +100,7 @@ fn main() {
                 let first_run = !data_dir.exists();
                 let hub = collector::start(data_dir);
                 std::thread::spawn(move || http::serve(listener, hub, port));
+                std::thread::spawn(move || http::serve_phones(hub, port + PHONES));
                 if !background {
                     tray::open(&url);
                 }

@@ -8,6 +8,7 @@ use std::time::Duration;
 use crate::lang::Lang;
 use crate::psu::Psu;
 use crate::say;
+use crate::win::random;
 
 const FILE: &str = "config.txt";
 
@@ -102,6 +103,33 @@ impl FanGroup {
     }
 }
 
+/// What only the drawing of the PC uses, with the answers there are. Blank is the usual one: a mid
+/// tower, the motherboard that its name suggests, a black case and lights of every colour.
+const LOOKS: [(&str, &[&str]); 5] = [
+    ("radiator", &["top", "side", "front", "bottom", "rear"]),
+    ("case", &["full", "dual"]),
+    ("board", &["atx", "matx", "itx"]),
+    ("skin", &["white"]),
+    ("lights", &[LIGHTS_OFF]), // or a colour, like #2fa8ff
+];
+const LIGHTS_OFF: &str = "off";
+
+fn is_colour(text: &str) -> bool {
+    let digits = text.strip_prefix('#').unwrap_or_default();
+    digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// What the page asks for instead of a key, to get a new one.
+const NEW_KEY: &str = "new";
+const KEY_LENGTH: usize = 16;
+/// 32 letters that are not mistaken for one another, in case the key has to be typed.
+const KEY_LETTERS: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
+
+fn new_key() -> String {
+    let letter = |byte: u8| char::from(KEY_LETTERS[usize::from(byte % 32)]);
+    random::<KEY_LENGTH>().map(letter).iter().collect()
+}
+
 fn pick<T: Copy>(all: &[(&'static str, T)], id: &str) -> Option<T> {
     all.iter().find(|(known, _)| *known == id).map(|(_, t)| *t)
 }
@@ -122,12 +150,15 @@ pub struct Config {
     pub fans: Vec<FanGroup>,
     /// The processor has a closed loop instead of a heatsink.
     pub water: bool,
-    /// Where its radiator is and whether the case has the supply behind the motherboard. Only the
-    /// drawing of the PC uses them.
-    radiator: Option<Place>,
-    dual_chamber: bool,
+    /// In the order of `LOOKS`.
+    looks: [String; LOOKS.len()],
     every: Option<u8>,
     pub lang: Option<Lang>,
+    /// What one kWh costs, and in which currency: both only for the page.
+    tariff: Option<f64>,
+    currency: Option<String>,
+    /// The key that lets phones in. Without it, nothing outside this PC can connect.
+    pub phone: Option<String>,
 }
 
 impl Config {
@@ -178,16 +209,32 @@ impl Config {
                     config.fans = Option::ok_or_else(groups, unknown)?;
                 }
                 "cooler" => config.water = value == "water",
-                "radiator" => {
-                    config.radiator = Some(pick(&Place::ALL, value).ok_or_else(unknown)?);
-                }
-                "case" => config.dual_chamber = value == "dual",
                 "every" => {
                     let name = say!("Segundos entre lecturas", "Seconds between readings");
                     config.every = Some(number(name, 1.0, 10.0)? as u8);
                 }
                 "lang" => config.lang = Some(pick(&Lang::ALL, value).ok_or_else(unknown)?),
-                _ => {}
+                "tariff" => {
+                    let name = say!("Tarifa", "Rate");
+                    config.tariff = Some(number(name, 0.0, 1e6)?).filter(|t| *t > 0.0);
+                }
+                "currency" => {
+                    let valid = value.len() == 3 && value.bytes().all(|b| b.is_ascii_uppercase());
+                    config.currency = Some(valid.then(|| value.into()).ok_or_else(unknown)?);
+                }
+                "phone" if value == NEW_KEY => config.phone = Some(new_key()),
+                "phone" => {
+                    let valid = value.len() == KEY_LENGTH
+                        && value.bytes().all(|b| KEY_LETTERS.contains(&b));
+                    config.phone = Some(valid.then(|| value.into()).ok_or_else(unknown)?);
+                }
+                _ => {
+                    if let Some(i) = LOOKS.iter().position(|(name, _)| *name == key) {
+                        let valid =
+                            LOOKS[i].1.contains(&value) || key == "lights" && is_colour(value);
+                        config.looks[i] = valid.then(|| value.into()).ok_or_else(unknown)?;
+                    }
+                }
             }
         }
         config.psu = model.map(|id| Psu::find(&id, psu_w)).transpose()?;
@@ -204,21 +251,39 @@ impl Config {
         Ok(config)
     }
 
+    /// The fans as they are now: with the lights of the PC off, none of them has any.
+    pub fn lit_fans(&self) -> Vec<FanGroup> {
+        let off = self.looks.iter().any(|look| look == LIGHTS_OFF);
+        let mut fans = self.fans.clone();
+        fans.iter_mut().for_each(|g| g.lights &= !off);
+        fans
+    }
+
     /// Time between two readings.
     pub fn every(&self) -> Duration {
         Duration::from_secs(self.every.unwrap_or(1).into())
     }
 
-    pub fn entries(&self) -> [(&'static str, String); 11] {
-        let watts = |w: Option<f64>| w.map_or(String::new(), |w| w.to_string());
+    /// Without what a phone has no use for: the key and the devices of the network.
+    pub fn for_phones(&self) -> Self {
+        Self {
+            phone: None,
+            plug: None,
+            ..self.clone()
+        }
+    }
+
+    pub fn entries(&self) -> Vec<(&'static str, String)> {
+        let number = |v: Option<f64>| v.map_or(String::new(), |v| v.to_string());
         let fans: Vec<String> = self.fans.iter().map(FanGroup::text).collect();
-        [
+        let looks = LOOKS.iter().map(|(name, _)| *name).zip(self.looks.clone());
+        let rest = [
             (
                 "psu",
                 self.psu.as_ref().map_or(String::new(), |p| p.id.clone()),
             ),
-            ("psu_w", watts(self.psu.as_ref().map(|p| p.rated_w))),
-            ("gpu_w", watts(self.gpu_w)),
+            ("psu_w", number(self.psu.as_ref().map(|p| p.rated_w))),
+            ("gpu_w", number(self.gpu_w)),
             (
                 "plug",
                 self.plug
@@ -230,17 +295,14 @@ impl Config {
                 self.plug.map_or(String::new(), |(_, ip)| ip.to_string()),
             ),
             ("cooler", if self.water { "water" } else { "" }.into()),
-            (
-                "radiator",
-                self.radiator
-                    .map_or("", |place| id_of(&Place::ALL, place))
-                    .into(),
-            ),
-            ("case", if self.dual_chamber { "dual" } else { "" }.into()),
             ("fans", fans.join(";")),
             ("every", self.every().as_secs().to_string()),
             ("lang", self.lang.map_or("", Lang::id).into()),
-        ]
+            ("tariff", number(self.tariff)),
+            ("currency", self.currency.clone().unwrap_or_default()),
+            ("phone", self.phone.clone().unwrap_or_default()),
+        ];
+        rest.into_iter().chain(looks).collect()
     }
 
     fn text(&self) -> String {
@@ -286,8 +348,9 @@ mod tests {
     #[test]
     fn what_is_saved_reads_back_the_same() {
         let text = "psu=platinum\npsu_w=850\ngpu_w=\nplug=tasmota\nplug_ip=192.168.0.50\n\
-                    cooler=water\nradiator=side\ncase=dual\n\
-                    fans=System 1|3|top|1;|6|side|0\nevery=5\nlang=en\n";
+                    cooler=water\nfans=System 1|3|top|1;System 1|2|rear|1;|6|side|0\n\
+                    every=5\nlang=en\ntariff=112.5\ncurrency=ARS\nphone=abcdefgh23456789\n\
+                    radiator=side\ncase=dual\nboard=matx\nskin=white\nlights=#2fa8ff\n";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.text(), text);
         assert!(
@@ -297,8 +360,16 @@ mod tests {
         assert_eq!(
             Config::default().text(),
             "psu=\npsu_w=\ngpu_w=\nplug=\nplug_ip=\n\
-             cooler=\nradiator=\ncase=\nfans=\nevery=1\nlang=\n"
+             cooler=\nfans=\nevery=1\nlang=\ntariff=\ncurrency=\nphone=\n\
+             radiator=\ncase=\nboard=\nskin=\nlights=\n"
         );
+    }
+
+    #[test]
+    fn with_the_lights_off_no_fan_has_them() {
+        let lit = |text: &str| Config::parse(text).unwrap().lit_fans()[0].lights;
+        assert!(lit("fans=CPU|2|top|1") && lit("fans=CPU|2|top|1\nlights=#2fa8ff"));
+        assert!(!lit("fans=CPU|2|top|1\nlights=off"));
     }
 
     #[test]
@@ -330,6 +401,35 @@ mod tests {
     }
 
     #[test]
+    fn each_key_is_new_and_phones_do_not_get_it() {
+        let key = || Config::parse("phone=new").unwrap().phone.unwrap();
+        let (a, b) = (key(), key());
+        assert!(a != b && a.len() == KEY_LENGTH);
+        let text = format!(
+            "phone={a}
+plug=tasmota
+plug_ip=192.168.0.50
+cooler=water"
+        );
+        let config = Config::parse(&text).unwrap();
+        assert_eq!(config.phone, Some(a));
+        let shown = config.for_phones().text();
+        assert!(
+            shown.contains(
+                "phone=
+"
+            ) && shown.contains(
+                "plug_ip=
+"
+            )
+        );
+        assert!(shown.contains(
+            "cooler=water
+"
+        ));
+    }
+
+    #[test]
     fn invalid_values_are_rejected() {
         for text in [
             "psu=diamond",
@@ -341,6 +441,13 @@ mod tests {
             "fans=CPU|0|top|0",
             "fans=CPU|2|attic|0",
             "every=0",
+            "case=attic",
+            "lights=blue",
+            "lights=#12345",
+            "tariff=-1",
+            "currency=pesos",
+            "phone=short",
+            "phone=ABCDEFGH23456789",
             "nonsense",
         ] {
             assert!(Config::parse(text).is_err(), "{text}");

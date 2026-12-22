@@ -8,7 +8,7 @@ use crate::json;
 /// A value and when it was read, in Unix milliseconds.
 type Peak = (f64, u128);
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Peaks {
     since: u128,
     /// By the name of the part on the page: measured watts and degrees.

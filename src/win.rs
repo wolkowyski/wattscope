@@ -2,12 +2,17 @@
 
 use std::ffi::c_void;
 
+use windows_sys::Win32::Security::Cryptography::{
+    BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
+};
 use windows_sys::Win32::System::Performance::{
     PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_RAW_COUNTER_ITEM_W, PdhAddEnglishCounterW,
     PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW, PdhGetRawCounterArrayW,
     PdhOpenQueryW,
 };
-use windows_sys::Win32::System::Registry::{HKEY, RRF_RT_REG_SZ, RegGetValueW};
+use windows_sys::Win32::System::Registry::{
+    HKEY, KEY_READ, REG_SZ, RRF_RT_REG_SZ, RegCloseKey, RegEnumValueW, RegGetValueW, RegOpenKeyExW,
+};
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -23,6 +28,21 @@ pub fn from_wide(buf: &[u16]) -> String {
 pub fn from_bytes(buf: &[u8]) -> String {
     let len = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
     String::from_utf8_lossy(&buf[..len]).trim().to_owned()
+}
+
+/// Bytes that nobody can guess.
+pub fn random<const N: usize>() -> [u8; N] {
+    let mut bytes = [0; N];
+    let status = unsafe {
+        BCryptGenRandom(
+            std::ptr::null_mut(),
+            bytes.as_mut_ptr(),
+            N as u32,
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+        )
+    };
+    assert_eq!(status, 0, "Windows gave no random bytes");
+    bytes
 }
 
 /// Reads a string value from the registry.
@@ -42,6 +62,42 @@ pub fn registry_string(root: HKEY, key: &str, value: &str) -> Option<String> {
         )
     };
     (rc == 0).then(|| from_wide(&buf))
+}
+
+/// Every string value under a key of the registry.
+pub fn registry_strings(root: HKEY, key: &str) -> Vec<String> {
+    const NO_MORE_ITEMS: u32 = 259;
+    let mut handle = std::ptr::null_mut();
+    if unsafe { RegOpenKeyExW(root, wide(key).as_ptr(), 0, KEY_READ, &mut handle) } != 0 {
+        return Vec::new();
+    }
+    let (mut name, mut data) = ([0u16; 1024], vec![0u16; 16 * 1024]);
+    let mut found = Vec::new();
+    for index in 0.. {
+        let (mut name_length, mut size) = (name.len() as u32, size_of_val(&data[..]) as u32);
+        let mut kind = 0;
+        let rc = unsafe {
+            RegEnumValueW(
+                handle,
+                index,
+                name.as_mut_ptr(),
+                &mut name_length,
+                std::ptr::null(),
+                &mut kind,
+                data.as_mut_ptr().cast(),
+                &mut size,
+            )
+        };
+        if rc == NO_MORE_ITEMS {
+            break;
+        }
+        // One that does not fit is skipped: it is not one of the short ones that are read here.
+        if rc == 0 && kind == REG_SZ {
+            found.push(from_wide(&data[..size as usize / 2]));
+        }
+    }
+    unsafe { RegCloseKey(handle) };
+    found
 }
 
 /// One performance counter with a `(*)` wildcard: every read returns all its instances.

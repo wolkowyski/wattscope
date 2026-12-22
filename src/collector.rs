@@ -15,10 +15,10 @@ use crate::history::History;
 use crate::inventory::{Adapter, Disk, Smbios, cpu_name, dedicated_gpus, disks, smbios};
 use crate::json;
 use crate::lang;
-use crate::peaks::Peaks;
 use crate::plug;
 use crate::psu::{Psu, Source, TIERS, loss_of_unknown};
 use crate::say;
+use crate::session::Session;
 use crate::sources::{
     CpuEnergyMeter, CpuReading, DiskActivity, Hwinfo, HwinfoReading, HwinfoState, Nvml,
 };
@@ -224,7 +224,7 @@ impl Sensors {
         };
         // The figures for fans and motherboards come from desktops.
         let desktop = !self.smbios.portable;
-        let fans = match estimate::cooling(&config.fans, &hwinfo.fans, config.water) {
+        let fans = match estimate::cooling(&config.lit_fans(), &hwinfo.fans, config.water) {
             Some(range) => Part::Estimated(range),
             None if desktop => Part::Estimated(estimate::UNKNOWN_FANS),
             None => Part::Unknown,
@@ -380,16 +380,19 @@ pub struct Hub {
     /// The settings changed, so the next reading should not wait.
     saved: Condvar,
     data_dir: PathBuf,
-    /// Pages open right now.
+    /// Pages open right now, and how many of them are in phones.
     watchers: AtomicUsize,
+    phones: AtomicUsize,
 }
 
 /// While it lives, someone is looking at the page.
-pub struct Watching<'a>(&'a Hub);
+pub struct Watching<'a>(&'a Hub, bool);
 
 impl Drop for Watching<'_> {
     fn drop(&mut self) {
         self.0.watchers.fetch_sub(1, Ordering::Relaxed);
+        let phones = usize::from(self.1);
+        self.0.phones.fetch_sub(phones, Ordering::Relaxed);
     }
 }
 
@@ -398,6 +401,8 @@ struct State {
     /// Bumped on every save so the sampler rebuilds `meta`.
     config_version: u64,
     meta: String,
+    /// The same without what a phone has no use for.
+    phone_meta: String,
     /// `seq` of the sample published right after the latest `meta`.
     meta_seq: u64,
     samples: VecDeque<(u64, String)>,
@@ -405,8 +410,8 @@ struct State {
     detail: (u64, String),
     seq: u64,
     history: History,
-    /// Records of the session, with the `seq` of the latest one.
-    peaks: (u64, Peaks),
+    /// The session and its records, with the `seq` of its latest news.
+    session: (u64, Session),
     /// Latest smart plug reading and when it arrived.
     outlet: Option<(f64, Instant)>,
     plug_error: Option<String>,
@@ -430,12 +435,13 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
             config,
             config_version: 0,
             meta: String::new(),
+            phone_meta: String::new(),
             meta_seq: 0,
             samples: VecDeque::new(),
             detail: (0, String::new()),
             seq: 0,
             history: History::load(data_dir.clone(), unix_time().as_secs()),
-            peaks: (0, Peaks::starting(unix_time().as_millis())),
+            session: (1, Session::load(&data_dir, unix_time().as_millis())),
             outlet: None,
             plug_error: None,
             watts: 0.0,
@@ -444,6 +450,7 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
         saved: Condvar::new(),
         data_dir,
         watchers: AtomicUsize::new(0),
+        phones: AtomicUsize::new(0),
     });
     for worker in [sampler, plug_reader] {
         std::thread::spawn(move || worker(hub));
@@ -452,9 +459,11 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
 }
 
 impl Hub {
-    pub fn watch(&self) -> Watching<'_> {
+    pub fn watch(&self, from_phone: bool) -> Watching<'_> {
         self.watchers.fetch_add(1, Ordering::Relaxed);
-        Watching(self)
+        let phones = usize::from(from_phone);
+        self.phones.fetch_add(phones, Ordering::Relaxed);
+        Watching(self, from_phone)
     }
 
     pub fn watts(&self) -> f64 {
@@ -479,10 +488,34 @@ impl Hub {
         s.history.trend_json(unix_time().as_secs(), span)
     }
 
-    /// Forgets the records, because a new session begins.
-    pub fn restart_peaks(&self) {
+    pub fn start_session(&self) {
+        self.change_session(Session::start);
+    }
+
+    pub fn finish_session(&self) {
+        self.change_session(Session::finish);
+    }
+
+    fn change_session(&self, change: fn(&mut Session, (u128, f64))) {
         let mut s = self.state.lock().unwrap();
-        s.peaks = (s.seq, Peaks::starting(unix_time().as_millis()));
+        let now = (unix_time().as_millis(), s.history.total_wh());
+        change(&mut s.session.1, now);
+        // It counts as news of the next reading, which comes right away.
+        s.session.0 = s.seq + 1;
+        s.config_version += 1;
+        drop(s);
+        self.saved.notify_all();
+    }
+
+    pub fn phone_key(&self) -> Option<String> {
+        self.state.lock().unwrap().config.phone.clone()
+    }
+
+    /// Waits until the user lets the phones in (`true`) or stops doing it.
+    pub fn wait_for_phones(&self, wanted: bool) {
+        let s = self.state.lock().unwrap();
+        let other = |s: &mut State| s.config.phone.is_some() != wanted;
+        drop(self.saved.wait_while(s, other).unwrap());
     }
 
     pub fn save_config(&self, body: &str) -> Result<(), String> {
@@ -507,7 +540,7 @@ impl Hub {
 
     /// Waits for news after `sent` and returns them as Server-Sent Events, with the new position.
     /// Empty after a few seconds without any.
-    pub fn events_after(&self, sent: u64) -> (String, u64) {
+    pub fn events_after(&self, sent: u64, to_phone: bool) -> (String, u64) {
         let s = self.state.lock().unwrap();
         let (s, _) = self
             .updated
@@ -515,13 +548,14 @@ impl Hub {
             .unwrap();
         let mut events = String::new();
         if s.meta_seq > sent {
-            events += &format!("event: meta\ndata: {}\n\n", s.meta);
+            let meta = if to_phone { &s.phone_meta } else { &s.meta };
+            events += &format!("event: meta\ndata: {meta}\n\n");
         }
         for (_, json) in s.samples.iter().filter(|(seq, _)| *seq > sent) {
             events += &format!("data: {json}\n\n");
         }
-        if s.peaks.0 > sent {
-            events += &format!("event: peaks\ndata: {}\n\n", s.peaks.1.json());
+        if s.session.0 > sent {
+            events += &format!("event: session\ndata: {}\n\n", s.session.1.json());
         }
         if s.detail.0 > sent {
             events += &format!("event: detail\ndata: {}\n\n", s.detail.1);
@@ -586,13 +620,15 @@ fn sampler(hub: &Hub) {
         s.seq += 1;
         let seq = s.seq;
         for (part, watts, celsius) in records {
-            if s.peaks.1.update(&part, watts, celsius, now.as_millis()) {
-                s.peaks.0 = seq;
+            let peaks = &mut s.session.1.peaks;
+            if peaks.update(&part, watts, celsius, now.as_millis()) {
+                s.session.0 = seq;
             }
         }
         if seen_version != Some(version) || disks_changed {
             seen_version = Some(version);
             s.meta = sensors.meta(&config);
+            s.phone_meta = sensors.meta(&config.for_phones());
             s.meta_seq = seq;
         }
         if let Some(details) = details {
@@ -602,7 +638,7 @@ fn sampler(hub: &Hub) {
             |r: Option<Range>| r.map_or("null".into(), |r| format!("[{:.2},{:.2}]", r.lo, r.hi));
         let fans = reading.hwinfo.fans.iter();
         let sample = format!(
-            r#"{{"t":{},"cpu":{},"cores":{},"gpus":{},"ram":{},"disks":{},"fans":{},"board":{},"busy":{},"rpm":{},"hwinfo":{},"hwinfo_ms":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"rest":{},"total_wh":{:.4},"plug_error":{}}}"#,
+            r#"{{"t":{},"cpu":{},"cores":{},"gpus":{},"ram":{},"disks":{},"fans":{},"board":{},"busy":{},"rpm":{},"hwinfo":{},"hwinfo_ms":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"rest":{},"total_wh":{:.4},"plug_error":{},"phones":{}}}"#,
             now.as_millis(),
             reading.cpu.json(),
             json::list(reading.cores.iter().map(|w| format!("{w:.2}"))),
@@ -626,6 +662,7 @@ fn sampler(hub: &Hub) {
             range(balance.rest),
             s.history.total_wh(),
             json::text_or_null(plug_error.as_deref()),
+            hub.phones.load(Ordering::Relaxed),
         );
         s.samples.push_back((seq, sample));
         if s.samples.len() > SAMPLES {

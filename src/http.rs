@@ -1,47 +1,85 @@
-//! The page and its data, served on 127.0.0.1 only. One thread per connection: the few browser
-//! tabs that can be open do not justify a web framework.
+//! The page and its data. One thread per connection: the few browser tabs that can be open do not
+//! justify a web framework.
+//!
+//! There are two doors. The one of this PC listens on 127.0.0.1 only and can do everything. The
+//! one for phones exists only while the user wants it, asks for a key and can only look.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use crate::collector::{Hub, unix_time};
 use crate::diagnose;
+use crate::firewall;
+use crate::json;
 use crate::psu;
 use crate::trend::DAY;
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
+/// The PC in three dimensions, apart because it is a program of its own.
+const PC_JS: &str = include_str!("../web/pc.js");
+const PAIR_HTML: &str = include_str!("../web/pair.html");
+/// For the home screen of a phone.
+const ICON: &[u8] = include_bytes!("../assets/icon.png");
 /// How far back the page can go when it groups energy by day and month.
 const REPORT_SECONDS: u64 = 400 * 24 * 3600;
 const MAX_REQUEST: u64 = 16 * 1024;
 /// What `/version` answers starts like this, so a second launch recognises the first one.
 pub const NAME: &str = "wattscope ";
+const COOKIE: &str = "wattscope";
+/// Connections from outside at the same time: plenty for a family, and not enough to do harm.
+const MAX_PHONES: usize = 24;
+const TIMEOUT: Duration = Duration::from_secs(5);
+/// What a wrong key costs, on top of being one in 10^24.
+const WRONG_KEY: Duration = Duration::from_millis(500);
 
-fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &str) -> std::io::Result<()> {
-    let response = format!(
+const HTML: &str = "text/html; charset=utf-8";
+const SCRIPT: &str = "text/javascript; charset=utf-8";
+const TEXT: &str = "text/plain; charset=utf-8";
+const JSON: &str = "application/json";
+
+/// Whether the door for phones could be opened.
+static PHONES_OPEN: AtomicBool = AtomicBool::new(false);
+
+fn respond_with(
+    stream: &mut TcpStream,
+    status: &str,
+    kind: &str,
+    headers: &str,
+    body: &[u8],
+) -> std::io::Result<()> {
+    let head = format!(
         "HTTP/1.1 {status}\r\n\
-         Content-Type: {kind}; charset=utf-8\r\n\
+         Content-Type: {kind}\r\n\
          Content-Length: {}\r\n\
-         Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; \
-         style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; \
+         Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline'; \
+         style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; \
          form-action 'none'; frame-ancestors 'self'\r\n\
          X-Content-Type-Options: nosniff\r\n\
          Referrer-Policy: no-referrer\r\n\
          Cache-Control: no-store\r\n\
-         Connection: close\r\n\r\n{body}",
+         {headers}Connection: close\r\n\r\n",
         body.len()
     );
-    stream.write_all(response.as_bytes())
+    stream.write_all(&[head.as_bytes(), body].concat())
 }
 
-fn stream_events(mut stream: TcpStream, hub: &Hub) -> std::io::Result<()> {
+fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &str) -> std::io::Result<()> {
+    respond_with(stream, status, kind, "", body.as_bytes())
+}
+
+fn stream_events(mut stream: TcpStream, hub: &Hub, key: Option<&str>) -> std::io::Result<()> {
     stream.write_all(
         b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n",
     )?;
-    let _watching = hub.watch();
+    let _watching = hub.watch(key.is_some());
     let mut sent = 0;
     loop {
-        let (events, seq) = hub.events_after(sent);
+        let (events, seq) = hub.events_after(sent, key.is_some());
+        if key.is_some() && hub.phone_key().as_deref() != key {
+            return Ok(()); // its key was withdrawn while it was watching
+        }
         sent = seq;
         // The comment also detects closed tabs.
         let data = if events.is_empty() {
@@ -59,69 +97,119 @@ fn is_own_host(host: &str, port: u16) -> bool {
     host == format!("127.0.0.1:{port}") || host == format!("localhost:{port}")
 }
 
-fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    let mut reader = BufReader::new(stream.try_clone()?.take(MAX_REQUEST));
-    let mut request_line = String::new();
-    reader.read_line(&mut request_line)?;
-    let (mut host, mut foreign_origin, mut length) = (String::new(), false, 0u64);
-    loop {
-        let mut line = String::new();
-        if reader.read_line(&mut line)? <= 2 {
-            break;
-        }
-        let Some((name, value)) = line.split_once(':') else {
-            continue;
-        };
-        let value = value.trim();
-        match name.to_ascii_lowercase().as_str() {
-            "host" => host = value.into(),
-            "origin" => {
-                let origin = value.strip_prefix("http://");
-                foreign_origin = !origin.is_some_and(|o| is_own_host(o, port));
-            }
-            "content-length" => length = value.parse().unwrap_or(0),
-            _ => {}
-        }
-    }
+struct Request {
+    method: String,
+    path: String,
+    host: String,
+    origin: Option<String>,
+    /// The key that this browser kept when it was let in.
+    key: String,
+    body: String,
+}
 
-    const TEXT: &str = "text/plain";
-    let mut words = request_line.split_whitespace();
-    let (method, path) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
-    if !is_own_host(&host, port) || foreign_origin {
+impl Request {
+    fn read(stream: &TcpStream) -> std::io::Result<Self> {
+        // Some browsers try HTTPS first even if the address says HTTP. Hanging up at once, instead
+        // of waiting for a line that will not come, makes them go on with HTTP.
+        const TLS_HANDSHAKE: u8 = 0x16;
+        let mut first = [0];
+        stream.peek(&mut first)?;
+        if first[0] == TLS_HANDSHAKE {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        let mut reader = BufReader::new(stream.try_clone()?.take(MAX_REQUEST));
+        let mut line = String::new();
+        reader.read_line(&mut line)?;
+        let mut words = line.split_whitespace().map(String::from);
+        let mut request = Self {
+            method: words.next().unwrap_or_default(),
+            path: words.next().unwrap_or_default(),
+            host: String::new(),
+            origin: None,
+            key: String::new(),
+            body: String::new(),
+        };
+        let mut length = 0u64;
+        loop {
+            let mut line = String::new();
+            if reader.read_line(&mut line)? <= 2 {
+                break;
+            }
+            let Some((name, value)) = line.split_once(':') else {
+                continue;
+            };
+            let value = value.trim();
+            match name.to_ascii_lowercase().as_str() {
+                "host" => request.host = value.into(),
+                "origin" => request.origin = Some(value.into()),
+                "content-length" => length = value.parse().unwrap_or(0),
+                "cookie" => {
+                    let mut cookies = value.split(';').filter_map(|c| c.trim().split_once('='));
+                    let ours = cookies.rfind(|(name, _)| *name == COOKIE);
+                    request.key = ours.map_or(String::new(), |(_, key)| key.into());
+                }
+                _ => {}
+            }
+        }
+        reader.take(length).read_to_string(&mut request.body)?;
+        Ok(request)
+    }
+}
+
+/// What both doors show. None if there is no such thing.
+fn look(stream: &mut TcpStream, hub: &Hub, path: &str) -> Option<std::io::Result<()>> {
+    Some(match path {
+        "/" => respond(stream, "200 OK", HTML, INDEX_HTML),
+        "/pc.js" => respond(stream, "200 OK", SCRIPT, PC_JS),
+        "/icon.png" => respond_with(stream, "200 OK", "image/png", "", ICON),
+        "/history" => {
+            let since = unix_time().as_secs().saturating_sub(REPORT_SECONDS);
+            respond(stream, "200 OK", JSON, &hub.history_json(since))
+        }
+        "/version" => {
+            let version = format!("{NAME}{}", env!("CARGO_PKG_VERSION"));
+            respond(stream, "200 OK", TEXT, &version)
+        }
+        _ => {
+            let span = path.strip_prefix("/trend?")?.parse().unwrap_or(DAY);
+            let json = hub.trend_json(span.clamp(60, DAY));
+            respond(stream, "200 OK", JSON, &json)
+        }
+    })
+}
+
+fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
+    stream.set_read_timeout(Some(TIMEOUT))?;
+    let request = Request::read(&stream)?;
+    let foreign = |origin: &String| {
+        let host = origin.strip_prefix("http://");
+        !host.is_some_and(|host| is_own_host(host, port))
+    };
+    if !is_own_host(&request.host, port) || request.origin.as_ref().is_some_and(foreign) {
         return respond(&mut stream, "403 Forbidden", TEXT, "forbidden");
     }
-    match (method, path) {
-        ("GET", "/") => respond(&mut stream, "200 OK", "text/html", INDEX_HTML),
-        ("GET", "/events") => stream_events(stream, hub),
-        ("GET", "/history") => {
-            let since = unix_time().as_secs().saturating_sub(REPORT_SECONDS);
-            let json = hub.history_json(since);
-            respond(&mut stream, "200 OK", "application/json", &json)
-        }
-        ("GET", _) if path.starts_with("/trend?") => {
-            let span = path["/trend?".len()..].parse().unwrap_or(DAY);
-            let json = hub.trend_json(span.clamp(60, DAY));
-            respond(&mut stream, "200 OK", "application/json", &json)
-        }
-        ("POST", "/peaks") => {
-            hub.restart_peaks();
+    match (request.method.as_str(), request.path.as_str()) {
+        ("GET", "/events") => stream_events(stream, hub, None),
+        ("POST", "/session") => {
+            if request.body == "start" {
+                hub.start_session();
+            } else {
+                hub.finish_session();
+            }
             respond(&mut stream, "200 OK", TEXT, "")
         }
+        ("GET", "/phone") => respond(&mut stream, "200 OK", JSON, &phone_json(port)),
+        ("POST", "/phone/allow") => match firewall::ask(port + crate::PHONES) {
+            Ok(()) => respond(&mut stream, "200 OK", TEXT, ""),
+            Err(e) => respond(&mut stream, "409 Conflict", TEXT, &e),
+        },
         ("GET", "/psus") => respond(&mut stream, "200 OK", TEXT, psu::LIST),
         ("GET", "/diagnose") => respond(&mut stream, "200 OK", TEXT, &diagnose::report()),
-        ("GET", "/version") => {
-            let version = format!("{NAME}{}", env!("CARGO_PKG_VERSION"));
-            respond(&mut stream, "200 OK", TEXT, &version)
-        }
-        ("POST", "/config") => {
-            let mut body = String::new();
-            reader.take(length).read_to_string(&mut body)?;
-            match hub.save_config(&body) {
-                Ok(()) => respond(&mut stream, "200 OK", TEXT, ""),
-                Err(e) => respond(&mut stream, "400 Bad Request", TEXT, &e),
-            }
-        }
+        ("POST", "/config") => match hub.save_config(&request.body) {
+            Ok(()) => respond(&mut stream, "200 OK", TEXT, ""),
+            Err(e) => respond(&mut stream, "400 Bad Request", TEXT, &e),
+        },
+        ("GET", path) if let Some(done) = look(&mut stream, hub, path) => done,
         _ => respond(&mut stream, "404 Not Found", TEXT, "not found"),
     }
 }
@@ -131,5 +219,169 @@ pub fn serve(listener: TcpListener, hub: &'static Hub, port: u16) {
         std::thread::spawn(move || {
             let _ = handle(stream, hub, port); // a closed tab is not an error worth reporting
         });
+    }
+}
+
+// ---------- phones ----------
+
+/// Without stopping at the first difference, so the time it takes says nothing about the key.
+fn same_key(given: &str, key: &str) -> bool {
+    let differences = given.bytes().zip(key.bytes()).map(|(a, b)| a ^ b);
+    given.len() == key.len() && differences.fold(0, |all, d| all | d) == 0
+}
+
+/// A phone shows its key once and gets a cookie that no script can read. With it, it can only look.
+fn handle_phone(mut stream: TcpStream, hub: &Hub) -> std::io::Result<()> {
+    stream.set_read_timeout(Some(TIMEOUT))?;
+    stream.set_write_timeout(Some(TIMEOUT))?;
+    let request = Request::read(&stream)?;
+    let Some(key) = hub.phone_key() else {
+        return Ok(());
+    };
+    let (method, path) = (request.method.as_str(), request.path.as_str());
+    if (method, path) == ("POST", "/pair") {
+        if !same_key(request.body.trim(), &key) {
+            std::thread::sleep(WRONG_KEY);
+            return respond(&mut stream, "403 Forbidden", TEXT, "wrong key");
+        }
+        let cookie = format!(
+            "Set-Cookie: {COOKIE}={key}; Max-Age=31536000; Path=/; HttpOnly; SameSite=Strict\r\n"
+        );
+        return respond_with(&mut stream, "200 OK", TEXT, &cookie, b"");
+    }
+    let welcome = same_key(&request.key, &key);
+    match (method, path) {
+        ("GET", "/icon.png") => respond_with(&mut stream, "200 OK", "image/png", "", ICON),
+        ("GET", "/") if !welcome => respond(&mut stream, "200 OK", HTML, PAIR_HTML),
+        _ if !welcome => respond(&mut stream, "401 Unauthorized", TEXT, "key needed"),
+        ("GET", "/events") => stream_events(stream, hub, Some(&key)),
+        ("GET", "/app.json") => respond(&mut stream, "200 OK", JSON, &app_json(&key)),
+        ("GET", path) if let Some(done) = look(&mut stream, hub, path) => done,
+        _ => respond(&mut stream, "403 Forbidden", TEXT, "only on the PC"),
+    }
+}
+
+/// What makes the page an app in the home screen of the phone. An app does not share the cookies of
+/// the browser in an iPhone, so it opens with the key and gets its own.
+fn app_json(key: &str) -> String {
+    format!(
+        r##"{{"name":"wattscope","short_name":"wattscope","display":"standalone","start_url":"/#{key}","icons":[{{"src":"/icon.png","sizes":"180x180","type":"image/png"}}]}}"##
+    )
+}
+
+/// Addresses of a home network, or of a private one made with Tailscale.
+fn is_near(ip: IpAddr) -> bool {
+    matches!(ip, IpAddr::V4(ip) if ip.is_private() || ip.is_loopback() || is_tailscale(ip))
+}
+
+/// The range that Tailscale gives out, 100.64.0.0/10.
+fn is_tailscale(ip: Ipv4Addr) -> bool {
+    let [a, b, ..] = ip.octets();
+    a == 100 && b & 0b1100_0000 == 64
+}
+
+/// Opens the door while the user wants it, and closes it when they no longer do.
+pub fn serve_phones(hub: &'static Hub, port: u16) {
+    static INSIDE: AtomicUsize = AtomicUsize::new(0);
+    loop {
+        hub.wait_for_phones(true);
+        let Ok(listener) = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)) else {
+            std::thread::sleep(TIMEOUT); // another program has the port: it may leave it
+            continue;
+        };
+        PHONES_OPEN.store(true, Ordering::Relaxed);
+        std::thread::spawn(move || {
+            hub.wait_for_phones(false);
+            let _ = TcpStream::connect((Ipv4Addr::LOCALHOST, port)); // wakes the loop below
+        });
+        for stream in listener.incoming().flatten() {
+            if hub.phone_key().is_none() {
+                break;
+            }
+            let near = stream.peer_addr().is_ok_and(|peer| is_near(peer.ip()));
+            if !near || INSIDE.load(Ordering::Relaxed) >= MAX_PHONES {
+                continue;
+            }
+            INSIDE.fetch_add(1, Ordering::Relaxed);
+            std::thread::spawn(move || {
+                let _ = handle_phone(stream, hub);
+                INSIDE.fetch_sub(1, Ordering::Relaxed);
+            });
+        }
+        PHONES_OPEN.store(false, Ordering::Relaxed);
+    }
+}
+
+/// The address this PC would use to talk to that one. Nothing is sent: the system only looks up
+/// which network leads there.
+fn address_towards(ip: Ipv4Addr) -> Option<Ipv4Addr> {
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    socket.connect((ip, 9)).ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(own) => Some(own),
+        IpAddr::V6(_) => None,
+    }
+}
+
+/// `{"open", "firewall", "home", "away"}`: whether phones can come in, and where they find this PC.
+fn phone_json(port: u16) -> String {
+    const ANYWHERE: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1); // reserved for documentation
+    const TAILSCALE: Ipv4Addr = Ipv4Addr::new(100, 100, 100, 100); // every member answers there
+    let link = |ip: Option<Ipv4Addr>| {
+        let url = ip.map(|ip| format!("http://{ip}:{}/", port + crate::PHONES));
+        json::text_or_null(url.as_deref())
+    };
+    let home = address_towards(ANYWHERE).filter(|ip| ip.is_private());
+    let away = address_towards(TAILSCALE).filter(|ip| is_tailscale(*ip));
+    let open = PHONES_OPEN.load(Ordering::Relaxed);
+    format!(
+        r#"{{"open":{open},"firewall":{},"home":{},"away":{}}}"#,
+        json::text(firewall::state(port + crate::PHONES)),
+        link(home),
+        link(away)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_has_to_match_whole() {
+        assert!(same_key("abcd", "abcd"));
+        assert!(!same_key("abcx", "abcd") && !same_key("abc", "abcd") && !same_key("", "abcd"));
+    }
+
+    #[test]
+    fn only_private_networks_are_near() {
+        let near = |ip: &str| is_near(ip.parse().unwrap());
+        assert!(near("192.168.1.7") && near("10.0.0.2") && near("100.101.102.103"));
+        assert!(!near("8.8.8.8") && !near("100.128.0.1") && !near("::1"));
+    }
+
+    #[test]
+    fn a_browser_that_tries_https_is_not_kept_waiting() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut client = TcpStream::connect(server.local_addr().unwrap()).unwrap();
+        client.write_all(&[0x16, 3, 1, 2, 0]).unwrap(); // no line ever ends
+        assert!(Request::read(&server.accept().unwrap().0).is_err());
+    }
+
+    #[test]
+    fn the_key_is_found_among_other_cookies() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut client = TcpStream::connect(server.local_addr().unwrap()).unwrap();
+        client
+            .write_all(b"POST /pair HTTP/1.1\r\nCookie: a=1; wattscope=abcd; b=2\r\nContent-Length: 4\r\n\r\nkeyX")
+            .unwrap();
+        let request = Request::read(&server.accept().unwrap().0).unwrap();
+        assert_eq!(
+            (request.key.as_str(), request.body.as_str()),
+            ("abcd", "keyX")
+        );
+        assert_eq!(
+            (request.method.as_str(), request.path.as_str()),
+            ("POST", "/pair")
+        );
     }
 }
