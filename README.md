@@ -36,13 +36,15 @@ La PC se ve en 3D: se gira, se separan sus piezas y se pinta por consumo, temper
 
 ![Armar la PC: el gabinete, el cooler y los ventiladores de cada conector, con los lugares libres a la vista](docs/img/build.png)
 
-El gráfico va de los últimos 5 minutos a las últimas 24 horas, y los sensores se leen cada 1 a 10 segundos, a elección. La página y el ícono están en español y en inglés, y el costo se calcula en la moneda que elijas.
+La página tiene tres partes: **Ahora**, con el consumo en vivo; **Historial**, con lo que gastó cada día, semana, mes y año; y **Tu PC**, con la configuración.
 
-El historial guarda por separado lo medido y lo que se estima en el enchufe, y muestra el costo de los dos. Si cambia el precio de la luz, lo anterior conserva el que tenía. En una notebook no se estima el total, porque la pantalla usa mucho y no hay datos para calcularla.
+El gráfico en vivo va de los últimos 5 minutos a las últimas 24 horas, con las temperaturas abajo; arrastrando sobre él se ve cuánto gastó ese rato. Los sensores se leen cada 1 a 10 segundos, a elección. La página y el ícono están en español y en inglés, y el costo se calcula en la moneda que elijas.
+
+El historial guarda por separado lo medido y lo que se estima en el enchufe, y muestra el costo de los dos. También dice en qué parte de la PC se fue, a qué horas la usás más, cuánto tiempo estuvo prendida sin que nadie la usara, cómo va a cerrar el mes y a qué equivale todo eso. Si cambia el precio de la luz, lo anterior conserva el que tenía. Cada período se puede imprimir o bajar para Excel. En una notebook no se estima el total, porque la pantalla usa mucho y no hay datos para calcularla.
 
 ## Desde el celular
 
-En la sección **Celular** se activa el acceso desde el teléfono, que viene apagado. Se escanea un código y se ve la misma página: consumo, temperaturas, costo y la sesión que se está midiendo. Desde ahí solo se mira, no se puede cambiar nada.
+En **Tu PC**, *En tu celular* activa el acceso desde el teléfono, que viene apagado. Se escanea un código y se ve la misma página: consumo, temperaturas, costo y la sesión que se está midiendo. Desde ahí solo se mira, no se puede cambiar nada.
 
 - **En casa:** el teléfono tiene que estar en el mismo wifi. El firewall de Windows bloquea a los programas nuevos, a veces sin avisar: si pasa, la página lo dice y tiene un botón para darle permiso. Es lo único que pide permisos de administrador, una sola vez, y el permiso vale solo para wattscope y para tu red.
 - **Fuera de casa:** con [Tailscale](https://tailscale.com/download) en la PC y en el teléfono, con la misma cuenta. Es un servicio de otra empresa, gratis para uso personal, que los une en una red privada y cifrada. No hay que abrir puertos ni publicar la PC en internet.
@@ -57,7 +59,7 @@ En la sección **Celular** se activa el acceso desde el teléfono, que viene apa
 ## Privacidad
 
 - No hay cuentas ni telemetría. La página solo se puede abrir desde la misma PC, salvo que actives el acceso desde el celular; en ese caso hace falta una clave, que se puede cambiar o apagar en cualquier momento.
-- La configuración, el historial y las sesiones son archivos de texto en `%LOCALAPPDATA%\wattscope`. La variable `WATTSCOPE_DATA` permite usar otra carpeta.
+- La configuración, el historial y las sesiones son archivos de texto en `%LOCALAPPDATA%\wattscope`. En **Tu PC**, *Tus datos* se pueden respaldar, restaurar o borrar. La variable `WATTSCOPE_DATA` permite usar otra carpeta.
 - Para borrar todo: destildá *Iniciar con Windows*, cerralo y eliminá esa carpeta y el ejecutable. Si le diste permiso en el firewall, la regla se llama `wattscope`.
 
 ## En qué equipos anda

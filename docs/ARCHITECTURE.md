@@ -46,6 +46,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `psu` | Lista de fuentes de alimentación y lo que pierden |
 | `detail` | Uso, frecuencias y temperaturas; solo se lee con la página abierta |
 | `config`, `history` | La configuración y el historial, en disco |
+| `backup` | Respaldar, restaurar y borrar lo guardado |
 | `trend`, `peaks` | Las últimas 24 horas para el gráfico y los máximos de cada parte, en memoria |
 | `session` | Principio, fin, energía y máximos de cada sesión que mide el usuario |
 | `lang` | Idioma del ícono, los avisos y los errores |
@@ -56,7 +57,10 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `web/index.html`, `web/style.css` | El contenido de la página y su aspecto, incluidos en el ejecutable |
 | `web/boot.js` | Tema e idioma, antes de que se dibuje nada |
 | `web/base.js`, `web/live.js` | Lo que usan todos los demás, y la conexión con el recolector |
-| `web/diagram.js`, `web/energy.js`, `web/chart.js`, `web/parts.js`, `web/scene.js`, `web/settings.js` | Una sección de la página cada uno |
+| `web/pages.js` | Qué página se ve, según lo que sigue al `#` |
+| `web/diagram.js`, `web/energy.js`, `web/parts.js`, `web/scene.js`, `web/chart.js` | La página Ahora: el diagrama, el medidor con los precios, cada parte, el dibujo en 3D y el gráfico |
+| `web/history.js`, `web/sessions.js` | La página Historial: los períodos, los hábitos y las equivalencias; y las sesiones |
+| `web/settings.js`, `web/data.js` | La página Tu PC: la configuración y el celular; y los datos guardados |
 | `web/ledger.js` | Las cuentas del historial: qué suma cada período y cuánto costó. No toca la página, así que tiene sus propias pruebas |
 | `web/motion.js` | El reloj de las animaciones y el relieve del fondo |
 | `web/pc.js` | La PC en 3D: dónde va cada pieza y cómo se dibuja |
@@ -102,7 +106,17 @@ Energy Meter entrega la energía consumida entre dos lecturas dividida por el ti
 
 **La GPU** informa el promedio del último segundo desde la serie 30, así que con una lectura por segundo no se pierde nada. Con lecturas más espaciadas, o en una placa anterior, que da un valor instantáneo, el historial usa el contador de energía del driver. No se usa siempre porque no es más exacto: sobre el mismo tiempo da alrededor de 2 % menos que las lecturas, y no hay forma de saber cuál de los dos acierta.
 
-El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y si no la suma de sensores) y el rango estimado de lo que salió del enchufe. Los períodos anteriores a la versión 0.7 no tienen ese rango, así que de ellos se muestra solo el mínimo. Está en `history.csv`, una línea cada 5 minutos y otra al salir o apagar la PC. Un cierre forzado pierde como mucho esos 5 minutos. Cada línea lleva también los watts promedio de cada grupo.
+El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y si no la suma de sensores) y el rango estimado de lo que salió del enchufe. Los períodos anteriores a la versión 0.7 no tienen ese rango, así que de ellos se muestra solo el mínimo. Está en `history.csv`, una línea cada 5 minutos y otra al salir o apagar la PC. Un cierre forzado pierde como mucho esos 5 minutos. Cada línea lleva también los watts promedio de cada grupo, las temperaturas del procesador y de la placa de video, y cuánto tiempo estuvo la PC sin que nadie la usara.
+
+**La PC sin usar** es la que lleva más de 10 minutos sin que se toque el teclado ni el mouse, y sin que ningún programa le pida a Windows que no se duerma (un video, una llamada, un juego o una descarga lo hacen). Las dos cosas las informa Windows sin permisos. No se mira qué programa está abierto.
+
+**Las cuentas las hace la página.** Pide las horas una sola vez y con cada lectura recibe la que está en curso, así que pasar de un mes a otro no le pregunta nada al recolector. Todo sale de `web/ledger.js`:
+
+- **Cómo se reparte una hora:** CPU, GPU y RAM son lo medido. El resto con la fuente va en el medio de su rango, y la barra marca los dos extremos. Lo que guardaron las primeras versiones no distinguía las partes, y se muestra así: sin separar.
+- **Comparar** con el período anterior usa solo horas completas, hasta el mismo momento, y no compara nada si el historial no cubre ese período entero.
+- **Cómo va a cerrar el mes** supone que los días que faltan van a ser como los que pasaron, al precio de hoy. Aparece recién con dos días de historial.
+
+**Respaldo.** Es un archivo de texto con el historial, las sesiones y la configuración, sin la clave del celular: quien tenga el archivo no debe poder entrar con ella. Al restaurar se revisa entero antes de tocar nada, y lo que había queda al lado con la terminación `.bak`. Borrar lo medido borra también esa copia.
 
 **Las horas siguen al reloj local.** En países como la India la hora local está corrida 30 minutos respecto de la universal; si se agruparan por esta, el día cortaría a las 0:30.
 
@@ -112,13 +126,14 @@ El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y
 
 **Las sesiones** las guarda el recolector y no el navegador: así siguen con la página cerrada, y la PC y el celular ven las mismas. La que está en curso es una marca (hora y energía acumulada) con sus máximos, en `session.txt`; se escribe al empezar, junto con cada línea del historial y al cerrar, para que tampoco se pierda si se apaga la PC. Las terminadas quedan en `sessions.txt`, una por línea.
 
-**Por qué texto y no SQLite:** solo se guarda energía por hora, son unos 5 MB por año, no suma dependencias y casi no escribe en disco.
+**Por qué texto y no SQLite:** solo se guardan promedios cada 5 minutos, son unos 8 MB por año con la PC siempre prendida, no suma dependencias y casi no escribe en disco.
 
 ### 4.4 Proceso, bandeja y página
 
 - **Proceso del usuario, no servicio.** Las fuentes no necesitan administrador, así que un servicio solo agregaría instalación privilegiada.
 - **Página en el navegador, no ventana propia.** Tauri o Electron agregan peso y un paso de compilación para mostrar lo mismo.
 - **HTML, CSS y JavaScript sin framework.** Se incluye en el ejecutable y no carga nada de internet. Cada tema tiene su archivo, pero los scripts viajan unidos en uno: comparten lo que definen sin un paso de compilación, y nada puede pasar en la página cuando llegó solo una parte.
+- **Tres páginas en una dirección.** Ahora, Historial y Tu PC son partes del mismo documento, y lo que sigue al `#` dice cuál se ve (`/#historial`) o a qué sección ir (`/#phone`). Comparten la conexión y los datos: cambiar de página no pide nada, y las que no se ven no se dibujan. El botón de volver del navegador funciona, y en el celular es igual.
 - **Server-Sent Events y no WebSocket.** Los datos van en un solo sentido y el navegador reconecta solo.
 - **Una instancia.** Al abrirlo de nuevo se reconoce al que ya está corriendo y se abre su página. Usa el primer puerto libre entre 8787 y 8796. Si el que corre es de una versión anterior, le pide que guarde y se cierre, y toma su lugar: si no, abrir una descarga nueva mostraría la página vieja.
 - **Inicio con Windows:** apagado por defecto; escribe un valor en `HKCU\...\Run` solo cuando el usuario lo elige.
@@ -192,10 +207,11 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D14 | Fuera de casa, Tailscale | Gratis para uso personal, cifrado y sin abrir puertos | Servidor propio (costo y privacidad); túnel público (deja la PC a la vista de internet); abrir el puerto en el router |
 | D15 | PC en 3D con WebGL 2 escrito a mano | El SVG no podía mostrar volumen, luces ni sombras, y para que cada uno arme su PC se tiene que parecer a la suya. Son unas 750 líneas propias, sin bibliotecas | Seguir con SVG; Three.js (una dependencia grande para usar una parte mínima); modelos 3D descargados (peso, licencias, y no se pueden armar) |
 | D16 | Pedir el permiso del firewall con un botón | Sin la regla, el celular queda cargando y nadie sabe por qué. Se pide solo al tocar el botón y con la regla más chica posible | Instalador con permisos; explicar los pasos en texto; abrir el puerto para cualquier programa |
+| D17 | Tres páginas con `#`, dentro de un mismo documento | Una sola página ya era muy larga y el historial la iba a duplicar. Así no se vuelve a cargar nada y la conexión en vivo no se corta | Seguir con una sola; páginas separadas en el servidor (recargan el 3D y cortan la conexión) |
 
 ## 6. Próximos pasos posibles
 
 1. GPU AMD medida con ADLX, e investigar el equivalente de Intel.
 2. En notebooks, el total con la descarga de la batería que informa Windows.
 3. Avisos (temperatura alta, gasto del mes), también en el celular.
-4. Comparar dos sesiones y marcar en el gráfico qué programa estaba en uso.
+4. Comparar dos sesiones y, si el usuario lo activa, saber cuánto se usó con cada programa.

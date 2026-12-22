@@ -53,6 +53,17 @@ Percentiles 10 y 90 de cada certificación, en porcentaje. Son los que usa el pr
 
 Los números de AnandTech, Elektroda, Noctua, Igor's Lab, Crucial, las bombas y las luces se tomaron de los resúmenes de un buscador: sus páginas no se abrieron para confirmarlos.
 
+## Equivalencias del historial
+
+| Dato | Valor | De dónde sale |
+|---|---|---|
+| Lámpara LED de 9 W | 9 Wh por hora | [Tabla de consumos del ENRE](https://www.argentina.gob.ar/enre/uso-eficiente-y-seguro/consumo-basico-electrodomesticos) |
+| Heladera con freezer | 90 Wh por hora | La misma tabla: 200 W de potencia, ya contando que arranca y para |
+| Aire acondicionado inverter de 3500 frigorías | 1048 Wh por hora | La misma tabla |
+| Emisiones de la electricidad | 346 g de CO₂ equivalente por kWh en Argentina en 2025; 458 g en el mundo | [Ember, a través de Our World in Data](https://ourworldindata.org/grapher/carbon-intensity-electricity). Cuenta todo el ciclo de vida, no solo la combustión |
+
+El país sale de la región que tiene Windows, y para los que no están en la lista se usa el promedio del mundo. La Secretaría de Energía publica un [factor propio para la red argentina](https://datos.gob.ar/dataset/energia-calculo-factor-emision-co2-red-argentina-energia-electrica), pero llega hasta 2023 y no sirve para comparar con otros países.
+
 ## Fuentes evaluadas
 
 | Fuente | Qué da | Admin | Resultado | Licencia |
@@ -124,6 +135,10 @@ Las lecturas no son simultáneas. Sirve como respaldo para placas sin librería 
 
 - `nvmlDeviceGetPowerUsage` dio lo mismo que el campo 185, que NVIDIA define como el promedio de un segundo desde la arquitectura Ampere ([nvml.h](https://github.com/NVIDIA/go-nvml/blob/main/gen/nvml/nvml.h)). El campo instantáneo (186) promedió igual, dentro del 1 %.
 - Con carga estable el contador queda siempre cerca de 2 % por debajo. Sin un medidor externo no se sabe cuál de los dos acierta. Por eso se usa solo cuando una lectura suelta deja tiempo sin cubrir.
+
+### Saber si alguien usa la PC (22-12-2026)
+
+`GetLastInputInfo` dice hace cuánto se tocó el teclado o el mouse, y `CallNtPowerInformation` con `SystemExecutionState`, si algún programa pidió que la PC o la pantalla sigan prendidas. Las dos responden sin permisos de administrador. En 4 minutos de uso normal con una lectura por segundo, el tiempo sin tocar nada subió hasta 7,7 s y volvió a cero, y el pedido de seguir despierta apareció y desapareció solo. Falta comprobar cuáles juegos lo piden: si uno no lo hace y se juega solo con un control, ese rato contaría como sin usar.
 
 ### Costo de lectura y huella
 

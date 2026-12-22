@@ -34,11 +34,13 @@ To update, just open the new file: it closes the old one and carries on with you
 
 The PC is shown in 3D: you can turn it, take it apart and colour it by power, temperature or usage. The relief behind it shows the same: the higher the hill, the more that part uses. The parts are yours. What Windows does not report is chosen with **Build**: the case (mid tower, full tower or fish tank), the size of the motherboard, the cooler, the lights and where each fan goes.
 
-The history keeps what is measured apart from what is estimated at the outlet, and shows the cost of both. If the price of electricity changes, what came before keeps the one it had. On a laptop the total is not estimated, because the screen uses a lot and there is no data to work it out.
+The page has three parts: **Now**, with the live consumption; **History**, with what each day, week, month and year used; and **Your PC**, with the settings. The live chart goes from the last 5 minutes to the last 24 hours, with the temperatures below, and dragging over it tells what that while used.
+
+The history keeps what is measured apart from what is estimated at the outlet, and shows the cost of both. It also tells which part of the PC used it, at what hours you use it most, how long it was on with nobody using it, how the month will end and what all of that is equal to. Any period can be printed or downloaded for Excel. If the price of electricity changes, what came before keeps the one it had. On a laptop the total is not estimated, because the screen uses a lot and there is no data to work it out.
 
 ## On your phone
 
-The **Phone** section turns on the access from a phone, which is off by default. Scan a code and you see the same page: power, temperatures, cost and the session being measured. From there you can only look: nothing can be changed.
+In **Your PC**, *On your phone* turns on the access from a phone, which is off by default. Scan a code and you see the same page: power, temperatures, cost and the session being measured. From there you can only look: nothing can be changed.
 
 - **At home:** the phone has to be on the same wifi. The firewall of Windows blocks new programs, sometimes without a word: if that happens, the page says so and has a button to give it permission. It is the only thing that asks for administrator rights, once, and the permission is only for wattscope and for your network.
 - **Away from home:** with [Tailscale](https://tailscale.com/download) on the PC and the phone, signed in to the same account. It is a service of another company, free for personal use, that joins them in a private, encrypted network. No ports to open, and the PC is not published on the internet.
@@ -53,7 +55,7 @@ The **Phone** section turns on the access from a phone, which is off by default.
 ## Privacy
 
 - No accounts and no telemetry. The page can only be opened from the same PC, unless you turn on the access from a phone; that one needs a key, which can be changed or turned off at any time.
-- The settings, the history and the sessions are text files in `%LOCALAPPDATA%\wattscope`.
+- The settings, the history and the sessions are text files in `%LOCALAPPDATA%\wattscope`. In **Your PC**, *Your data* backs them up, restores them or deletes them.
 - To remove everything: untick *Start with Windows*, close it, and delete that folder and the program. If you gave it permission in the firewall, the rule is called `wattscope`.
 
 ## Development
