@@ -53,6 +53,17 @@ Percentiles 10 y 90 de cada certificación, en porcentaje. Son los que usa el pr
 
 Los números de AnandTech, Elektroda, Noctua, Igor's Lab, Crucial, las bombas y las luces se tomaron de los resúmenes de un buscador: sus páginas no se abrieron para confirmarlos.
 
+### Tiras de luces del gabinete
+
+Consultado el 2026-12-22. Las fichas de SilverStone y Cooler Master no dejaron leerse, así que el rango sale de tiras de 5 V sueltas, que usan los mismos LED:
+
+| Tira | LED por metro | Consumo |
+|---|---|---|
+| [Pololu 2548](https://www.pololu.com/product/2548/specs), medida toda en blanco | 30 | 4,1 A en 5 m a 5 V: 4,1 W por metro |
+| [Waveshare RGB-27-5V-160D](https://docs.waveshare.com/RGB-27-5V-160D-5M), máximo declarado | 160 | 12 W por metro |
+
+El dibujo pone dos, 0,8 m en total: de 0,3 W con un color tenue a 9,6 W. Se suman a la placa madre, de donde cuelgan.
+
 ## Equivalencias del historial
 
 | Dato | Valor | De dónde sale |
@@ -106,6 +117,24 @@ El país sale de la región que tiene Windows, y para los que no están en la li
 La diferencia queda dentro del 3 % y viene de que cada programa lee en otro instante. Los tres leen los mismos sensores: esto confirma que la lectura es correcta, no la calibración del sensor. Las RPM de los cuatro ventiladores también coinciden.
 
 Con carga de GPU de hasta 128 W, las lecturas de wattscope y `nvidia-smi` son iguales segundo a segundo (33 lecturas). Usan la misma interfaz del driver.
+
+**Con la GPU a fondo (22-12-2026).** Durante una prueba guiada, con 28 lecturas de wattscope y de HWiNFO tomadas a la vez:
+
+| Componente | wattscope | HWiNFO | Diferencia |
+|---|---|---|---|
+| GPU | 424,0 W | 426,2 W | −0,5 % |
+| CPU | 98,4 W | 100,6 W | −2,2 % |
+
+### Prueba guiada en la PC de desarrollo (etapas de 30 s)
+
+| Etapa | Medido | CPU | GPU |
+|---|---|---|---|
+| Reposo | 60 W | — | — |
+| Procesador a fondo | 124 W | 88 °C | — |
+| Placa de video a fondo | 459 W | — | 61 °C |
+| Las dos a fondo | 526 W | 88 °C | 68 °C |
+
+En el enchufe se estimaron 578 a 661 W con las dos a fondo. Los hilos que hacen trabajar al procesador van con prioridad de reposo: con la siguiente (`LOWEST`) el consumo era el mismo, 96 W, pero Chrome se congelaba, porque baja su propia prioridad cuando no está adelante. Con la de reposo la página siguió a más de 160 cuadros por segundo.
 
 ### GPU: porcentaje de Windows (D3DKMT) vs NVML, con carga (RTX 3090, límite de 420 W)
 
@@ -181,6 +210,25 @@ La prueba no es concluyente, porque otros programas también usaban la GPU, pero
 
 Los saltos aparecen también sin dibujar, así que vienen de los demás programas. Con la GPU en reposo, dibujar a 30 cuadros por segundo no agregó nada que se pueda distinguir. Cada cuadro llevó entre 0,9 y 1,7 ms (`EXT_disjoint_timer_query_webgl2`, 1759 × 729 px). Falta medirlo en una GPU integrada y en un teléfono.
 
+## Lo que recibe un celular (22-12-2026)
+
+Medido en la puerta de los celulares, sin la primera carga de la página:
+
+| | Al conectarse | Por hora |
+|---|---|---|
+| Versión 0.7 | — | unos 5 MB |
+| Vista del celular, con los dibujos cerrados | 56 KB | 1,0 MB |
+| Con un dibujo abierto | 65 KB | 2,1 MB |
+
+## Colores para daltonismo
+
+Los tres colores se buscaron entre unas 400.000 combinaciones, maximizando la menor diferencia (ΔE en OKLab) entre cualquier par, con visión normal y simulando protanopía, deuteranopía y tritanopía (matrices de Machado, 2009). Los de siempre ya se distinguen con las dos primeras (11,5 o más), pero no con tritanopía (3,4).
+
+| | CPU | GPU | RAM | Peor par |
+|---|---|---|---|---|
+| Sobre claro | `#1c62d8` | `#d65f0e` | `#71073a` | 25,7 |
+| Sobre oscuro | `#6f9bff` | `#e0661c` | `#ffd0e4` | 20,3 |
+
 ## El firewall de Windows y el celular
 
 El 2026-12-22 un iPhone 14 leyó el código, pero la página quedó cargando para siempre. Lo que se encontró en la PC:
@@ -228,18 +276,17 @@ Del código GPL no se copia nada: se estudian el enfoque y los resultados, y se 
 
 | # | Qué falta comprobar | Cómo |
 |---|---|---|
-| 1 | GPU a 300 W o más contra HWiNFO | Juego o benchmark con lectura simultánea |
-| 2 | Volver de suspensión | El código descarta los intervalos largos; falta probarlo en vivo |
-| 3 | Otras PCs: Intel, Ryzen anteriores, notebooks, Windows 10 y Windows en otro idioma | Informe técnico de cada equipo |
-| 4 | Notebooks: si leer NVML mantiene despierta la GPU dedicada | Comparar la batería con y sin wattscope |
-| 5 | GPU AMD e Intel | Requiere ese hardware |
-| 6 | Enchufe inteligente real | Hasta ahora solo se probó con un simulador que responde como indica la documentación de Shelly |
-| 7 | Huella durante horas | Contadores del proceso |
-| 8 | El total estimado contra un medidor real | Medidor de enchufe, en reposo y con carga |
-| 9 | Acceso desde fuera de casa con Tailscale, desde un Android, y la página agregada a la pantalla de inicio | Por wifi ya se probó con un iPhone 14 |
-| 10 | La PC en 3D en una GPU integrada | Cuadros por segundo y consumo; en un teléfono, el gasto de batería |
-| 11 | «Sin usar» con un juego que se maneja solo con joystick | Ver si le pide a Windows que siga despierto |
-| 12 | El aviso de reposo más alto de lo habitual en el uso diario | Hacen falta varios días de historial |
+| 1 | Volver de suspensión | El código descarta los intervalos largos; falta probarlo en vivo |
+| 2 | Otras PCs: Intel, Ryzen anteriores, notebooks, Windows 10 y Windows en otro idioma | Informe técnico de cada equipo |
+| 3 | Notebooks: si leer NVML mantiene despierta la GPU dedicada | Comparar la batería con y sin wattscope |
+| 4 | GPU AMD e Intel | Requiere ese hardware |
+| 5 | Enchufe inteligente real | Hasta ahora solo se probó con un simulador que responde como indica la documentación de Shelly |
+| 6 | Huella durante horas | Contadores del proceso |
+| 7 | El total estimado contra un medidor real | Medidor de enchufe, en reposo y con carga |
+| 8 | Acceso desde fuera de casa con Tailscale, desde un Android, y la página agregada a la pantalla de inicio | Por wifi ya se probó con un iPhone 14 |
+| 9 | La PC en 3D en una GPU integrada | Cuadros por segundo y consumo; en un teléfono, el gasto de batería |
+| 10 | «Sin usar» con un juego que se maneja solo con joystick | Ver si le pide a Windows que siga despierto |
+| 11 | El aviso de reposo más alto de lo habitual en el uso diario | Hacen falta varios días de historial |
 
 ## Correcciones a análisis externos
 

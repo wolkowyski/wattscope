@@ -18,10 +18,10 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | Nada inventado | Lo que no tiene sensor se muestra como un rango con ≈, calculado con datos publicados o declarados por la propia parte. El historial lo guarda separado de lo medido. |
 | Liviano | Un ejecutable, una sola dependencia de Rust, una lectura por segundo o menos, menos de 1 % de un núcleo y unos 35 MB de RAM. |
 | Sin administrador | Solo interfaces que Windows y los drivers ya exponen. Los programas de terceros son opcionales. La única excepción es dejar pasar al celular por el firewall, que se pide aparte y solo si el usuario lo quiere. |
-| Local | Sin nube, cuentas ni telemetría. El servidor escucha únicamente en `127.0.0.1`, salvo que el usuario deje entrar a su celular. |
+| Local | Sin nube, cuentas ni telemetría. El servidor escucha únicamente en `127.0.0.1`, salvo que el usuario deje entrar a su celular. Nada sale a internet, salvo el aviso de versión nueva si el usuario lo activa. |
 | Degradar sin romper | Si falta una fuente se usa la siguiente; si no hay más, se estima; si tampoco hay con qué, «Sin sensor». |
 
-**Fuera de alcance por ahora:** Linux y macOS, varias PCs y control de hardware.
+**Fuera de alcance por ahora:** Linux y macOS, varias PCs y control de hardware. La prueba guiada hace trabajar a la PC, pero no cambia ningún límite ni voltaje.
 
 ## 3. Vista general
 
@@ -51,19 +51,24 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `session` | Principio, fin, energía y máximos de cada sesión que mide el usuario |
 | `running` | Qué programas están abiertos, cuál es la ventana en uso y cuánto trabajó cada uno. No corre hasta que el usuario lo activa |
 | `programs` | Lo que gastó la PC con cada programa y el estimado de cada uno, en disco |
+| `trial`, `load` | La prueba guiada: en qué etapa va y cuándo cortar, sin tocar Windows; y el trabajo que se le da al procesador y a la placa de video |
+| `update` | Preguntarle a GitHub cuál es la última versión, solo si el usuario quiere |
+| `browser` | Abrir la página en su propia ventana o en una pestaña |
 | `alerts` | Cuándo avisar: temperatura, PC sin usar, reposo raro y presupuesto. No toca Windows, así que tiene sus propias pruebas |
 | `lang` | Idioma del ícono, los avisos y los errores |
 | `http` | Página, flujo en vivo, historial, lista de fuentes, configuración e informe; y la puerta de solo lectura para celulares |
-| `tray` | Ícono, menú e inicio con Windows |
+| `tray`, `badge` | Ícono, menú e inicio con Windows; y los watts dibujados como ícono |
 | `firewall` | Si el firewall de Windows deja entrar a los celulares, y pedir ese permiso |
 | `win` | Ayudas comunes para llamar a Windows |
 | `web/index.html`, `web/style.css` | El contenido de la página y su aspecto, incluidos en el ejecutable |
-| `web/boot.js` | Tema e idioma, antes de que se dibuje nada |
+| `web/boot.js` | Tema, tinta, tamaño de letra e idioma, antes de que se dibuje nada |
 | `web/base.js`, `web/live.js` | Lo que usan todos los demás, y la conexión con el recolector |
 | `web/pages.js` | Qué página se ve, según lo que sigue al `#` |
 | `web/diagram.js`, `web/energy.js`, `web/parts.js`, `web/scene.js`, `web/chart.js` | La página Ahora: el diagrama, el medidor con los precios, cada parte, el dibujo en 3D y el gráfico |
 | `web/history.js`, `web/programs.js`, `web/sessions.js` | La página Historial: los períodos, los hábitos y las equivalencias; los programas; y las sesiones |
-| `web/settings.js`, `web/data.js`, `web/alerts.js` | La página Tu PC: la configuración y el celular; los datos guardados; y los avisos |
+| `web/settings.js`, `web/data.js`, `web/alerts.js`, `web/trial.js`, `web/looks.js` | La página Tu PC: la configuración y el celular; los datos guardados; los avisos; la prueba guiada; y la apariencia |
+| `web/glance.js`, `web/card.js` | El tablero de la mini ventana, la pantalla completa, OBS y el celular; y la tarjeta de la PC |
+| `web/guide.js`, `web/pocket.js` | La guía de los primeros ajustes con el aviso de versión nueva; y lo que cambia en un celular |
 | `web/ledger.js` | Las cuentas del historial: qué suma cada período y cuánto costó. No toca la página, así que tiene sus propias pruebas |
 | `web/motion.js` | El reloj de las animaciones y el relieve del fondo |
 | `web/pc.js` | La PC en 3D: dónde va cada pieza y cómo se dibuja |
@@ -144,10 +149,20 @@ Los procesos se miran cada 5 segundos. Sus contadores solo crecen, así que nada
 
 **Los avisos** los decide el recolector y no la página, para que lleguen con ella cerrada. Cada uno tiene un freno: la temperatura tiene que durar 20 segundos y no se repite antes de media hora; los de la PC sin usar salen una vez por ausencia, y el presupuesto cuando se cruza el 80 % y el total. El reposo habitual es la mediana de las horas sin uso del último mes, y hacen falta cinco para que valga. Cada aviso viaja en los dos idiomas, porque el celular puede tener otro que la PC, y sin nombres de programas.
 
+**La prueba guiada** la maneja el recolector y no la página, así que cerrarla no cambia nada. Tiene dos mitades separadas a propósito:
+
+- **`trial`** decide, sin tocar Windows: en qué etapa va, qué promedia (los primeros 10 segundos de cada una no cuentan, porque la potencia todavía está subiendo) y cuándo cortar. Corta en la primera lectura que llega al límite, y también si deja de ver la temperatura durante 10 segundos. Si nunca la vio, la etapa del procesador dura 30 segundos y ahí solo lo cuida su propia protección. Como no toca nada, cada corte tiene su prueba.
+- **`load`** da el trabajo. El procesador, con hilos de la prioridad más baja: la PC sigue respondiendo. La placa de video, con un cálculo de Direct3D 11 en tandas de unos 10 ms, para que la pantalla no se trabe. Si el recolector deja de dar órdenes por 4 segundos, todo se detiene solo.
+
+El límite del procesador viene en 95 °C porque el de la PC de desarrollo llega a 88 °C por diseño: con 90 quedaba demasiado cerca de cortar en un equipo sano. Durante la prueba la página detiene sus animaciones, para no sumarse a lo que se mide.
+
 ### 4.4 Proceso, bandeja y página
 
 - **Proceso del usuario, no servicio.** Las fuentes no necesitan administrador, así que un servicio solo agregaría instalación privilegiada.
-- **Página en el navegador, no ventana propia.** Tauri o Electron agregan peso y un paso de compilación para mostrar lo mismo.
+- **Página en el navegador, no una ventana hecha por nosotros.** Tauri o Electron agregan peso y un paso de compilación para mostrar lo mismo. Con un navegador basado en Chromium se abre con `--app=`: se ve como un programa y no suma nada al ejecutable. Si ya está abierta, se la trae adelante.
+- **Los watts como ícono.** Se dibujan en cada lectura con la letra del sistema, en el tamaño que pide la pantalla y en blanco o negro según la barra de tareas.
+- **Un solo tablero** para la mini ventana, la pantalla completa, OBS y el celular: cambia de tamaño y de orden con el lugar donde se lo pone. La mini ventana usa Document Picture-in-Picture, que por ahora solo tienen los navegadores basados en Chromium.
+- **`/now.json`** es la puerta para otros programas. Tiene nombres claros y no cambia con la página, que usa otro formato más compacto.
 - **HTML, CSS y JavaScript sin framework.** Se incluye en el ejecutable y no carga nada de internet. Cada tema tiene su archivo, pero los scripts viajan unidos en uno: comparten lo que definen sin un paso de compilación, y nada puede pasar en la página cuando llegó solo una parte.
 - **Tres páginas en una dirección.** Ahora, Historial y Tu PC son partes del mismo documento, y lo que sigue al `#` dice cuál se ve (`/#historial`) o a qué sección ir (`/#phone`). Comparten la conexión y los datos: cambiar de página no pide nada, y las que no se ven no se dibujan. El botón de volver del navegador funciona, y en el celular es igual.
 - **Server-Sent Events y no WebSocket.** Los datos van en un solo sentido y el navegador reconecta solo.
@@ -164,21 +179,28 @@ La PC en 3D solo se mueve si está a la vista y la ventana tiene el foco; si no,
 
 **Tamaño.** Todas las medidas están en `rem`, y el `rem` crece con el ancho de la ventana (de 16 a 25 px). Los dibujos usan la misma unidad, así que la página llena la ventana igual en una notebook que en un monitor grande.
 
+**Un pulso cuando sube el consumo.** Es la única animación que aparece sola, y dice algo: recorre el cable desde el enchufe hasta la parte que subió al menos 10 W y 25 % sobre lo que venía usando, como mucho una vez cada 6 segundos por parte. Una placa de video que sube y baja todo el tiempo no lo dispara.
+
+**Apariencia.** Los colores son variables, y cada tinta es un grupo de ellas en claro y en oscuro. El texto llega a 4,5:1 de contraste en todas, y a 7:1 en alto contraste. La letra más grande agranda los tamaños chicos y casi no toca los grandes, así el diagrama sigue entrando. Se guarda en cada navegador y no en la PC, porque un celular y un monitor no piden lo mismo.
+
 ### 4.6 La PC en 3D
 
 Es WebGL 2 sin bibliotecas, en `web/pc.js`. Tiene dos partes separadas a propósito:
 
-- **`layout`** decide qué piezas hay y dónde va cada una, en milímetros y sin dibujar nada. Como es pura geometría, `web/pc.test.js` arma 180 PCs (tres gabinetes, tres tamaños de placa, aire o líquida con el radiador en cada pared, una o dos placas de video, con y sin ventiladores) y comprueba que ninguna pieza atraviese a otra. En el primer boceto la placa de video chocaba con los ventiladores, y a ojo no se encuentran todos los casos.
+- **`layout`** decide qué piezas hay y dónde va cada una, en milímetros y sin dibujar nada. Como es pura geometría, `web/pc.test.js` arma 768 PCs (cuatro gabinetes, tres tamaños de placa, aire o líquida con el radiador en cada pared, una placa de video de 2, 3 o 4 ranuras acostada o parada, o dos, con y sin ventiladores) y comprueba que ninguna pieza atraviese a otra. En el primer boceto la placa de video chocaba con los ventiladores, y a ojo no se encuentran todos los casos.
 - **`start`** la dibuja: un sombreado con reflejos, un mapa de sombras que solo se rehace cuando algo cambia de lugar, y hasta ocho luces de color. Las piezas son cajas biseladas, discos y mangueras hechos por código; no se descarga ningún modelo.
 
 Otras decisiones:
 
 - **Qué es real:** cuántas partes hay y de qué tipo, las ranuras de la RAM, cada núcleo, el modelo de la placa de video, la velocidad de cada ventilador (25 veces más lenta, para que se vea) y lo que indica el color. El tamaño de la placa madre se deduce de su nombre. El gabinete, el cooler, las luces y el lugar de cada ventilador los elige el usuario en **Armar**; el resto es de ejemplo, y la página lo aclara.
-- **Una cadena de ventiladores puede pasar por varias paredes,** así que cada conector tiene uno o más grupos (lugar, cantidad, luces). La estimación usa los mismos datos que el dibujo.
+- **Una cadena de ventiladores puede pasar por varias paredes,** así que cada conector tiene uno o más grupos (lugar, cantidad, luces con su color, y si mete o saca aire). La estimación usa los mismos datos que el dibujo.
 - **Color:** con «Real» se ven los colores y las luces. Para el consumo, la temperatura o el uso hay una sola escala, de frío a caliente, y las luces se apagan porque la ensuciarían. Lo que no tiene ese dato queda gris.
 - **Relieve:** las curvas de nivel de atrás no son un adorno: cada parte es una montaña con la altura del mismo dato que da el color.
 - **Qué se tocó:** se busca la primera caja que atraviesa el rayo que sale de la cámara. Las líneas que van de cada nombre a su parte usan lo mismo para apuntar a un lugar que se vea; si está toda tapada, terminan en un círculo vacío.
 - **Líneas que no se cruzan:** cuando el dibujo se queda quieto se eligen todas juntas. Cada una tiene un costo (cuánto pasa por encima de otras partes, si cruza a otra línea, cuánto mide), y en la vista inicial también se intercambian de lugar los nombres mientras el total baje. Tarda unos 30 ms y no se repite mientras se gira.
+- **El aire es un dibujo, no una simulación,** y la página lo dice. Cada ventilador empuja o chupa en su dirección, más fuerte cuanto más cerca, y las líneas rodean las piezas grandes. Van más rápido con más RPM y se calientan al pasar junto al procesador y la placa de video, según lo que gastan en ese momento. Lo que los ventiladores no equilibran sale o entra por las rejillas.
+- **La cámara que se acerca** usa la caja de la parte elegida para saber a qué distancia parar, y oscurece el resto.
+- **La foto y la tarjeta** se arman en un lienzo, con el mismo dibujo a más resolución. La tarjeta usa un segundo dibujo que existe solo mientras se copia, porque está en otra página. Sus watts son medidos; si falta alguno, se dice cómo conseguirlo.
 - **Sin WebGL 2,** o si lo haría con el procesador, no hay dibujo: los nombres y sus datos ocupan su lugar.
 
 ### 4.7 Dos idiomas
@@ -188,9 +210,12 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 ### 4.8 Acceso desde el celular
 
 - **Es la misma página, no una app aparte.** No hay que publicar nada en una tienda, funciona en Android y en iPhone, y se actualiza con el programa. Se puede agregar a la pantalla de inicio.
-- **Otra puerta.** El celular entra por otro puerto (el de siempre más 10) que existe solo mientras el usuario lo quiere. Lo que llega por ahí únicamente puede leer: no cambia la configuración, no pide el informe técnico y no recibe la clave, la IP del enchufe ni los programas.
+- **Otro orden y menos datos.** En una pantalla angosta empieza por las cifras grandes, y el diagrama y la PC en 3D esperan cerrados. Una lectura cada 3 segundos alcanza para mirar, y el uso y las temperaturas de cada parte viajan solo si hay un dibujo abierto: queda en 1 MB por hora, y en 2 con todo abierto. Al guardar el teléfono se corta la conexión.
+- **Manejar las sesiones es un permiso aparte,** apagado. Alcanza para empezar, terminar y nombrar; borrar se puede solo desde la PC.
+- **Quién está mirando.** La PC muestra cada equipo con su IP, desde cuándo y si llega por Tailscale. El tipo es el que dice su navegador: un iPad se presenta como una Mac, y la página lo aclara.
+- **Otra puerta.** El celular entra por otro puerto (el de siempre más 10) que existe solo mientras el usuario lo quiere. Lo que llega por ahí puede leer y, si el usuario lo permite, manejar las sesiones: no cambia la configuración, no pide el informe técnico y no recibe la clave, la IP del enchufe ni los programas.
 - **Clave de 80 bits** con el generador de Windows. Viaja en el código QR después del `#`, la parte de la dirección que el navegador no manda, y se cambia por una cookie que ningún script puede leer. Cambiarla corta también a los que ya estaban mirando.
-- **En casa va sin cifrar** (HTTP), porque un certificado para una IP privada haría que todos los navegadores muestren una advertencia. Alguien conectado al mismo wifi que supiera interceptarlo podría ver el consumo.
+- **En casa va sin cifrar** (HTTP), porque un certificado para una IP privada haría que todos los navegadores muestren una advertencia. Alguien conectado al mismo wifi que supiera interceptarlo podría ver el consumo y la clave. La página lo dice antes de activarlo, y propone Tailscale para quien quiera que vaya cifrado también en su casa.
 - **Fuera de casa, con Tailscale.** Une los equipos en una red privada cifrada con WireGuard. wattscope no habla con ese servicio: solo se fija si la PC tiene una dirección de esa red y arma el código con ella. Un servidor propio en el medio habría significado pagarlo, mantenerlo y hacer pasar por ahí los datos de la gente.
 - **El firewall de Windows** bloquea lo que llega a un programa sin permiso. Si sus avisos están apagados, lo hace sin decir nada y el teléfono queda cargando para siempre. wattscope lee las reglas (para eso no hace falta ningún permiso) y, si falta la suya, lo explica y ofrece un botón. Recién ahí Windows pide confirmación y el programa se abre un instante como administrador, solo para agregarla: este ejecutable, este puerto, redes privadas, y desde la misma red o la de Tailscale. En una red pública no se ofrece, porque ahí conviene que esté cerrado.
 - **En la pantalla de inicio** el iPhone trata a la página como una app aparte, sin las cookies del navegador. Por eso su dirección de inicio lleva la clave: cuando se abre, entra sola.
@@ -201,6 +226,7 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 - Sin el acceso desde el celular, solo escucha en `127.0.0.1`. Rechaza pedidos con un `Host` u `Origin` ajeno, porque cualquier página abierta en el navegador puede llamar a esa dirección.
 - Content-Security-Policy sin recursos externos ni scripts escritos dentro del HTML; los nombres de dispositivos se insertan como texto, nunca como HTML.
 - La IP del enchufe tiene que ser de la red local.
+- **Lo único que sale a internet** es la pregunta por la última versión, si el usuario la activa o toca «Buscar ahora». Se le pide a GitHub la dirección de su página de la última versión y se lee el número de la respuesta, sin seguirla. No se manda nada de la PC ni se descarga nada.
 - `nvml.dll` se carga solo desde `System32`, y las demás DLL también, para que un archivo plantado junto al ejecutable no se cargue.
 
 ## 5. Registro de decisiones
@@ -227,10 +253,15 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D18 | Programas: la ventana en uso como dato medido y el reparto como estimado, en dos vistas separadas | Son dos preguntas distintas, y un solo número habría parecido una medición por proceso que no existe | Solo el reparto; repartir también el reposo |
 | D19 | Repartir la CPU por ciclos, con `NtQuerySystemInformation` | Una llamada trae todos los procesos sin permisos. Los ciclos están en un campo que Windows no documenta, así que una prueba comprueba en cada compilación que sigan ahí | Preguntarle a cada proceso (cientos de llamadas, y los del sistema no contestan); los contadores de rendimiento (más pesados) |
 | D20 | Avisos con el ícono de la bandeja | Ya está, y Windows los muestra como cualquier notificación | Notificaciones modernas (piden registrar la aplicación); avisos al celular con la página cerrada (hace falta un servicio en internet) |
+| D21 | La prueba da trabajo con Direct3D 11 y cálculo propio | Ya está en cualquier Windows y con cualquier marca, sin sumar un programa de pruebas | Incluir un benchmark de terceros (licencia y peso); CUDA (solo NVIDIA) |
+| D22 | Ventana propia con el navegador que ya está | Cero peso y ninguna dependencia | WebView2 (hay que manejar una ventana y una API más); Tauri |
+| D23 | Apariencia por navegador y no en la configuración | Cada pantalla pide lo suyo, y así un celular no cambia la PC | Guardarla en `config.txt` |
+| D24 | Aviso de versión nueva apagado, leyendo adónde manda `releases/latest` | No hace falta la API ni una clave, y son unos pocos bytes por día | Actualizarse solo (habría que descargar y ejecutar algo sin firma); avisar por defecto (rompería que nada salga a internet) |
 
 ## 6. Próximos pasos posibles
 
 1. GPU AMD medida con ADLX, e investigar el equivalente de Intel.
 2. En notebooks, el total con la descarga de la batería que informa Windows.
-3. Una prueba guiada, con límite de temperatura y botón para pararla.
-4. El flujo de aire en el dibujo de la PC.
+3. El consumo de los ventiladores según los amperes de su etiqueta.
+4. El monitor como una parte más, y bajar el límite de una placa NVIDIA desde la página.
+5. El ejecutable firmado, y publicarlo en winget.
