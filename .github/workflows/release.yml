@@ -26,11 +26,21 @@ jobs:
       - name: Publish
         run: |
           $hash = (Get-FileHash target/release/wattscope.exe).Hash.ToLower()
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          # What is new is the part of CHANGELOG.md under the title of this version.
+          $parts = (Get-Content CHANGELOG.md -Raw -Encoding utf8) -split '(?m)^## '
+          $news = $parts | Where-Object { $_ -match "^$([regex]::Escape($version))\s" }
+          if (-not $news) { throw "CHANGELOG.md says nothing about $version" }
+          $news = ($news -split '\r?\n', 2)[1].Trim()
           @"
+          $news
+
+          ---
+
           Descargá ``wattscope.exe`` y abrilo. Hace falta Windows 11 de 64 bits; no pide permisos de administrador ni instala nada.
 
           El archivo no está firmado, así que Windows puede mostrar un aviso de SmartScreen la primera vez. Lo compiló GitHub a partir del código de esta etiqueta.
 
           SHA-256: ``$hash``
           "@ | Set-Content notes.md
-          gh release create $env:GITHUB_REF_NAME target/release/wattscope.exe --verify-tag --title "wattscope $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file notes.md
+          gh release create $env:GITHUB_REF_NAME target/release/wattscope.exe --verify-tag --title "wattscope $version" --notes-file notes.md
