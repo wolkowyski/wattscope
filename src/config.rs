@@ -351,6 +351,19 @@ impl Config {
         Ok(config)
     }
 
+    /// The same with some settings changed, given like in the file. The rest stay as they are, so
+    /// two pages that save at the same time do not undo what the other one did.
+    pub fn with(&self, changes: &str) -> Result<Self, String> {
+        let keys: Vec<&str> = changes
+            .lines()
+            .filter_map(|line| Some(line.split_once('=')?.0.trim()))
+            .collect();
+        let kept = self.entries().into_iter();
+        let kept = kept.filter(|(key, _)| !keys.contains(key));
+        let kept: String = kept.map(|(k, v)| format!("{k}={v}\n")).collect();
+        Self::parse(&(kept + changes))
+    }
+
     /// The fans as they are now: with the lights of the PC off, none of them has any.
     pub fn lit_fans(&self) -> Vec<FanGroup> {
         let mut fans = self.fans.clone();
@@ -514,6 +527,17 @@ fn current_psu_id(id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_leaves_the_rest_as_it_was() {
+        let before = Config::parse("every=2\nhot_cpu=90\nplug=tasmota\nplug_ip=192.168.0.50\n");
+        let before = before.unwrap();
+        let after = before.with("hot_cpu=\nevery=5").unwrap();
+        assert_eq!((after.every().as_secs(), after.limits.hot[0]), (5, None));
+        assert!(after.plug.is_some());
+        assert!(before.with("plug_ip=").is_err(), "the plug needs its IP");
+        assert!(before.with("plug=\nplug_ip=").unwrap().plug.is_none());
+    }
 
     #[test]
     fn what_is_saved_reads_back_the_same() {

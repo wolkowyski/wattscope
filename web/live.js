@@ -18,7 +18,9 @@ function render() {
   } else if (page === "hello") {
     renderHello(s);
   } else if (page === "pc") {
+    renderSide();
     renderPlate(s);
+    renderSources(s);
     renderTrial();
     renderPhone();
     renderData();
@@ -57,11 +59,12 @@ function connect() {
     const fresh = JSON.parse(e.data);
     if (meta && meta.version !== fresh.version) return location.reload(); // updated meanwhile
     const replaced = meta && meta.history !== fresh.history, first = !meta;
+    for (const [key, at] of justSaved) if (meta && Date.now() - at < 3000) fresh.config[key] = meta.config[key]; else justSaved.delete(key);
     if (unsaved) Object.assign(fresh.config, unsaved); // chosen on the drawing and still on its way
     if (remote) { /* each phone keeps its own language */ }
     else if (!fresh.config.lang) {
       // Nobody chose yet: the browser knows better than Windows which language this person reads.
-      saveConfig({ ...fresh.config, lang }).catch(() => {}); // it is tried again on the next visit
+      saveConfig({ lang }).catch(() => {}); // it is tried again on the next visit
     } else if (fresh.lang !== lang) { // chosen in another tab
       localStorage.setItem("wattscope.lang", fresh.lang);
       return location.reload();

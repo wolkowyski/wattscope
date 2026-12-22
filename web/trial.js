@@ -22,7 +22,7 @@ function takeTrials(fresh) {
   trials = fresh;
   if (began || ended) { trialVersus = null; animate(); }
   renderTrialAlert();
-  if (page === "pc") renderTrial();
+  if (meta && page === "pc") renderTrial();
 }
 /** On the other pages, or far from it, a line says that it goes on. */
 function renderTrialAlert() {

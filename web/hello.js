@@ -151,7 +151,7 @@ function leaveHello() {
   const welcome = $("hello-once").checked ? "done" : "";
   if (meta && meta.config.welcome !== welcome) {
     meta.config.welcome = welcome;
-    saveConfig(meta.config).catch(() => {}); // it is offered again next time
+    saveConfig({ welcome }).catch(() => {}); // it is offered again next time
   }
   if (!tour.pc) return;
   helloCanvas.getContext("webgl2").getExtension("WEBGL_lose_context")?.loseContext();

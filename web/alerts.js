@@ -19,19 +19,21 @@ $("told-close").addEventListener("click", () => {
 /* ---------- settings that save themselves ---------- */
 const options = [...document.querySelectorAll("[data-set]")];
 $("warn-alone").append(...[["", L("No avisar", "Do not warn")], [30, "30 min"], [60, "1 h"], [120, "2 h"], [240, "4 h"]].map(([value, text]) => el("option", { value }, text)));
-function sayOption(section, state, text) {
-  const status = $(section).querySelector(".set-status");
+/** What happened with a setting, under it. That it was saved goes away by itself. */
+function sayOption(set, state, text) {
+  const status = set.querySelector(".set-status");
   status.dataset.state = state;
   setText(status, text);
+  if (state === "ok") setTimeout(() => { if (status.textContent === text) setText(status, ""); }, 4000);
 }
 /** What a box that is not ticked, or that is, means: `data-on` and `data-off`, or "on" and nothing. */
 const boxValues = ({ dataset: { on = "on", off = "" } }) => [off, on];
 for (const field of options) field.addEventListener("change", async () => {
-  const section = field.closest("section").id, value = field.type === "checkbox" ? boxValues(field)[Number(field.checked)] : field.value.trim();
-  if (!field.validity.valid) return sayOption(section, "error", field.validationMessage);
-  sayOption(section, "wait", L("Guardando", "Saving"));
-  const error = await saveConfig({ ...meta.config, [field.dataset.set]: value }).then(() => "", reasonOf);
-  sayOption(section, error ? "error" : "ok", error || L("Guardado", "Saved"));
+  const set = field.closest(".set"), value = field.type === "checkbox" ? boxValues(field)[Number(field.checked)] : field.value.trim();
+  if (!field.validity.valid) return sayOption(set, "error", field.validationMessage);
+  sayOption(set, "wait", L("Guardando", "Saving"));
+  const error = await saveConfig({ [field.dataset.set]: value }).then(() => "", reasonOf);
+  sayOption(set, error ? "error" : "ok", error || L("Guardado", "Saved"));
   if (error) renderOptions();
 });
 function renderOptions() {
@@ -58,12 +60,12 @@ function renderUsual() {
 }
 $("notice-try").addEventListener("click", async () => {
   const res = await fetch("/notice", { method: "POST" }).catch(() => null);
-  sayOption("warnings", res?.ok ? "ok" : "error", res?.ok ? L("Mandado: aparece al lado del reloj. Si no lo ves, fijate que Windows no esté en «No molestar».", "Sent: it shows up next to the clock. If you do not see it, check that Windows is not on “Do not disturb”.") : NO_ANSWER);
+  sayOption($("notice-box"), res?.ok ? "ok" : "error", res?.ok ? L("Mandado: aparece al lado del reloj. Si no lo ves, fijate que Windows no esté en «No molestar».", "Sent: it shows up next to the clock. If you do not see it, check that Windows is not on “Do not disturb”.") : NO_ANSWER);
 });
 $("programs-forget").addEventListener("click", async () => {
   if (!await ask(L("¿Borrar lo guardado de los programas?", "Delete what is known of the programs?"), L("Se borra qué programas usaste y cuánto gastó la PC con cada uno. El historial y las sesiones quedan.", "Which programs you used and what the PC used with each one are deleted. The history and the sessions stay."), L("Borrar", "Delete"))) return;
   const res = await fetch("/programs/forget", { method: "POST" }).catch(() => null);
-  sayOption("watching", res?.ok ? "ok" : "error", res?.ok ? L("Listo: no queda ningún programa guardado.", "Done: no program is saved.") : res ? await res.text() : NO_ANSWER);
+  sayOption($("watching"), res?.ok ? "ok" : "error", res?.ok ? L("Listo: no queda ningún programa guardado.", "Done: no program is saved.") : res ? await res.text() : NO_ANSWER);
   programs.key = "";
   loadFronts();
 });

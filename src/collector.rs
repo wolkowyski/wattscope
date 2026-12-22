@@ -964,8 +964,10 @@ impl Hub {
         drop(self.saved.wait_while(s, other).unwrap());
     }
 
-    pub fn save_config(&self, body: &str) -> Result<(), String> {
-        let config = Config::parse(body)?;
+    /// `changes` has only the settings that are other now.
+    pub fn save_config(&self, changes: &str) -> Result<(), String> {
+        let mut s = self.state.lock().unwrap();
+        let config = s.config.with(changes)?;
         config.save(&self.data_dir).map_err(|e| {
             say!(
                 "No se pudo guardar: {e}",
@@ -973,7 +975,6 @@ impl Hub {
             )
         })?;
         lang::choose(config.lang);
-        let mut s = self.state.lock().unwrap();
         if s.config.plug != config.plug {
             (s.outlet, s.plug_error) = (None, None);
         }

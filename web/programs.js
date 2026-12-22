@@ -104,7 +104,7 @@ $("programs-by").addEventListener("change", (e) => {
 });
 $("programs-all").addEventListener("click", () => { wholeList = true; renderPrograms(); });
 $("programs-on").addEventListener("click", async () => {
-  const error = await saveConfig({ ...meta.config, programs: "on" }).then(() => "", reasonOf);
+  const error = await saveConfig({ programs: "on" }).then(() => "", reasonOf);
   if (error) setText($("programs-say"), error);
 });
 

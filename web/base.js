@@ -99,7 +99,7 @@ $("lang").addEventListener("change", async (e) => {
   // The tray icon and the errors speak it too, so the collector keeps it with the other settings.
   const chosen = e.target.value;
   try {
-    if (meta && !remote) await saveConfig({ ...meta.config, lang: chosen });
+    if (meta && !remote) await saveConfig({ lang: chosen });
   } catch { /* without the collector, at least this page changes */ }
   localStorage.setItem("wattscope.lang", chosen);
   location.reload();

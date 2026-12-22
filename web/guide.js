@@ -4,7 +4,7 @@
 const guideBar = $("guide");
 /** Each step: its section, what to do there and whether it is already done. */
 const GUIDE = [
-  { id: "setup", name: L("Fuente", "Supply"), title: L("Elegí tu fuente", "Choose your power supply"), text: L("Escribí la marca o el modelo, que está en su etiqueta. Con ella, lo que sale del enchufe se estima con mucho menos margen.", "Type its brand or model, which is on its label. With it, what comes from the outlet is estimated with a much smaller margin."), done: () => !!meta.psu || dirty, desk: true },
+  { id: "setup", name: L("Fuente", "Supply"), title: L("Elegí tu fuente", "Choose your power supply"), text: L("Escribí la marca o el modelo, que está en su etiqueta. Con ella, lo que sale del enchufe se estima con mucho menos margen.", "Type its brand or model, which is on its label. With it, what comes from the outlet is estimated with a much smaller margin."), done: () => !!meta.psu, desk: true },
   { id: "inside", name: L("Gabinete", "Case"), title: L("Armá tu PC", "Build your PC"), text: L("Elegí el gabinete, el cooler y dónde va cada ventilador: el dibujo queda como la tuya y los ventiladores se cuentan bien.", "Choose the case, the cooler and where each fan goes: the drawing looks like yours and the fans are counted right."), done: () => !!(meta.config.case || meta.config.fans || meta.config.cooler), desk: true, open: () => openBuilder(true) },
   { id: "price", name: L("Precio", "Price"), title: L("Cargá el precio de la luz", "Fill in the price of electricity"), text: L("Dividí el total de tu última boleta por los kWh que te cobraron. Desde ahí todo se ve también en plata.", "Divide the total of your last bill by the kWh it charged. From then on everything shows in money too."), done: () => rates.price > 0 },
   { id: "phone", name: L("Celular", "Phone"), title: L("Miralo desde el celular", "See it on your phone"), text: L("Si querés. Activalo y escaneá el código con la cámara.", "If you like. Turn it on and scan the code with the camera."), done: () => !!meta.config.phone },
@@ -21,7 +21,6 @@ function keepGuide(at) {
 }
 function guideTo(at) {
   const steps = guideSteps();
-  if (dirty) form.requestSubmit(); // the supply is in a form that has its own button to save
   if (at >= steps.length) return endGuide();
   keepGuide(at);
   const { id, open } = steps[at];

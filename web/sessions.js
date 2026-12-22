@@ -81,7 +81,7 @@ async function loadKnown() {
   renderAuto();
 }
 function chooseAuto(files) {
-  saveConfig({ ...meta.config, auto: files.join("|") }).catch((err) => setText($("auto-say"), reasonOf(err)));
+  saveConfig({ auto: files.join("|") }).catch((err) => setText($("auto-say"), reasonOf(err)));
 }
 function renderAuto() {
   if (remote) return;

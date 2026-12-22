@@ -25,6 +25,7 @@ $("hwinfo-close").addEventListener("click", () => { $("hwinfo-alert").hidden = t
 /* ---------- power supply picker ---------- */
 const RATINGS = { W: "80 Plus", B: "Bronze", S: "Silver", G: "Gold", P: "Platinum", T: "Titanium", R: "Ruby" };
 const psuInput = $("psu-search"), psuList = $("psu-list"), PSU_LIMIT = 40;
+let psuTier = ""; // the certification that was chosen, without a model
 let psuItems = null, psuShown = [], psuActive = -1, psuName = ""; // psuName: the one that is chosen
 async function loadPsus() {
   if (psuItems) return;
@@ -77,10 +78,9 @@ function openPsus(open) {
   if (!open) { psuInput.removeAttribute("aria-activedescendant"); setText($("psu-count"), ""); }
 }
 function choosePsu(p) {
-  $("psu").value = p.id;
   psuName = psuInput.value = p.id ? p.name.replace(ONLY_TIER, "") : "";
   openPsus(false);
-  $("psu").dispatchEvent(new Event("input", { bubbles: true }));
+  if (p.id !== meta.config.psu) savePsu(p.id);
 }
 psuInput.addEventListener("focus", () => {
   psuInput.select();
@@ -91,7 +91,7 @@ psuInput.addEventListener("focus", () => {
 psuInput.addEventListener("input", (e) => { e.stopPropagation(); searchPsus(); });
 psuInput.addEventListener("blur", () => {
   openPsus(false);
-  if (!psuInput.value && $("psu").value) choosePsu({ id: "", name: "" });
+  if (!psuInput.value && meta?.config.psu) choosePsu({ id: "", name: "" });
   else psuInput.value = psuName; // what was typed but not chosen does not count
 });
 psuInput.addEventListener("keydown", (e) => {
@@ -166,7 +166,7 @@ async function askDoor() {
 }
 if (!remote) setInterval(() => { if (!document.hidden && (onScreen.has("phone") || onScreen.has("hello-phone"))) askDoor(); }, 3000);
 async function setPhone(value) {
-  phoneError = await saveConfig({ ...meta.config, phone: value }).then(() => "", reasonOf);
+  phoneError = await saveConfig({ phone: value }).then(() => "", reasonOf);
   phoneAsked = Date.now();
   await askDoor();
 }
@@ -242,7 +242,7 @@ function renderPhone() {
     else text.push(steps([L("Instalá ", "Install "), tailscale, L(" en la PC y en el teléfono.", " on the PC and the phone.")], L("Entrá en los dos con la misma cuenta.", "Sign in to both with the same account."), L("Cuando esté conectado, el código aparece acá solo.", "Once it is connected, the code shows up here by itself.")));
     const allow = el("input", { type: "checkbox", checked: control });
     allow.dataset.act = "control";
-    allow.addEventListener("change", async () => { phoneError = await saveConfig({ ...meta.config, phone_control: allow.checked ? "on" : "" }).then(() => "", reasonOf); renderPhone(); });
+    allow.addEventListener("change", async () => { phoneError = await saveConfig({ phone_control: allow.checked ? "on" : "" }).then(() => "", reasonOf); renderPhone(); });
     const devices = door?.devices ?? [], KINDS = { Mac: L("Mac o iPad", "Mac or iPad"), "": L("Otro equipo", "Another device") };
     text.push(...(shut ? [] : [travels(away, away ? L("Cifrado de punta a punta por Tailscale.", "Encrypted from end to end by Tailscale.") : L("Sin cifrar, dentro de tu wifi. Para que vaya cifrado también en tu casa, usá el código de «Fuera de casa».", "Not encrypted, inside your wifi. To have it encrypted at home too, use the code of “Away from home”."))]),
       el("div", { className: "devices" }, el("h3", {}, devices.length ? L("Mirando ahora", "Looking right now") : L("Nadie está mirando ahora", "Nobody is looking right now")),
@@ -259,15 +259,15 @@ function renderPhone() {
 }
 
 /* ---------- your PC ---------- */
-const form = $("settings"), saveStatus = $("save-status");
-let dirty = false;
 const NO_ANSWER = L("wattscope no responde. Fijate si sigue abierto y probá de nuevo.", "wattscope does not answer. Check that it is still open and try again.");
+const justSaved = new Map(); // what a reading that was already on its way could undo for a moment
+/** Saves some settings; the ones that are not given stay as they are. */
 async function saveConfig(values) {
   const body = Object.entries(values).map(([key, value]) => `${key}=${value}`).join("\n");
   const res = await fetch("/config", { method: "POST", body });
   if (!res.ok) throw new Error(await res.text());
   // The next reading brings them back, but something else can be saved before.
-  if (meta) for (const [key, value] of Object.entries(values)) if (key !== "phone") meta.config[key] = String(value);
+  if (meta) for (const [key, value] of Object.entries(values)) if (key !== "phone") { meta.config[key] = String(value); justSaved.set(key, Date.now()); }
 }
 /** Why saving failed: the collector explains it, unless nobody answered. */
 const reasonOf = (err) => err instanceof TypeError ? NO_ANSWER : err.message;
@@ -275,50 +275,66 @@ $("every").append(...[1, 2, 3, 5, 10].map((n) => el("option", { value: n }, n ==
 
 function renderEvery(s) {
   const slow = s.hwinfo_ms > Number($("every").value) * 1000;
-  setText($("every-note"), [
-    L("Más seguido se ven mejor los picos; más espaciado trabaja menos el procesador.", "More often shows the peaks better; less often is less work for the processor."),
-    slow && L(`HWiNFO lee cada ${nf0.format(s.hwinfo_ms / 1000)} s, así que lo que viene de ahí no cambia más rápido.`, `HWiNFO reads every ${nf0.format(s.hwinfo_ms / 1000)} s, so what comes from it does not change faster.`),
-  ].filter(Boolean).join(" "));
+  setText($("every-note"), slow ? L(`HWiNFO lee cada ${nf0.format(s.hwinfo_ms / 1000)} s, así que lo que viene de ahí no cambia más rápido.`, `HWiNFO reads every ${nf0.format(s.hwinfo_ms / 1000)} s, so what comes from it does not change faster.`) : "");
 }
+/** What depends on several fields at once. Never what somebody is typing. */
 function renderForm() {
-  if (dirty) return; // never overwrite what the user is typing
   $("gpu-w-field").hidden = !meta.gpu_needs_limit;
   $("cooling-field").hidden = $("plan-build").hidden = meta.portable;
-  for (const [key, value] of Object.entries(meta.config)) if (form.elements[key]) form.elements[key].value = value || form.elements[key].options?.[0].value || "";
-  psuName = psuInput.value = meta.psu?.name ?? "";
-  syncForm();
-  $("save").disabled = false;
-}
-/** Fields that depend on another one. */
-function syncForm() {
-  const tier = meta.tiers.some(([id]) => id === $("psu").value); // a listed model has its own power
-  $("psu-w").disabled = !tier;
-  $("psu-w-field").hidden = !tier;
-  $("plug-ip").disabled = !$("plug").value;
-}
-form.addEventListener("input", () => { dirty = true; setText(saveStatus, ""); syncForm(); });
-form.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  $("save").disabled = true;
-  saveStatus.dataset.state = "wait";
-  setText(saveStatus, L("Guardando", "Saving"));
-  // A field that does not apply goes blank; the collector validates the rest.
-  const values = { ...meta.config };
-  for (const key of Object.keys(values)) {
-    const field = form.elements[key];
-    if (field) values[key] = field.disabled ? "" : field.value.trim();
+  if (!$("setup").contains(document.activeElement)) {
+    psuName = psuInput.value = meta.psu?.name ?? "";
+    $("psu-w").value = meta.config.psu_w;
+    psuTier = meta.tiers.some(([id]) => id === meta.config.psu) ? meta.config.psu : "";
+    $("psu-w-field").hidden = !psuTier; // a listed model has its own power
   }
-  try {
-    await saveConfig(values);
-    dirty = false;
-    saveStatus.dataset.state = "ok";
-    setText(saveStatus, L("Guardado", "Saved"));
-  } catch (err) {
-    saveStatus.dataset.state = "error";
-    setText(saveStatus, reasonOf(err));
+  if (!$("plug-field").contains(document.activeElement)) {
+    $("plug").value = meta.config.plug;
+    $("plug-ip").value = meta.config.plug_ip;
+    $("plug-ip").disabled = !meta.config.plug;
   }
-  $("save").disabled = false;
-});
+  const fans = countFans(readFans(meta.config.fans)), { cooler } = meta.config, box = { "": "Mid tower", full: "Full tower", dual: L("Pecera", "Fish tank"), mini: L("Gabinete chico", "Small case") }[meta.config.case];
+  setText($("cooling-say"), !fans && !cooler && !meta.config.case ? L("Todavía sin armar: el dibujo es de ejemplo.", "Not built yet: the drawing is an example.")
+    : [box, cooler === "water" ? L("refrigeración líquida", "liquid cooling") : L("cooler de aire", "air cooler"), fans && L(`${fans} ventiladores`, `${fans} fans`)].filter(Boolean).join(", "));
+}
+/** Saves some values of a row and says there how it went. */
+async function saveSet(set, values) {
+  sayOption(set, "wait", L("Guardando", "Saving"));
+  const error = await saveConfig(values).then(() => "", reasonOf);
+  sayOption(set, error ? "error" : "ok", error || L("Guardado", "Saved"));
+}
+/** A model brings its power; a certification alone needs to be told. */
+function savePsu(id) {
+  psuTier = meta.tiers.some(([tier]) => tier === id) ? id : "";
+  $("psu-w-field").hidden = !psuTier;
+  if (psuTier && !$("psu-w").value) { sayOption($("setup"), "wait", L("Escribí su potencia y se guarda.", "Type its power and it is saved.")); $("psu-w").focus(); }
+  else saveSet($("setup"), { psu: id, psu_w: psuTier ? $("psu-w").value : "" });
+}
+$("psu-w").addEventListener("change", () => { if ($("psu-w").value && psuTier) savePsu(psuTier); });
+function savePlug() {
+  const kind = $("plug").value, ip = $("plug-ip").value.trim();
+  $("plug-ip").disabled = !kind;
+  if (kind && !ip) { sayOption($("plug-field"), "wait", L("Escribí su IP y se guarda. Figura en la app del enchufe o en el router.", "Type its IP and it is saved. It is in the app of the plug or in the router.")); $("plug-ip").focus(); }
+  else saveSet($("plug-field"), { plug: kind, plug_ip: kind && ip });
+}
+for (const id of ["plug", "plug-ip"]) $(id).addEventListener("change", savePlug);
+
+/** Which source gives each figure right now, with the line of its kind. */
+function renderSources(s) {
+  if (!s || remote) return;
+  const gpus = s.gpus.map((g, i) => [g, shortName(meta.gpus[i])]), on = (yes, text, no) => [yes ? "meas" : "none", yes ? text : no];
+  const rows = [
+    ["Windows Energy Meter", ...on(s.cpu[0] != null && s.cpu[2] !== "HWiNFO", L("El procesador, total y por núcleo", "The processor, in all and by core"), L("No responde en esta PC", "It does not answer on this PC"))],
+    ...gpus.map(([[w, kind, from], name]) => [kind === "meas" ? L(`Driver de ${from}`, `Driver of ${from}`) : L("Driver de video", "Video driver"), ...(kind === "est" ? ["est", L(`${name}: solo su porcentaje`, `${name}: only its share`)] : on(w != null, name, L(`${name}: no informa los watts`, `${name}: it does not report the watts`)))]),
+    ["HWiNFO", ...on(s.hwinfo === "on", upper(hwinfoSees(s)), s.hwinfo === "silent" ? L("Abierto, sin compartir sus datos", "Open, without sharing its data") : L("Cerrado", "Closed"))],
+    [L("Enchufe inteligente", "Smart plug"), ...on(s.plug != null, L("El total real", "The real total"), meta.config.plug ? L("No responde", "It does not answer") : L("Sin cargar", "Not set up"))],
+    [L("Datos publicados", "Published figures"), "est", L("Discos, ventiladores, placa madre y fuente", "Disks, fans, motherboard and supply")],
+  ];
+  const list = $("sources-list"), text = JSON.stringify(rows);
+  if (list.dataset.drawn === text) return;
+  list.dataset.drawn = text;
+  list.replaceChildren(...rows.map(([name, kind, what]) => { const li = el("li", {}, el("b", {}, name), el("span", {}, what)); li.dataset.kind = kind; return li; }));
+}
+
 $("report").addEventListener("click", async () => {
   const button = $("report"), status = $("report-status");
   button.disabled = true;

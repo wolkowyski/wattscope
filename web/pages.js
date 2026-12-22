@@ -27,13 +27,17 @@ function showPage(name) {
 function goTo(section) {
   const name = section.closest("[data-page]").dataset.page;
   section.closest(".off")?.classList.remove("off"); // somebody hid it, and now asks for it
+  const pane = section.closest("[data-pane]");
+  if (pane) showPane(pane.dataset.pane);
   if (isFolded(section.id)) fold(section.id, true);
   if (name !== page) {
     showPage(name);
     aim = section;
     aimUntil = performance.now() + (meta ? 1500 : 5000);
   }
-  section.scrollIntoView();
+  // The first section of a group goes with its title and the menu.
+  if (pane && !section.previousElementSibling?.matches(".set, section")) { aim = null; scrollTo({ top: 0, behavior: "instant" }); }
+  else section.scrollIntoView();
   if (meta) render();
 }
 function route() {
@@ -62,14 +66,27 @@ document.fonts.ready.then(markPage);
 menu.addEventListener("click", (e) => { if (e.target.hash === location.hash) scrollTo({ top: 0 }); });
 $("to-top").addEventListener("click", () => scrollTo({ top: 0 }));
 
-/* The menu beside a long page follows the section that is being read. */
-const sideLinks = new Map([...document.querySelectorAll("#side a")].map((a) => [a.hash.slice(1), a])), inView = new Set();
-const spy = new IntersectionObserver((entries) => {
-  for (const { target, isIntersecting } of entries) inView[isIntersecting ? "add" : "delete"](target.id);
-  const current = [...sideLinks.keys()].find((id) => inView.has(id));
-  if (current) for (const [id, a] of sideLinks) a.toggleAttribute("aria-current", id === current);
-}, { rootMargin: "-15% 0px -60% 0px" }); // a band in the upper part of the window
-for (const id of sideLinks.keys()) spy.observe($(id));
+/* Your PC has too much for one page: it shows one group at a time, and the menu beside it says how each one is. */
+const panes = new Map([...document.querySelectorAll("[data-pane]")].map((node) => [node.dataset.pane, node])), sideLinks = new Map([...$("side").children].map((a) => [a.dataset.side, a]));
+function showPane(name) {
+  for (const [each, node] of panes) node.hidden = each !== name;
+  for (const [each, a] of sideLinks) { a.toggleAttribute("aria-current", each === name); if (each === name) a.setAttribute("aria-current", "page"); }
+}
+showPane("gear");
+function renderSide() {
+  const { config } = meta, last = trials.done.at(-1), warned = [config.hot_cpu, config.hot_gpu, config.warn_alone, config.warn_resting, config.budget, config.updates].filter(Boolean).length, watching = door?.devices?.length;
+  const says = {
+    gear: plateTitle(),
+    measure: rates.price ? L(`${money.format(rates.price)} por kWh`, `${money.format(rates.price)} per kWh`) : L("Falta el precio de la luz", "The price of electricity is missing"),
+    trial: trials.running ? L("En marcha", "Running") : last ? L(`La última, ${momentSince(last.start * 1000)}`, `The last one, ${momentSince(last.start * 1000)}`) : L("Sin hacer", "Not done yet"),
+    warn: warned ? L(warned === 1 ? "Uno activo" : `${warned} activos`, `${warned} on`) : L("Ninguno activo", "None on"),
+    screens: !config.phone ? L("El celular, apagado", "The phone, off") : watching ? L(watching === 1 ? "Un equipo mirando" : `${watching} equipos mirando`, watching === 1 ? "One device looking" : `${watching} devices looking`) : L("El celular, activado", "The phone, on"),
+    looks: document.querySelector('[name="palette"]:checked')?.closest("label").textContent.trim() ?? "",
+    data: hours.length ? L(`Desde el ${firstDay()}`, `Since ${firstDay()}`) : L("Todavía vacío", "Still empty"),
+    help: L("Qué es cada número", "What each figure is"),
+  };
+  for (const [name, a] of sideLinks) setText(a.querySelector("small"), says[name]);
+}
 
 /* What draws itself waits until it is seen: the rule under each title, the chart and the meter. */
 const firstSight = new IntersectionObserver((entries) => {

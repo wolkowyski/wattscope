@@ -613,7 +613,7 @@ function choose(values) {
   Object.assign(meta.config, values);
   clearTimeout(unsavedTimer);
   unsavedTimer = setTimeout(async () => {
-    const sent = unsaved, failed = await saveConfig(meta.config).then(() => "", reasonOf);
+    const sent = unsaved, failed = await saveConfig(sent).then(() => "", reasonOf);
     if (failed) builderSay = failed;
     else if (unsaved === sent) unsaved = null;
     if (samples.length) renderBuilder(samples.at(-1));

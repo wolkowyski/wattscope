@@ -96,7 +96,7 @@ function takeRates() {
   if (rateTimer || typing) return; // still being typed
   const { tariff, old_tariffs: old, currency } = meta.config, former = localStorage.getItem("wattscope.tariff"); // up to version 0.4 only this browser knew it
   if (!remote && former > 0 && !tariff) {
-    saveConfig({ ...meta.config, tariff: former }).then(() => localStorage.removeItem("wattscope.tariff")).catch(() => {});
+    saveConfig({ tariff: former }).then(() => localStorage.removeItem("wattscope.tariff")).catch(() => {});
   }
   rates = { price: Number(tariff || former) || 0, old: (old || "").split(";").filter(Boolean).map((each) => each.split("|")).map(([day, price]) => [day, Number(price)]) };
   tariffInput.value = rates.price || "";
@@ -117,7 +117,7 @@ function changeRates(next) {
   clearTimeout(rateTimer);
   rateTimer = setTimeout(async () => {
     const values = { tariff: rates.price || "", old_tariffs: rates.old.map((each) => each.join("|")).join(";"), currency: currencyInput.value };
-    const error = await saveConfig({ ...meta.config, ...values }).then(() => "", reasonOf);
+    const error = await saveConfig(values).then(() => "", reasonOf);
     rateTimer = 0;
     status.dataset.state = error ? "error" : "ok";
     setText(status, error || L("Guardado", "Saved"));

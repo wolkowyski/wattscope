@@ -37,6 +37,9 @@
   <symbol id="i-air" viewBox="0 0 48 48"><rect x="4" y="9" width="40" height="17" rx="3"/><path d="M11 20h26M14 32c0 4-3 4-3 8M24 32c0 4-3 4-3 8M34 32c0 4-3 4-3 8"/></symbol>
   <symbol id="i-full" viewBox="0 0 48 48"><path d="M6 17V8h11M31 8h11v9M42 31v9H31M17 40H6v-9"/></symbol>
   <symbol id="i-mini" viewBox="0 0 48 48"><path d="M42 20V8H6v32h14"/><rect x="25" y="26" width="19" height="14"/></symbol>
+  <symbol id="i-look" viewBox="0 0 48 48"><path d="M6 36c8-2 9-16 18-16s10 10 18 8M6 26c6-1 8-14 18-14 8 0 10 7 18 6M12 42c5-3 6-12 12-12 5 0 6 6 12 6"/></symbol>
+  <symbol id="i-help" viewBox="0 0 48 48"><circle cx="24" cy="24" r="19"/><path d="M18 19c0-8 12-8 12-1 0 5-6 5-6 11M24 36h.01"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 48 48"><rect x="4" y="7" width="40" height="26" rx="3"/><path d="M24 33v8M14 41h20"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 48 48"><path d="M14 37a9 9 0 0 1-1-18 12 12 0 0 1 23-1 9.5 9.5 0 0 1-1 19z"/></symbol>
 </svg>
 <canvas class="ground" id="ground" aria-hidden="true"></canvas>
@@ -519,353 +522,373 @@
 
   <div class="page pc-grid" data-page="pc" hidden>
     <nav class="side" id="side" aria-label="Secciones de Tu PC" data-en-aria-label="Sections of Your PC">
-      <a href="#plate" data-en="Its parts">Sus partes</a>
-      <a href="#trial" data-en="Guided test">Prueba guiada</a>
-      <a href="#price" class="only-pc" data-en="Price of electricity">Precio de la luz</a>
-      <a href="#setup" class="only-pc" data-en="Settings">Configuración</a>
-      <a href="#cooling-field" class="only-pc sub" data-en="Case and fans">Gabinete y ventiladores</a>
-      <a href="#plug-field" class="only-pc sub" data-en="Smart plug">Enchufe inteligente</a>
-      <a href="#watching" class="only-pc" data-en="Programs">Programas</a>
-      <a href="#warnings" class="only-pc" data-en="Warnings">Avisos</a>
-      <a href="#phone" class="only-pc" data-en="On your phone">En tu celular</a>
-      <a href="#looks" data-en="How it looks">Apariencia</a>
-      <a href="#screens" class="only-pc" data-en="Other screens">Otras pantallas</a>
-      <a href="#data" class="only-pc" data-en="Your data">Tus datos</a>
-      <a href="#help" data-en="Help">Ayuda</a>
+      <a href="#plate" data-side="gear"><svg class="icon" aria-hidden="true"><use href="#i-board"/></svg><b data-en="Hardware">Equipo</b><small></small></a>
+      <a href="#sources" data-side="measure" class="only-pc"><svg class="icon" aria-hidden="true"><use href="#i-outlet"/></svg><b data-en="Measuring">Medición</b><small></small></a>
+      <a href="#trial" data-side="trial"><svg class="icon" aria-hidden="true"><use href="#i-cpu"/></svg><b data-en="Guided test">Prueba guiada</b><small></small></a>
+      <a href="#warnings" data-side="warn" class="only-pc"><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><b data-en="Warnings">Avisos</b><small></small></a>
+      <a href="#phone" data-side="screens" class="only-pc"><svg class="icon" aria-hidden="true"><use href="#i-mini"/></svg><b data-en="Phone and screens">Celular y pantallas</b><small></small></a>
+      <a href="#looks" data-side="looks"><svg class="icon" aria-hidden="true"><use href="#i-look"/></svg><b data-en="How it looks">Apariencia</b><small></small></a>
+      <a href="#data" data-side="data" class="only-pc"><svg class="icon" aria-hidden="true"><use href="#i-disks"/></svg><b data-en="Your data">Tus datos</b><small></small></a>
+      <a href="#help" data-side="help"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><b data-en="Help">Ayuda</b><small></small></a>
     </nav>
-    <div>
-      <section id="plate" aria-labelledby="plate-title">
-        <div class="plate">
-          <h2 id="plate-title"></h2>
-          <dl id="plate-parts"></dl>
-          <p class="save"><button type="button" id="card-open" data-en="Make a card to share">Hacer una tarjeta para compartir</button></p>
-        </div>
-      </section>
-
-      <section id="trial" aria-labelledby="trial-title">
-        <div class="title"><h2 id="trial-title" data-en="Guided test">Prueba guiada</h2></div>
-        <form class="card only-pc" id="trial-form" novalidate>
-          <p data-en="It makes the PC work in stages and measures each one: at rest, the processor at full work, the video card at full work and both together. It tells the real highest of your PC, whether the supply has room to spare and whether the cooling copes.">Hace trabajar a la PC por etapas y mide cada una: en reposo, el procesador a fondo, la placa de video a fondo y las dos juntas. Sirve para saber el máximo real de tu PC, si a la fuente le sobra y si la refrigeración alcanza.</p>
-          <div class="fields">
-            <label class="field"><span data-en="How long">Cuánto dura</span><select id="trial-seconds"></select></label>
-            <label class="field"><span data-en="Stop if the processor gets to (°C)">Cortar si el procesador llega a (°C)</span><input id="trial-cpu" type="number" min="60" max="100" step="1" inputmode="numeric" value="95"></label>
-            <label class="field"><span data-en="Stop if the video card gets to (°C)">Cortar si la placa de video llega a (°C)</span><input id="trial-gpu" type="number" min="60" max="100" step="1" inputmode="numeric" value="85"></label>
+    <div class="panes">
+      <div class="pane" data-pane="gear">
+        <section id="plate" aria-labelledby="plate-title">
+          <div class="plate">
+            <h2 id="plate-title"></h2>
+            <dl id="plate-parts"></dl>
+            <p class="save"><button type="button" id="card-open" data-en="Make a card to share">Hacer una tarjeta para compartir</button></p>
           </div>
-          <p class="note" id="trial-note"></p>
-          <p class="save"><button type="submit" class="primary" id="trial-go" data-en="Start the test">Empezar la prueba</button></p>
-          <p class="set-status" id="trial-status" role="status"></p>
-        </form>
-        <div class="card" id="trial-run" hidden>
-          <div class="trial-now">
-            <div><h3 id="trial-stage" role="status"></h3><p id="trial-left"></p></div>
-            <p class="fig" id="trial-watts"></p>
-            <button type="button" class="danger only-pc" data-trial-stop data-en="Stop">Parar</button>
-          </div>
-          <ol class="trial-plan" id="trial-plan"></ol>
-          <div class="gauges" id="trial-heat"></div>
-        </div>
-        <div id="trial-result" hidden>
-          <div class="log-title">
-            <h3 id="trial-when"></h3>
-            <label class="versus-pick" id="trial-versus-field"><span data-en="Compare with">Comparar con</span> <select id="trial-versus"></select></label>
-          </div>
-          <p class="plain" id="trial-end"></p>
-          <div class="slides" id="trial-box">
-            <table class="programs"><thead><tr id="trial-head"></tr></thead><tbody id="trial-rows"></tbody></table>
-          </div>
-          <ul class="findings" id="trial-says"></ul>
-        </div>
-      </section>
-
-      <section id="price" class="only-pc" aria-labelledby="price-title">
-        <div class="title"><h2 id="price-title" data-en="Price of electricity">Precio de la luz</h2></div>
-        <div class="card">
-          <div class="fields">
-            <label class="field"><span data-en="What one kWh costs">Lo que cuesta un kWh</span>
-              <input id="tariff" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" data-en-placeholder="0.00">
-            </label>
-            <label class="field" id="tariff-since-field" hidden><span data-en="Since">Desde</span><input id="tariff-since" type="date"></label>
-            <label class="field"><span data-en="Currency">Moneda</span><select id="currency"></select></label>
-          </div>
-          <ul class="old-prices" id="old-prices" aria-label="Precios anteriores" data-en-aria-label="Former prices" hidden></ul>
-          <p id="price-status" role="status"></p>
-          <p class="note" data-en="Divide the total of your last bill by the kWh it charged: that way the taxes and the fixed charge are included. When the price changes, type the new one: what was used until yesterday keeps the former one.">Dividí el total de tu última boleta por los kWh que te cobraron: así entran los impuestos y el cargo fijo. Cuando cambie el precio, escribí el nuevo: lo gastado hasta ayer conserva el anterior.</p>
-        </div>
-      </section>
-
-      <section id="setup" class="only-pc" aria-labelledby="setup-title">
-        <div class="title"><h2 id="setup-title" data-en="Settings">Configuración</h2></div>
-      <form id="settings" class="card" novalidate>
-        <p class="note" data-en="Windows cannot see most of this. All of it is optional: the more you fill in, the smaller the margin and the more the drawing looks like yours.">Casi todo esto Windows no lo ve. Es opcional: cuanto más completes, más chico es el margen y más se parece el dibujo a la tuya.</p>
-        <fieldset class="group">
-          <legend data-en="Power supply">Fuente de alimentación</legend>
-          <div class="fields">
-            <div class="combo">
-              <label class="field"><span data-en="Model">Modelo</span>
-                <input id="psu-search" role="combobox" aria-expanded="false" aria-controls="psu-list" aria-autocomplete="list"
-                  autocomplete="off" spellcheck="false" placeholder="Buscá la marca, el modelo o la potencia" data-en-placeholder="Search by brand, model or power">
-              </label>
-              <ul class="options" id="psu-list" role="listbox" aria-label="Fuentes de alimentación" data-en-aria-label="Power supplies" hidden></ul>
-              <input type="hidden" name="psu" id="psu">
+        </section>
+        <div class="sheet only-pc">
+          <div class="edge"><h2 data-en="What Windows cannot see">Lo que Windows no ve</h2><p data-en="All of it is optional and saves itself.">Todo es opcional y se guarda solo.</p></div>
+          <section class="set" id="setup" aria-labelledby="setup-title">
+            <div class="set-head"><h3 id="setup-title" data-en="Power supply">Fuente de alimentación</h3><p data-en="With its model, what comes from the outlet is estimated with a much smaller margin.">Con su modelo, lo que sale del enchufe se estima con mucho menos margen.</p></div>
+            <div class="set-body">
+              <div class="fields">
+                <div class="combo">
+                  <label class="field"><span data-en="Model">Modelo</span>
+                    <input id="psu-search" role="combobox" aria-expanded="false" aria-controls="psu-list" aria-autocomplete="list"
+                      autocomplete="off" spellcheck="false" placeholder="Buscá la marca, el modelo o la potencia" data-en-placeholder="Search by brand, model or power">
+                  </label>
+                  <ul class="options" id="psu-list" role="listbox" aria-label="Fuentes de alimentación" data-en-aria-label="Power supplies" hidden></ul>
+                </div>
+                <p class="sr" id="psu-count" role="status"></p>
+                <label class="field" id="psu-w-field" hidden><span data-en="Its power (W)">Su potencia (W)</span>
+                  <input id="psu-w" type="number" min="100" max="3000" inputmode="numeric">
+                </label>
+              </div>
+              <details class="why"><summary data-en="Where does the list come from?">¿De dónde sale la lista?</summary><p data-en="It has more than 11,000 supplies with the efficiency that the 80 PLUS laboratory measured. If yours is not there, its certification also helps: it is on its label.">Tiene más de 11.000 fuentes con la eficiencia que midió el laboratorio de 80 PLUS. Si la tuya no está, su certificación también sirve: figura en la etiqueta.</p></details>
+              <p class="set-status" role="status"></p>
             </div>
-            <p class="sr" id="psu-count" role="status"></p>
-            <label class="field" id="psu-w-field" hidden><span data-en="Its power (W)">Su potencia (W)</span>
-              <input name="psu_w" id="psu-w" type="number" min="100" max="3000" inputmode="numeric">
-            </label>
-          </div>
-          <p class="note" data-en="The list has more than 11,000 supplies with the efficiency that the 80 PLUS laboratory measured.">La lista tiene más de 11.000 fuentes con la eficiencia que midió el laboratorio de 80 PLUS.</p>
-        </fieldset>
-
-        <fieldset class="group" id="gpu-w-field" hidden>
-          <legend data-en="Video card">Placa de video</legend>
-          <div class="fields">
-            <label class="field"><span data-en="Power limit (W)">Límite de consumo (W)</span>
-              <input name="gpu_w" type="number" min="10" max="1000" step="any" inputmode="decimal">
-            </label>
-          </div>
-          <p class="note" data-en="Your card only reports which share of its limit it uses. With the limit in its specifications, the watts can be estimated.">Tu placa solo informa qué porcentaje de su límite usa. Con el límite que figura en su ficha técnica se estiman los watts.</p>
-        </fieldset>
-
-        <fieldset class="group" id="cooling-field">
-          <legend data-en="Case, cooling and fans">Gabinete, refrigeración y ventiladores</legend>
-          <p class="note" data-en="You choose them on the drawing of the PC, and it shows how it looks right away. The number of fans also makes the estimate better.">Se eligen en el dibujo de la PC y ahí mismo se ve cómo queda. La cantidad de ventiladores también mejora la estimación.</p>
-          <p class="save"><button type="button" id="build-go" data-en="Build it on the drawing">Armarla en el dibujo</button></p>
-        </fieldset>
-
-        <fieldset class="group" id="plug-field">
-          <legend data-en="Smart plug">Enchufe inteligente</legend>
-          <div class="fields">
-            <label class="field wide"><span data-en="Model">Modelo</span>
-              <select name="plug" id="plug">
-                <option value="" data-en="I do not have one">No tengo</option>
-                <option value="shelly2" data-en="Shelly Plus, Gen2 or newer">Shelly Plus, Gen2 o más nuevo</option>
-                <option value="shelly1" data-en="First generation Shelly Plug or Plug S">Shelly Plug o Plug S de primera generación</option>
-                <option value="tasmota" data-en="Any with Tasmota">Cualquiera con Tasmota</option>
-              </select>
-            </label>
-            <label class="field"><span data-en="Its IP">Su IP</span>
-              <input name="plug_ip" id="plug-ip" inputmode="decimal" placeholder="192.168.0.50" autocomplete="off">
-            </label>
-          </div>
-          <p class="note" data-en="It is the only way to measure the real total. It counts everything connected to it: if the monitor is there too, it is included.">Es la única forma de medir el total real. Cuenta todo lo que tenga conectado: si ahí también va el monitor, lo suma.</p>
-        </fieldset>
-
-        <fieldset class="group">
-          <legend data-en="Readings">Lecturas</legend>
-          <div class="fields">
-            <label class="field"><span data-en="Read the sensors">Leer los sensores</span>
-              <select name="every" id="every"></select>
-            </label>
-          </div>
-          <p class="note" id="every-note"></p>
-        </fieldset>
-
-        <div class="save">
-          <button type="submit" class="primary" id="save" disabled data-en="Save">Guardar</button>
-          <p id="save-status" role="status"></p>
+          </section>
+          <section class="set" id="gpu-w-field" aria-labelledby="gpu-w-title" hidden>
+            <div class="set-head"><h3 id="gpu-w-title" data-en="Limit of the video card">Límite de la placa de video</h3><p data-en="Yours only tells which share of its limit it uses. With the limit of its specifications the watts are estimated.">La tuya solo informa qué porcentaje de su límite usa. Con el que figura en su ficha técnica se estiman los watts.</p></div>
+            <div class="set-body">
+              <div class="fields"><label class="field"><span data-en="Power limit (W)">Límite de consumo (W)</span><input data-set="gpu_w" type="number" min="10" max="1000" step="any" inputmode="decimal"></label></div>
+              <p class="set-status" role="status"></p>
+            </div>
+          </section>
+          <section class="set" id="cooling-field" aria-labelledby="cooling-title">
+            <div class="set-head"><h3 id="cooling-title" data-en="Case and fans">Gabinete y ventiladores</h3><p data-en="They are chosen on the drawing, which looks like yours right away.">Se eligen en el dibujo, que queda como la tuya en el momento.</p></div>
+            <div class="set-body">
+              <p id="cooling-say"></p>
+              <p class="save"><button type="button" id="build-go" data-en="Build it on the drawing">Armarla en el dibujo</button></p>
+            </div>
+          </section>
+          <section class="set" id="plug-field" aria-labelledby="plug-title">
+            <div class="set-head"><h3 id="plug-title" data-en="Smart plug">Enchufe inteligente</h3><p data-en="The only way to measure the real total.">La única forma de medir el total real.</p></div>
+            <div class="set-body">
+              <div class="fields">
+                <label class="field wide"><span data-en="Model">Modelo</span>
+                  <select id="plug">
+                    <option value="" data-en="I do not have one">No tengo</option>
+                    <option value="shelly2" data-en="Shelly Plus, Gen2 or newer">Shelly Plus, Gen2 o más nuevo</option>
+                    <option value="shelly1" data-en="First generation Shelly Plug or Plug S">Shelly Plug o Plug S de primera generación</option>
+                    <option value="tasmota" data-en="Any with Tasmota">Cualquiera con Tasmota</option>
+                  </select>
+                </label>
+                <label class="field"><span data-en="Its IP">Su IP</span><input id="plug-ip" inputmode="decimal" placeholder="192.168.0.50" autocomplete="off"></label>
+              </div>
+              <details class="why"><summary data-en="What does it count?">¿Qué cuenta?</summary><p data-en="Everything connected to it: if the monitor is there too, it is included. wattscope only reads it, inside your network.">Todo lo que tenga conectado: si ahí también va el monitor, lo suma. wattscope solo lo lee, dentro de tu red.</p></details>
+              <p class="set-status" role="status"></p>
+            </div>
+          </section>
         </div>
-      </form>
-      </section>
+      </div>
 
-      <section id="watching" class="only-pc" aria-labelledby="watching-title">
-        <div class="title"><h2 id="watching-title" data-en="Programs">Programas</h2></div>
-        <div class="card">
-          <label class="check"><input type="checkbox" data-set="programs"><span data-en="Keep which programs I use">Guardar qué programas uso</span></label>
-          <p data-en="It tells what the PC uses with each one, shows on the chart which one was open, and lets a session begin by itself with a game.">Sirve para saber cuánto gasta la PC con cada uno, ver en el gráfico cuál estaba abierto y que una sesión empiece sola con un juego.</p>
-          <p class="note" data-en="Only the name of the program is kept, never the title of its window or what you do in it. It stays on this PC and phones do not see it, except for the name of the sessions that begin by themselves.">Se guarda solo el nombre del programa, nunca el título de su ventana ni lo que hacés adentro. Queda en esta PC y el celular no lo ve, salvo el nombre de las sesiones que empiezan solas.</p>
-          <p class="save"><button type="button" id="programs-forget" class="danger" data-en="Delete what is known of the programs">Borrar lo guardado de los programas</button></p>
-          <p class="set-status" id="programs-status" role="status"></p>
+      <div class="pane only-pc" data-pane="measure" hidden>
+        <div class="sheet">
+          <div class="edge"><h2 data-en="Measuring">Medición</h2></div>
+          <section class="set" id="sources" aria-labelledby="sources-title">
+            <div class="set-head"><h3 id="sources-title" data-en="Where the figures come from">De dónde salen los datos</h3><p data-en="What answers on this PC, right now.">Qué está respondiendo en esta PC, ahora mismo.</p></div>
+            <div class="set-body">
+              <ul class="sources" id="sources-list"></ul>
+              <p class="save"><a class="button" href="#hwinfo" data-en="How to set up HWiNFO">Cómo poner HWiNFO</a></p>
+            </div>
+          </section>
+          <section class="set" id="price" aria-labelledby="price-title">
+            <div class="set-head"><h3 id="price-title" data-en="Price of electricity">Precio de la luz</h3><p data-en="With it, everything shows in money too.">Con él, todo se ve también en plata.</p></div>
+            <div class="set-body">
+              <div class="fields">
+                <label class="field"><span data-en="What one kWh costs">Lo que cuesta un kWh</span>
+                  <input id="tariff" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" data-en-placeholder="0.00">
+                </label>
+                <label class="field" id="tariff-since-field" hidden><span data-en="Since">Desde</span><input id="tariff-since" type="date"></label>
+                <label class="field"><span data-en="Currency">Moneda</span><select id="currency"></select></label>
+              </div>
+              <ul class="old-prices" id="old-prices" aria-label="Precios anteriores" data-en-aria-label="Former prices" hidden></ul>
+              <p id="price-status" role="status"></p>
+              <details class="why"><summary data-en="Where do I find it?">¿De dónde lo saco?</summary><p data-en="Divide the total of your last bill by the kWh it charged: that way the taxes and the fixed charge are included. When the price changes, type the new one: what was used until yesterday keeps the former one.">Dividí el total de tu última boleta por los kWh que te cobraron: así entran los impuestos y el cargo fijo. Cuando cambie el precio, escribí el nuevo: lo gastado hasta ayer conserva el anterior.</p></details>
+            </div>
+          </section>
+          <section class="set" id="reading" aria-labelledby="reading-title">
+            <div class="set-head"><h3 id="reading-title" data-en="How often it reads">Cada cuánto lee</h3><p data-en="More often shows the peaks better; less often is less work for the processor.">Más seguido se ven mejor los picos; más espaciado trabaja menos el procesador.</p></div>
+            <div class="set-body">
+              <div class="fields"><label class="field"><span data-en="Read the sensors">Leer los sensores</span><select data-set="every" id="every"></select></label></div>
+              <p class="note" id="every-note"></p>
+              <p class="set-status" role="status"></p>
+            </div>
+          </section>
+          <section class="set" id="watching" aria-labelledby="watching-title">
+            <div class="set-head"><h3 id="watching-title" data-en="Programs">Programas</h3><p data-en="How much each one makes the PC use, and sessions that begin by themselves with a game.">Cuánto hace gastar cada uno, y sesiones que empiezan solas con un juego.</p></div>
+            <div class="set-body">
+              <label class="check"><input type="checkbox" data-set="programs"><span data-en="Keep which programs I use">Guardar qué programas uso</span></label>
+              <details class="why"><summary data-en="What is kept exactly?">¿Qué se guarda exactamente?</summary><p data-en="Only the name of the program, never the title of its window or what you do in it. It stays on this PC and phones do not see it, except for the name of the sessions that begin by themselves.">Solo el nombre del programa, nunca el título de su ventana ni lo que hacés adentro. Queda en esta PC y el celular no lo ve, salvo el nombre de las sesiones que empiezan solas.</p></details>
+              <p class="save"><button type="button" id="programs-forget" class="danger" data-en="Delete what is known of the programs">Borrar lo guardado de los programas</button></p>
+              <p class="set-status" role="status"></p>
+            </div>
+          </section>
         </div>
-      </section>
+      </div>
 
-      <section id="warnings" class="only-pc" aria-labelledby="warnings-title">
-        <div class="title"><h2 id="warnings-title" data-en="Warnings">Avisos</h2></div>
-        <div class="card">
-          <p data-en="Windows shows them even with this page closed, and so does every page that is open, also on your phone. Leave blank the ones you do not want.">Los muestra Windows aunque esta página esté cerrada, y también cada página abierta, incluso en tu celular. Dejá en blanco los que no quieras.</p>
-          <fieldset class="group">
-            <legend data-en="Temperature">Temperatura</legend>
-            <div class="fields">
+      <div class="pane" data-pane="trial" hidden>
+        <section id="trial" class="sheet" aria-labelledby="trial-title">
+          <div class="edge"><h2 id="trial-title" data-en="Guided test">Prueba guiada</h2></div>
+          <form class="set only-pc" id="trial-form" novalidate>
+            <div class="set-head"><h3 data-en="What it is for">Para qué sirve</h3><p data-en="To know the real highest of your PC, whether the supply has room to spare and whether the cooling copes. It makes it work in stages and measures each one: at rest, the processor at full work, the video card at full work and both together.">Para saber el máximo real de tu PC, si a la fuente le sobra y si la refrigeración alcanza. La hace trabajar por etapas y mide cada una: en reposo, el procesador a fondo, la placa de video a fondo y las dos juntas.</p></div>
+            <div class="set-body">
+              <div class="fields">
+                <label class="field"><span data-en="How long">Cuánto dura</span><select id="trial-seconds"></select></label>
+                <label class="field"><span data-en="Stop if the processor gets to (°C)">Cortar si el procesador llega a (°C)</span><input id="trial-cpu" type="number" min="60" max="100" step="1" inputmode="numeric" value="95"></label>
+                <label class="field"><span data-en="Stop if the video card gets to (°C)">Cortar si la placa de video llega a (°C)</span><input id="trial-gpu" type="number" min="60" max="100" step="1" inputmode="numeric" value="85"></label>
+              </div>
+              <p class="note" id="trial-note"></p>
+              <p class="save"><button type="submit" class="primary" id="trial-go" data-en="Start the test">Empezar la prueba</button></p>
+              <p class="set-status" id="trial-status" role="status"></p>
+            </div>
+          </form>
+          <div class="trial-run" id="trial-run" hidden>
+            <div class="trial-now">
+              <div><h3 id="trial-stage" role="status"></h3><p id="trial-left"></p></div>
+              <p class="fig" id="trial-watts"></p>
+              <button type="button" class="danger only-pc" data-trial-stop data-en="Stop">Parar</button>
+            </div>
+            <ol class="trial-plan" id="trial-plan"></ol>
+            <div class="gauges" id="trial-heat"></div>
+          </div>
+          <div id="trial-result" hidden>
+            <div class="log-title">
+              <h3 id="trial-when"></h3>
+              <label class="versus-pick" id="trial-versus-field"><span data-en="Compare with">Comparar con</span> <select id="trial-versus"></select></label>
+            </div>
+            <p class="plain" id="trial-end"></p>
+            <div class="slides" id="trial-box">
+              <table class="programs"><thead><tr id="trial-head"></tr></thead><tbody id="trial-rows"></tbody></table>
+            </div>
+            <ul class="findings" id="trial-says"></ul>
+          </div>
+        </section>
+      </div>
+
+      <div class="pane only-pc" data-pane="warn" hidden>
+        <section id="warnings" class="sheet" aria-labelledby="warnings-title">
+          <div class="edge"><h2 id="warnings-title" data-en="Warnings">Avisos</h2><p data-en="Windows shows them even with this page closed. Leave blank the ones you do not want.">Los muestra Windows aunque esta página esté cerrada. Dejá en blanco los que no quieras.</p></div>
+          <div class="set">
+            <div class="set-head"><h3 data-en="Temperature">Temperatura</h3><p id="heat-note" data-en="It counts when it lasts 20 seconds. The one of the processor needs HWiNFO open.">Cuenta cuando dura 20 segundos. La del procesador necesita HWiNFO abierto.</p></div>
+            <div class="set-body"><div class="fields">
               <label class="field"><span data-en="Processor, from (°C)">Procesador, desde (°C)</span><input type="number" data-set="hot_cpu" min="40" max="120" step="1" inputmode="numeric" placeholder="90"></label>
               <label class="field"><span data-en="Video card, from (°C)">Placa de video, desde (°C)</span><input type="number" data-set="hot_gpu" min="40" max="120" step="1" inputmode="numeric" placeholder="85"></label>
-            </div>
-            <p class="note" id="heat-note" data-en="It counts when it lasts 20 seconds. The one of the processor comes from HWiNFO, so it needs it open.">Cuenta cuando dura 20 segundos. La del procesador viene de HWiNFO, así que lo necesita abierto.</p>
-          </fieldset>
-          <fieldset class="group">
-            <legend data-en="With nobody using it">Sin nadie usándola</legend>
-            <div class="fields">
-              <label class="field"><span data-en="If it is left on for">Si queda prendida por</span><select data-set="warn_alone" id="warn-alone"></select></label>
-            </div>
-            <label class="check"><input type="checkbox" data-set="warn_resting"><span data-en="If at rest it uses more than what is usual in this PC">Si en reposo gasta más de lo habitual en esta PC</span></label>
-            <p class="note" id="resting-note"></p>
-          </fieldset>
-          <fieldset class="group">
-            <legend data-en="Budget of the month">Presupuesto del mes</legend>
-            <div class="fields">
-              <label class="field"><span id="budget-label"></span><input type="number" data-set="budget" id="budget-input" min="0" step="any" inputmode="decimal"></label>
-            </div>
-            <p class="note" id="budget-note"></p>
-          </fieldset>
-          <fieldset class="group">
-            <legend data-en="New versions of wattscope">Versiones nuevas de wattscope</legend>
-            <label class="check"><input type="checkbox" data-set="updates"><span data-en="Tell me when there is one">Avisarme cuando haya una</span></label>
-            <p class="note" data-en="It is the only thing that goes out to the internet, and only if you turn it on: once a day it asks GitHub which one is the latest. GitHub sees the address of your connection, like any page that you visit, and nothing about your PC. It neither downloads nor installs anything.">Es lo único que sale a internet, y solo si lo activás: una vez por día le pregunta a GitHub cuál es la última. GitHub ve la dirección de tu conexión, como cualquier página que visitás, y nada de tu PC. No descarga ni instala nada.</p>
-            <p class="save"><button type="button" id="update-now" data-en="Look now">Buscar ahora</button> <span class="set-status" id="update-say" role="status"></span></p>
-          </fieldset>
-          <p class="save"><button type="button" id="notice-try" data-en="Try one">Probar un aviso</button></p>
-          <p class="set-status" id="warnings-status" role="status"></p>
-        </div>
-      </section>
-
-      <section id="phone" class="only-pc" aria-labelledby="phone-title">
-        <div class="title"><h2 id="phone-title" data-en="On your phone">En tu celular</h2></div>
-        <div class="phone card">
-          <div class="phone-text" id="phone-text"></div>
-          <div class="handset" id="handset"></div>
-        </div>
-      </section>
-
-      <section id="looks" aria-labelledby="looks-title">
-        <div class="title"><h2 id="looks-title" data-en="How it looks">Apariencia</h2></div>
-        <div class="card" id="looks-box">
-          <p class="note" data-en="It is kept in this browser, so each screen can have its own. Light or dark is chosen at the top.">Se guarda en este navegador, así cada pantalla puede tener la suya. Claro u oscuro se elige arriba.</p>
-          <fieldset class="group">
-            <legend data-en="Ink and paper">Tinta y papel</legend>
-            <div class="palettes">
-              <label><input type="radio" name="palette" value="ink"><div class="sample" data-palette="ink"><i></i><i></i><i></i><i></i></div><span data-en="Ink">Tinta</span></label>
-              <label><input type="radio" name="palette" value="blueprint"><div class="sample" data-palette="blueprint"><i></i><i></i><i></i><i></i></div><span data-en="Blueprint">Cianotipo</span></label>
-              <label><input type="radio" name="palette" value="sepia"><div class="sample" data-palette="sepia"><i></i><i></i><i></i><i></i></div><span>Sepia</span></label>
-              <label><input type="radio" name="palette" value="contrast"><div class="sample" data-palette="contrast"><i></i><i></i><i></i><i></i></div><span data-en="High contrast">Alto contraste</span></label>
-            </div>
-          </fieldset>
-          <fieldset class="group">
-            <legend data-en="Colours of the parts">Colores de las partes</legend>
-            <div class="choice">
-              <label><input type="radio" name="colours" value=""><span data-en="The usual ones">Los de siempre</span></label>
-              <label><input type="radio" name="colours" value="safe"><span data-en="For colour blindness">Para daltonismo</span></label>
-            </div>
-            <p class="note" data-en="Blue, orange and plum: they are told apart with any kind of colour blindness, also by how light each one is. The scales of the drawing change too.">Azul, naranja y ciruela: se distinguen con cualquier tipo de daltonismo, también por lo claro que es cada uno. Cambian además las escalas del dibujo.</p>
-          </fieldset>
-          <fieldset class="group">
-            <legend data-en="Size of the letters">Tamaño de la letra</legend>
-            <div class="choice">
-              <label><input type="radio" name="size" value=""><span>Normal</span></label>
-              <label><input type="radio" name="size" value="2"><span data-en="Big">Grande</span></label>
-              <label><input type="radio" name="size" value="3"><span data-en="Very big">Muy grande</span></label>
-            </div>
-          </fieldset>
-          <fieldset class="group">
-            <legend data-en="Relief of the background">Relieve del fondo</legend>
-            <div class="choice">
-              <label><input type="radio" name="relief" value="0"><span data-en="None">Sin relieve</span></label>
-              <label><input type="radio" name="relief" value="0.5"><span data-en="Soft">Suave</span></label>
-              <label><input type="radio" name="relief" value="1"><span>Normal</span></label>
-              <label><input type="radio" name="relief" value="1.8"><span data-en="Strong">Fuerte</span></label>
-            </div>
-          </fieldset>
-          <fieldset class="group">
-            <legend data-en="Movement of the relief">Movimiento del relieve</legend>
-            <div class="choice">
-              <label><input type="radio" name="motion" value="0"><span data-en="Still">Quieto</span></label>
-              <label><input type="radio" name="motion" value="3"><span data-en="Saving">Ahorro</span></label>
-              <label><input type="radio" name="motion" value="30"><span data-en="Fluid">Fluido</span></label>
-              <label><input type="radio" name="motion" value="60"><span data-en="Highest">Máximo</span></label>
-            </div>
-            <p class="note" data-en="How many pictures per second it draws: 3, 30 or 60. More of them flow better and give the video card more work. It always stops with another window in front.">Cuántos cuadros por segundo dibuja: 3, 30 o 60. Con más se ve más fluido y la placa de video trabaja más. Siempre se detiene si tenés otra ventana adelante.</p>
-          </fieldset>
-          <fieldset class="group">
-            <legend data-en="What each page shows">Qué muestra cada página</legend>
-            <div class="blocks-lists" id="blocks-lists"></div>
-          </fieldset>
-          <p class="save"><button type="button" id="looks-reset" data-en="Leave it as it came">Dejarla como vino</button></p>
-        </div>
-      </section>
-
-      <section id="screens" class="only-pc" aria-labelledby="screens-title">
-        <div class="title"><h2 id="screens-title" data-en="Other screens">Otras pantallas</h2></div>
-        <div class="card">
-          <fieldset class="group">
-            <legend data-en="Where wattscope opens">Dónde se abre wattscope</legend>
-            <div class="radios">
-              <label class="check"><input type="radio" name="window" value="own" data-set="window"><span data-en="In a window of its own, like any program">En su propia ventana, como cualquier programa</span></label>
-              <label class="check"><input type="radio" name="window" value="tab" data-set="window"><span data-en="In a tab of the browser">En una pestaña del navegador</span></label>
-            </div>
-            <p class="note" id="window-note"></p>
-            <label class="check"><input type="checkbox" data-set="tray" data-on="" data-off="icon"><span data-en="Show the watts on the icon next to the clock">Mostrar los watts en el ícono al lado del reloj</span></label>
-            <p class="set-status" role="status"></p>
-          </fieldset>
-          <fieldset class="group">
-            <legend data-en="Always in sight">Siempre a la vista</legend>
-            <div class="chores">
-              <p><button type="button" data-do="mini" data-en="Small window">Mini ventana</button> <span id="mini-note" data-en="It stays over the rest while you do something else. It does not show over games that take the whole screen for themselves.">Queda arriba de todo mientras hacés otra cosa. No aparece sobre los juegos en pantalla completa exclusiva.</span></p>
-              <p><button type="button" data-do="screen" data-en="Full screen">Pantalla completa</button> <span data-en="For a second monitor, or for an old phone: there it is on the page Now.">Para un segundo monitor o un celular viejo: ahí está en la página Ahora.</span></p>
-            </div>
-          </fieldset>
-          <fieldset class="group">
-            <legend data-en="For your streams">Para tus transmisiones</legend>
-            <p class="note" data-en="In OBS add a “Browser” source with this address, 900 wide and 90 high. The background is transparent.">En OBS agregá una fuente «Navegador» con esta dirección, de 900 de ancho y 90 de alto. El fondo es transparente.</p>
-            <div class="stream" id="stream"></div>
-            <div class="stream-parts" id="stream-parts"></div>
-            <p class="copy"><code id="stream-link"></code><button type="button" data-copy="stream-link" data-en="Copy">Copiar</button></p>
-          </fieldset>
-          <fieldset class="group">
-            <legend data-en="For other programs">Para otros programas</legend>
-            <p class="note" data-en="The reading of now in JSON, for Rainmeter, a script or whatever you like. Only the programs of this PC can read it. <a href='https://github.com/wolkowyski/wattscope#datos-abiertos' target='_blank' rel='noopener noreferrer'>What each figure is</a>, and how to read it from Home Assistant.">La lectura de ahora en JSON, para Rainmeter, un script o lo que quieras. Solo la pueden leer los programas de esta PC. <a href="https://github.com/wolkowyski/wattscope#datos-abiertos" target="_blank" rel="noopener noreferrer">Qué es cada dato</a>, y cómo leerla desde Home Assistant.</p>
-            <p class="copy"><code id="now-link"></code><button type="button" data-copy="now-link" data-en="Copy">Copiar</button></p>
-          </fieldset>
-        </div>
-      </section>
-
-      <section id="data" class="only-pc" aria-labelledby="data-title">
-        <div class="title"><h2 id="data-title" data-en="Your data">Tus datos</h2></div>
-        <div class="card">
-          <p id="data-say"></p>
-          <div class="chores">
-            <p><button type="button" id="export-all" data-en="Download for Excel">Descargar para Excel</button> <span data-en="Every hour since the first day, in a CSV file.">Cada hora desde el primer día, en un archivo CSV.</span></p>
-            <p><a class="button" id="backup" href="/backup" data-en="Save a backup">Guardar un respaldo</a> <span data-en="The history, the sessions and the settings, to take them to another PC. The key of the phone stays out.">El historial, las sesiones y la configuración, para llevarlos a otra PC. La clave del celular no va.</span></p>
-            <p><button type="button" id="restore" data-en="Restore a backup">Restaurar un respaldo</button> <span data-en="It takes the place of what there is now.">Reemplaza lo que hay ahora.</span></p>
-            <p><button type="button" id="forget" class="danger" data-en="Delete what was measured">Borrar lo medido</button> <span data-en="The history and the sessions. The settings stay.">El historial y las sesiones. La configuración queda.</span></p>
+            </div><p class="set-status" role="status"></p></div>
           </div>
-          <input type="file" id="restore-file" accept=".txt,text/plain" hidden>
-          <p id="data-status" role="status"></p>
-        </div>
-        <div class="card">
-          <h3 data-en="Help it work on more PCs">Ayudá a que ande en más equipos</h3>
-          <p data-en="wattscope was tested on few PCs. The report gathers what yours exposes, without serial numbers or personal data.">wattscope se probó en pocas PCs. El informe junta lo que expone la tuya, sin números de serie ni datos personales.</p>
-          <p class="save"><button type="button" id="report" data-en="Copy technical report">Copiar informe técnico</button></p>
-          <p class="note" id="report-status" role="status" data-en="Paste it in a <a href='https://github.com/wolkowyski/wattscope/issues' target='_blank' rel='noopener noreferrer'>GitHub issue</a>, even if everything works.">Pegalo en un <a href="https://github.com/wolkowyski/wattscope/issues" target="_blank" rel="noopener noreferrer">reporte en GitHub</a>, aunque ande todo bien.</p>
-        </div>
-      </section>
+          <div class="set">
+            <div class="set-head"><h3 data-en="With nobody using it">Sin nadie usándola</h3><p data-en="For a PC that was left on, or that uses more than it should while it rests.">Para una PC que quedó prendida, o que en reposo gasta más de lo que debería.</p></div>
+            <div class="set-body">
+              <div class="fields"><label class="field"><span data-en="If it is left on for">Si queda prendida por</span><select data-set="warn_alone" id="warn-alone"></select></label></div>
+              <label class="check"><input type="checkbox" data-set="warn_resting"><span data-en="If at rest it uses more than what is usual in this PC">Si en reposo gasta más de lo habitual en esta PC</span></label>
+              <p class="note" id="resting-note"></p>
+              <p class="set-status" role="status"></p>
+            </div>
+          </div>
+          <div class="set">
+            <div class="set-head"><h3 data-en="Budget of the month">Presupuesto del mes</h3><p id="budget-note"></p></div>
+            <div class="set-body"><div class="fields"><label class="field"><span id="budget-label"></span><input type="number" data-set="budget" id="budget-input" min="0" step="any" inputmode="decimal"></label></div><p class="set-status" role="status"></p></div>
+          </div>
+          <div class="set">
+            <div class="set-head"><h3 data-en="New versions of wattscope">Versiones nuevas de wattscope</h3><p data-en="The only thing that goes out to the internet, and only if you turn it on.">Lo único que sale a internet, y solo si lo activás.</p></div>
+            <div class="set-body">
+              <label class="check"><input type="checkbox" data-set="updates"><span data-en="Tell me when there is one">Avisarme cuando haya una</span></label>
+              <p class="save"><button type="button" id="update-now" data-en="Look now">Buscar ahora</button> <span class="set-status" id="update-say" role="status"></span></p>
+              <details class="why"><summary data-en="What does GitHub get to know?">¿De qué se entera GitHub?</summary><p data-en="Once a day it is asked which version is the latest. GitHub sees the address of your connection, like any page that you visit, and nothing about your PC. Nothing is downloaded or installed.">Una vez por día se le pregunta cuál es la última versión. GitHub ve la dirección de tu conexión, como cualquier página que visitás, y nada de tu PC. No se descarga ni se instala nada.</p></details>
+            </div>
+          </div>
+          <div class="set">
+            <div class="set-head"><h3 data-en="How they look">Cómo se ven</h3></div>
+            <div class="set-body" id="notice-box"><p class="save"><button type="button" id="notice-try" data-en="Try one">Probar un aviso</button></p><p class="set-status" role="status"></p></div>
+          </div>
+        </section>
+      </div>
 
-      <section id="help" aria-labelledby="help-title">
-        <div class="title"><h2 id="help-title" data-en="How to read these numbers">Cómo leer estos números</h2></div>
-        <p class="save only-pc again"><a class="button" href="#bienvenida" data-en-href="#welcome" data-en="See the welcome again">Volver a ver la bienvenida</a> <a class="button" href="#hwinfo" data-en="How to set up HWiNFO">Cómo poner HWiNFO</a></p>
-        <div class="help">
-          <details>
-            <summary data-en="What is measured and what is estimated?">¿Qué es medido y qué es estimado?</summary>
-            <p data-en="Measured is what a sensor reports: the processor, the NVIDIA video card and DDR5 memory. The rest has no sensor, so it shows a range with ≈ that comes from published data or from what each part declares. When the range is wide, it is because nothing more is really known. The history keeps both apart.">Medido es lo que informa un sensor: el procesador, la placa de video NVIDIA y la memoria DDR5. El resto no tiene sensor, así que se muestra un rango con ≈ que sale de datos publicados o de lo que declara cada parte. Cuando el rango es ancho, es porque de verdad no se sabe más. El historial guarda las dos cosas por separado.</p>
-          </details>
-          <details>
-            <summary data-en="Is the total what I will pay?">¿El total es lo que voy a pagar?</summary>
-            <p data-en="The range at the outlet is a good approximation of what the PC uses, and it gets smaller if you choose your power supply. It does not count the monitor or the speakers. To know the real number you need a smart plug.">El rango del enchufe es una buena aproximación de lo que usa la PC, y se achica si elegís tu fuente. No cuenta el monitor ni los parlantes. Para saber el número real hace falta un enchufe inteligente.</p>
-          </details>
-          <details>
-            <summary data-en="How do I know what one kWh costs me?">¿Cómo sé cuánto me cuesta un kWh?</summary>
-            <p data-en="Divide the total of your last electricity bill by the kWh it charged. That way the taxes and the fixed charge are included, and the cost you see here is what you will really pay.">Dividí el total de tu última boleta de luz por los kWh que te cobraron. Así entran también los impuestos y el cargo fijo, y el costo que ves acá es lo que de verdad vas a pagar.</p>
-          </details>
-          <details>
-            <summary data-en="How do I measure the RAM?">¿Cómo mido la memoria RAM?</summary>
-            <p data-en="DDR5 modules have their own meter, but Windows does not read it. If you open HWiNFO and turn on “Shared Memory Support” in its settings, wattscope takes the figure from there. DDR4 and older memory do not have that meter.">Los módulos DDR5 traen un medidor propio, pero Windows no lo lee. Si abrís HWiNFO y activás «Shared Memory Support» en su configuración, wattscope toma el dato de ahí. La DDR4 y las anteriores no tienen ese medidor.</p>
-          </details>
-          <details>
-            <summary data-en="Why does it see fewer fans than I have?">¿Por qué ve menos ventiladores de los que tengo?</summary>
-            <p data-en="Because the motherboard only knows the speed of each header, and several fans can hang from the same one. Put them in “Build”, on the <a href='#inside'>drawing of the PC</a>: the estimate counts them all and the drawing shows them.">Porque la placa madre solo conoce la velocidad de cada conector, y de uno solo se pueden colgar varios ventiladores en cadena. Ponelos en «Armar», en el <a href="#inside">dibujo de la PC</a>: la estimación los cuenta todos y el dibujo los muestra.</p>
-          </details>
-          <details>
-            <summary data-en="How accurate are the sensors?">¿Qué tan exactos son los sensores?</summary>
-            <p data-en="The processor and the video card measure their own consumption, and wattscope shows that figure as it is. On the development PC it matches HWiNFO and LibreHardwareMonitor within 3 %. The three read the same sensors: that confirms the reading, not the factory calibration of the sensor.">El procesador y la placa de video miden su propio consumo, y wattscope muestra ese dato sin corregirlo. En la PC de desarrollo coincide con HWiNFO y con LibreHardwareMonitor dentro del 3 %. Los tres leen los mismos sensores: eso confirma la lectura, no la calibración de fábrica del sensor.</p>
-          </details>
-        </div>
-      </section>
+      <div class="pane only-pc" data-pane="screens" hidden>
+        <section id="phone" class="sheet" aria-labelledby="phone-title">
+          <div class="edge"><h2 id="phone-title" data-en="On your phone">En tu celular</h2></div>
+          <div class="phone">
+            <div class="phone-text" id="phone-text"></div>
+            <div class="handset" id="handset"></div>
+          </div>
+        </section>
+        <section id="screens" class="sheet" aria-labelledby="screens-title">
+          <div class="edge"><h2 id="screens-title" data-en="On this PC and on others">En esta PC y en otras pantallas</h2></div>
+          <div class="set">
+            <div class="set-head"><h3 data-en="Where wattscope opens">Dónde se abre wattscope</h3><p id="window-note"></p></div>
+            <div class="set-body">
+              <div class="radios">
+                <label class="check"><input type="radio" name="window" value="own" data-set="window"><span data-en="In a window of its own, like any program">En su propia ventana, como cualquier programa</span></label>
+                <label class="check"><input type="radio" name="window" value="tab" data-set="window"><span data-en="In a tab of the browser">En una pestaña del navegador</span></label>
+              </div>
+              <label class="check"><input type="checkbox" data-set="tray" data-on="" data-off="icon"><span data-en="Show the watts on the icon next to the clock">Mostrar los watts en el ícono al lado del reloj</span></label>
+              <p class="set-status" role="status"></p>
+            </div>
+          </div>
+          <div class="set">
+            <div class="set-head"><h3 data-en="Always in sight">Siempre a la vista</h3></div>
+            <div class="set-body"><div class="chores">
+              <p><button type="button" data-do="mini" data-en="Small window">Mini ventana</button> <span id="mini-note" data-en="It stays over the rest. It does not show over games that take the whole screen for themselves.">Queda arriba de todo. No aparece sobre los juegos en pantalla completa exclusiva.</span></p>
+              <p><button type="button" data-do="screen" data-en="Full screen">Pantalla completa</button> <span data-en="For a second monitor or an old phone.">Para un segundo monitor o un celular viejo.</span></p>
+            </div></div>
+          </div>
+          <div class="set">
+            <div class="set-head"><h3 data-en="For your streams">Para tus transmisiones</h3><p data-en="In OBS, add a “Browser” source with this address, 900 wide and 90 high. The background is transparent.">En OBS, agregá una fuente «Navegador» con esta dirección, de 900 de ancho y 90 de alto. El fondo es transparente.</p></div>
+            <div class="set-body">
+              <div class="stream" id="stream"></div>
+              <div class="stream-parts" id="stream-parts"></div>
+              <p class="copy"><code id="stream-link"></code><button type="button" data-copy="stream-link" data-en="Copy">Copiar</button></p>
+            </div>
+          </div>
+          <div class="set">
+            <div class="set-head"><h3 data-en="For other programs">Para otros programas</h3><p data-en="The reading of now in JSON, only for the programs of this PC. <a href='https://github.com/wolkowyski/wattscope#datos-abiertos' target='_blank' rel='noopener noreferrer'>What each figure is</a>.">La lectura de ahora en JSON, solo para los programas de esta PC. <a href="https://github.com/wolkowyski/wattscope#datos-abiertos" target="_blank" rel="noopener noreferrer">Qué es cada dato</a>.</p></div>
+            <div class="set-body"><p class="copy"><code id="now-link"></code><button type="button" data-copy="now-link" data-en="Copy">Copiar</button></p></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="pane" data-pane="looks" hidden>
+        <section id="looks" class="sheet" aria-labelledby="looks-title">
+          <div class="edge"><h2 id="looks-title" data-en="How it looks">Apariencia</h2><p data-en="Each browser keeps its own. Light or dark is chosen at the top.">Cada navegador guarda la suya. Claro u oscuro se elige arriba.</p></div>
+          <div id="looks-box">
+            <div class="set">
+              <div class="set-head"><h3 data-en="Ink and paper">Tinta y papel</h3></div>
+              <div class="set-body"><div class="palettes">
+                <label><input type="radio" name="palette" value="ink"><div class="sample" data-palette="ink"><i></i><i></i><i></i><i></i></div><span data-en="Ink">Tinta</span></label>
+                <label><input type="radio" name="palette" value="blueprint"><div class="sample" data-palette="blueprint"><i></i><i></i><i></i><i></i></div><span data-en="Blueprint">Cianotipo</span></label>
+                <label><input type="radio" name="palette" value="sepia"><div class="sample" data-palette="sepia"><i></i><i></i><i></i><i></i></div><span>Sepia</span></label>
+                <label><input type="radio" name="palette" value="contrast"><div class="sample" data-palette="contrast"><i></i><i></i><i></i><i></i></div><span data-en="High contrast">Alto contraste</span></label>
+              </div></div>
+            </div>
+            <div class="set">
+              <div class="set-head"><h3 data-en="Relief of the background">Relieve del fondo</h3><p data-en="It stops with another window in front, so it does not get in the way of a game.">Se detiene si tenés otra ventana adelante, así no molesta a un juego.</p></div>
+              <div class="set-body">
+                <div class="row"><span data-en="Strength">Fuerza</span><div class="choice">
+                  <label><input type="radio" name="relief" value="0"><span data-en="None">Sin relieve</span></label>
+                  <label><input type="radio" name="relief" value="0.5"><span data-en="Soft">Suave</span></label>
+                  <label><input type="radio" name="relief" value="1"><span>Normal</span></label>
+                  <label><input type="radio" name="relief" value="1.8"><span data-en="Strong">Fuerte</span></label>
+                </div></div>
+                <div class="row"><span data-en="Movement">Movimiento</span><div class="choice">
+                  <label><input type="radio" name="motion" value="0"><span data-en="Still">Quieto</span></label>
+                  <label><input type="radio" name="motion" value="3"><span data-en="Saving">Ahorro</span></label>
+                  <label><input type="radio" name="motion" value="30"><span data-en="Fluid">Fluido</span></label>
+                  <label><input type="radio" name="motion" value="60"><span data-en="Highest">Máximo</span></label>
+                </div></div>
+                <p class="note" data-en="Saving draws 3 pictures per second, Fluid 30 and Highest 60. With more of them the video card works more.">Ahorro dibuja 3 cuadros por segundo, Fluido 30 y Máximo 60. Con más, la placa de video trabaja más.</p>
+              </div>
+            </div>
+            <div class="set">
+              <div class="set-head"><h3 data-en="To read better">Para leer mejor</h3></div>
+              <div class="set-body">
+                <div class="row"><span data-en="Letters">Letra</span><div class="choice">
+                  <label><input type="radio" name="size" value=""><span>Normal</span></label>
+                  <label><input type="radio" name="size" value="2"><span data-en="Big">Grande</span></label>
+                  <label><input type="radio" name="size" value="3"><span data-en="Very big">Muy grande</span></label>
+                </div></div>
+                <div class="row"><span data-en="Colours">Colores</span><div class="choice">
+                  <label><input type="radio" name="colours" value=""><span data-en="The usual ones">Los de siempre</span></label>
+                  <label><input type="radio" name="colours" value="safe"><span data-en="For colour blindness">Para daltonismo</span></label>
+                </div></div>
+                <p class="note" data-en="The second ones are blue, orange and plum: they are told apart with any kind of colour blindness, also by how light each one is.">Los segundos son azul, naranja y ciruela: se distinguen con cualquier tipo de daltonismo, también por lo claro que es cada uno.</p>
+              </div>
+            </div>
+            <div class="set">
+              <div class="set-head"><h3 data-en="What each page shows">Qué muestra cada página</h3><p data-en="Untick what you do not use and change the order.">Destildá lo que no uses y cambiá el orden.</p></div>
+              <div class="set-body"><div class="blocks-lists" id="blocks-lists"></div></div>
+            </div>
+            <div class="set">
+              <div class="set-head"><h3 data-en="Start again">Empezar de nuevo</h3></div>
+              <div class="set-body"><p class="save"><button type="button" id="looks-reset" data-en="Leave it as it came">Dejarla como vino</button></p></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="pane only-pc" data-pane="data" hidden>
+        <section id="data" class="sheet" aria-labelledby="data-title">
+          <div class="edge"><h2 id="data-title" data-en="Your data">Tus datos</h2></div>
+          <div class="set">
+            <div class="set-head"><h3 data-en="What there is">Qué hay guardado</h3></div>
+            <div class="set-body"><p id="data-say"></p></div>
+          </div>
+          <div class="set">
+            <div class="set-head"><h3 data-en="Take them with you">Llevártelos</h3></div>
+            <div class="set-body"><div class="chores">
+              <p><button type="button" id="export-all" data-en="Download for Excel">Descargar para Excel</button> <span data-en="Every hour since the first day, in a CSV file.">Cada hora desde el primer día, en un archivo CSV.</span></p>
+              <p><a class="button" id="backup" href="/backup" data-en="Save a backup">Guardar un respaldo</a> <span data-en="The history, the sessions and the settings, for another PC. The key of the phone stays out.">El historial, las sesiones y la configuración, para otra PC. La clave del celular no va.</span></p>
+              <p><button type="button" id="restore" data-en="Restore a backup">Restaurar un respaldo</button> <span data-en="It takes the place of what there is now.">Reemplaza lo que hay ahora.</span></p>
+            </div>
+            <input type="file" id="restore-file" accept=".txt,text/plain" hidden>
+            <p id="data-status" role="status"></p></div>
+          </div>
+          <div class="set">
+            <div class="set-head"><h3 data-en="Delete them">Borrarlos</h3><p data-en="It cannot be undone.">No se puede deshacer.</p></div>
+            <div class="set-body"><div class="chores"><p><button type="button" id="forget" class="danger" data-en="Delete what was measured">Borrar lo medido</button> <span data-en="The history and the sessions. The settings stay.">El historial y las sesiones. La configuración queda.</span></p></div></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="pane" data-pane="help" hidden>
+        <section id="help" aria-labelledby="help-title">
+          <div class="title"><h2 id="help-title" data-en="How to read these numbers">Cómo leer estos números</h2></div>
+          <div class="help">
+            <details>
+              <summary data-en="What is measured and what is estimated?">¿Qué es medido y qué es estimado?</summary>
+              <p data-en="Measured is what a sensor reports: the processor, the NVIDIA video card and DDR5 memory. The rest has no sensor, so it shows a range with ≈ that comes from published data or from what each part declares. When the range is wide, it is because nothing more is really known. The history keeps both apart.">Medido es lo que informa un sensor: el procesador, la placa de video NVIDIA y la memoria DDR5. El resto no tiene sensor, así que se muestra un rango con ≈ que sale de datos publicados o de lo que declara cada parte. Cuando el rango es ancho, es porque de verdad no se sabe más. El historial guarda las dos cosas por separado.</p>
+            </details>
+            <details>
+              <summary data-en="Is the total what I will pay?">¿El total es lo que voy a pagar?</summary>
+              <p data-en="The range at the outlet is a good approximation of what the PC uses, and it gets smaller if you choose your power supply. It does not count the monitor or the speakers. To know the real number you need a smart plug.">El rango del enchufe es una buena aproximación de lo que usa la PC, y se achica si elegís tu fuente. No cuenta el monitor ni los parlantes. Para saber el número real hace falta un enchufe inteligente.</p>
+            </details>
+            <details>
+              <summary data-en="How do I know what one kWh costs me?">¿Cómo sé cuánto me cuesta un kWh?</summary>
+              <p data-en="Divide the total of your last electricity bill by the kWh it charged. That way the taxes and the fixed charge are included, and the cost you see here is what you will really pay.">Dividí el total de tu última boleta de luz por los kWh que te cobraron. Así entran también los impuestos y el cargo fijo, y el costo que ves acá es lo que de verdad vas a pagar.</p>
+            </details>
+            <details>
+              <summary data-en="How do I measure the RAM?">¿Cómo mido la memoria RAM?</summary>
+              <p data-en="DDR5 modules have their own meter, but Windows does not read it. If you open HWiNFO and turn on “Shared Memory Support” in its settings, wattscope takes the figure from there. DDR4 and older memory do not have that meter.">Los módulos DDR5 traen un medidor propio, pero Windows no lo lee. Si abrís HWiNFO y activás «Shared Memory Support» en su configuración, wattscope toma el dato de ahí. La DDR4 y las anteriores no tienen ese medidor.</p>
+            </details>
+            <details>
+              <summary data-en="Why does it see fewer fans than I have?">¿Por qué ve menos ventiladores de los que tengo?</summary>
+              <p data-en="Because the motherboard only knows the speed of each header, and several fans can hang from the same one. Put them in “Build”, on the <a href='#inside'>drawing of the PC</a>: the estimate counts them all and the drawing shows them.">Porque la placa madre solo conoce la velocidad de cada conector, y de uno solo se pueden colgar varios ventiladores en cadena. Ponelos en «Armar», en el <a href="#inside">dibujo de la PC</a>: la estimación los cuenta todos y el dibujo los muestra.</p>
+            </details>
+            <details>
+              <summary data-en="How accurate are the sensors?">¿Qué tan exactos son los sensores?</summary>
+              <p data-en="The processor and the video card measure their own consumption, and wattscope shows that figure as it is. On the development PC it matches HWiNFO and LibreHardwareMonitor within 3 %. The three read the same sensors: that confirms the reading, not the factory calibration of the sensor.">El procesador y la placa de video miden su propio consumo, y wattscope muestra ese dato sin corregirlo. En la PC de desarrollo coincide con HWiNFO y con LibreHardwareMonitor dentro del 3 %. Los tres leen los mismos sensores: eso confirma la lectura, no la calibración de fábrica del sensor.</p>
+            </details>
+          </div>
+        </section>
+        <section class="sheet only-pc" id="more-help" aria-labelledby="more-help-title">
+          <div class="edge"><h2 id="more-help-title" data-en="More help">Más ayuda</h2></div>
+          <div class="set">
+            <div class="set-head"><h3 data-en="Start over">Empezar otra vez</h3></div>
+            <div class="set-body"><p class="save"><a class="button" href="#bienvenida" data-en-href="#welcome" data-en="See the welcome again">Volver a ver la bienvenida</a> <a class="button" href="#hwinfo" data-en="How to set up HWiNFO">Cómo poner HWiNFO</a></p></div>
+          </div>
+          <div class="set">
+            <div class="set-head"><h3 data-en="Help it work on more PCs">Ayudá a que ande en más equipos</h3><p data-en="It was tested on few PCs. The report gathers what yours exposes, without serial numbers or personal data.">Se probó en pocas PCs. El informe junta lo que expone la tuya, sin números de serie ni datos personales.</p></div>
+            <div class="set-body">
+              <p class="save"><button type="button" id="report" data-en="Copy technical report">Copiar informe técnico</button></p>
+              <p class="note" id="report-status" role="status" data-en="Paste it in a <a href='https://github.com/wolkowyski/wattscope/issues' target='_blank' rel='noopener noreferrer'>GitHub issue</a>, even if everything works.">Pegalo en un <a href="https://github.com/wolkowyski/wattscope/issues" target="_blank" rel="noopener noreferrer">reporte en GitHub</a>, aunque ande todo bien.</p>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
   </main>
