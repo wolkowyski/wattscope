@@ -1,9 +1,9 @@
 /* ---------- how the page looks ---------- */
 // The colours and the size of the letters are attributes of the page, and boot.js puts them before
 // the first paint. Each browser keeps its own.
-const USUAL_LOOKS = { palette: "ink", colours: "", size: "", relief: "1" }, looksBox = $("looks-box");
+const USUAL_LOOKS = { palette: "ink", colours: "", size: "", relief: "1", motion: "30" }, looksBox = $("looks-box");
 function showLooks() {
-  const { palette, colours, size } = document.documentElement.dataset, now = { palette, colours, size, relief: String(reliefPower) };
+  const { palette, colours, size } = document.documentElement.dataset, now = { palette, colours, size, relief: String(reliefPower), motion: String(flowRate) };
   for (const [name, value] of Object.entries(now)) { const input = looksBox.querySelector(`[name="${name}"][value="${value}"]`); if (input) input.checked = true; }
 }
 looksBox.addEventListener("change", (e) => {
@@ -11,13 +11,14 @@ looksBox.addEventListener("change", (e) => {
   if (!(name in USUAL_LOOKS)) return;
   localStorage.setItem(`wattscope.${name}`, value);
   if (name === "relief") reliefPower = Number(value);
+  if (name === "motion") { flowRate = Number(value); return; }
   recolour(name === "size" ? null : e.target.closest("label")); // letters that grow under a circle would be seen twice
   if (name === "size") dispatchEvent(new Event("resize"));
 });
 
 /* Which sections there are on two of the pages, and in which order. */
 const BLOCKS = {
-  now: [...(pocket ? [["board", L("Los números grandes", "The big figures")], ["today", L("Hoy, este mes y la sesión", "Today, this month and the session")], ["chart-section", L("La potencia en el tiempo", "Power over time")]] : []), ["flow", L("Por dónde pasa la energía", "Where the power goes")], ...(pocket ? [] : [["today", L("Hoy, este mes y la sesión", "Today, this month and the session")]]), ["inside", L("La PC en 3D y cada parte", "The PC in 3D and each part")], ...(pocket ? [] : [["chart-section", L("La potencia en el tiempo", "Power over time")]])],
+  now: [...(pocket ? [["board", L("Los números grandes", "The big figures")], ["today", L("Hoy, este mes y la sesión", "Today, this month and the session")], ["chart-section", L("La potencia en el tiempo", "Power over time")]] : []), ["flow", L("Por dónde pasa la energía", "Where the power goes")], ...(pocket ? [] : [["today", L("Hoy, este mes y la sesión", "Today, this month and the session")]]), ["inside", L("La PC en 3D y cada parte", "The PC in 3D and each part")], ...(pocket ? [] : [["chart-section", L("La potencia en el tiempo", "Power over time")]]), ...(remote ? [] : [["working", L("Qué programas la hacen trabajar", "Which programs make it work")]])],
   history: [["period", L("El consumo del período", "The consumption of the period")], ["programs", L("Programas", "Programs")], ["sessions", L("Sesiones", "Sessions")], ["routine", L("Cuándo la usás y a qué equivale", "When you use it and what it is equal to")]],
 };
 /** `{ now: [[id, shows]], history: … }`: what was chosen, with any section that is new at the end. */
@@ -66,7 +67,7 @@ function renderBlocks() {
 }
 $("looks-reset").addEventListener("click", () => {
   for (const name of [...Object.keys(USUAL_LOOKS), "blocks"]) localStorage.removeItem(`wattscope.${name}`);
-  reliefPower = Number(USUAL_LOOKS.relief);
+  [reliefPower, flowRate] = [USUAL_LOOKS.relief, USUAL_LOOKS.motion].map(Number);
   recolour();
   dispatchEvent(new Event("resize"));
   placeBlocks();

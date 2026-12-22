@@ -111,16 +111,15 @@ const toneOf = (name) => getComputedStyle(view).getPropertyValue(name).trim();
 /* It draws while something moves: the fans, the lights, a hand or the colours. With another window
    in front, only when there is something new to show. */
 let looping = false, drawnAt = 0;
-const goesByItself = () => document.body.dataset.state === "live" && document.hasFocus() && !reducedMotion.matches && !trials.running;
 function tick(now) {
   if (document.hidden || !onScreen.has("view")) { looping = false; return; }
   const busy = drag || scene.settling || scene.heating, going = busy || goesByItself(), passed = now - drawnAt;
-  if (going && !busy && passed < 30) return requestAnimationFrame(tick); // 30 pictures per second are plenty for the fans
   if (going && !busy) slow = passed > 60 ? slow + 1 : 0;
   if (slow > 20) { quality = Math.max(quality * 0.75, 0.4); slow = 0; }
   drawnAt = now;
   drawScene(going ? Math.min(passed, 100) / 1000 : 0);
-  if (going) requestAnimationFrame(tick);
+  if (busy) requestAnimationFrame(tick);
+  else if (going) paced(30, tick); // plenty for the fans
   else looping = false;
 }
 function animate() {
@@ -272,7 +271,7 @@ const READINGS = {
   },
   ram: (i, s) => {
     const ram = detail?.ram, [watts, temp] = ram?.modules[i] ?? [], m = meta.ram[i];
-    return { name: `${ramName(m)}, ${slotName(m, i)}`, ...(watts == null ? shared(s.ram, meta.ram.length) : { watts }), use: ram && (ram.used / ram.total) * 100, temp };
+    return { name: `${ramName(m)}, ${slotName(m, i)}`, ...(watts == null ? shared(s.ram, meta.ram.length) : { watts }), use: ram && (ram.fill[i]?.[0] ?? ram.used / ram.total) * 100, temp };
   },
   disks: (i, s) => {
     const d = detail?.disks[i], disk = meta.disks[i];
@@ -313,7 +312,7 @@ function heatOf(k) {
 
 function renderScene(s) {
   buildScene(s);
-  const real = isReal(), { marks, of } = PAINTS[paint === "real" ? "watts" : paint], topCore = Math.max(5, ...s.cores), threads = detail?.cpu.threads ?? [];
+  const real = isReal(), { marks, of } = PAINTS[paint === "real" ? "watts" : paint], threads = detail?.cpu.threads ?? [];
   $("scale").hidden = paint === "real";
   if (paint !== "real") $("scale").replaceChildren(el("i"), ...marks.map((m) => el("span", {}, m)), el("p", {}, L("En gris, lo que no tiene ese dato.", "In grey, what does not have that figure.")));
   scene.heat = new Map();
@@ -330,7 +329,7 @@ function renderScene(s) {
     p.goal = real ? UNPAINTED : heatOf(k);
     if (p.core != null && !real) {
       const each = threads.length / Math.max(s.cores.length || threads.length, 1), own = threads.slice(p.core * each, (p.core + 1) * each).map((x) => x[0]), temp = detail?.cpu.core_temps[p.core];
-      p.goal = heatOf(paint === "watts" ? (s.cores.length ? s.cores[p.core] / topCore : null) : paint === "temp" ? (temp == null ? null : (temp - 20) / 80) : Math.max(0, ...own) / 100);
+      p.goal = heatOf(paint === "watts" ? (s.cores.length ? of({ watts: s.cores[p.core] * s.cores.length }) : null) : paint === "temp" ? (temp == null ? null : (temp - 20) / 80) : Math.max(0, ...own) / 100);
     }
     if (scene.fresh) p.heat = p.goal;
   }

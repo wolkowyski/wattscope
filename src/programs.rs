@@ -21,24 +21,32 @@ pub const FILE: &str = "programs.csv";
 /// Takes the place of the program for what is not of any of them: what the PC uses at rest, and
 /// the ones that did too little to be worth a line.
 const REST: &str = "";
+/// How many of the ones that work right now are told.
+const MANY: usize = 12;
 /// Watt-hours of its own, in the few minutes between two lines, that make a program worth one.
 const LITTLE: f32 = 0.02;
 /// The same between two looks, a few seconds apart.
 const NOTHING: f64 = 0.0001;
 
 /// Seconds in front; watt-hours that the whole PC used meanwhile, as in `Energy`: measured, known,
-/// least and most; the highest watts of that time; and the watt-hours of the processor and of the
-/// video cards that are estimated as its own.
+/// least and most; the highest watts of that time; the watt-hours of the processor and of the video
+/// cards that are estimated as its own; the highest watts of those two together, and the seconds
+/// that it worked, in front or behind.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Use([f32; 8]);
+struct Use([f32; Self::FIGURES]);
 
 impl Use {
+    const FIGURES: usize = 10;
+    /// The ones that the lines of the first versions had: the last two did not exist.
+    const FORMERLY: usize = 8;
     const TOP: usize = 5;
     const OWN: usize = 6;
+    const OWN_TOP: usize = 8;
+    const WORKED: usize = 9;
 
     fn join(&mut self, other: &Self) {
         for (i, (all, more)) in self.0.iter_mut().zip(other.0).enumerate() {
-            *all = if i == Self::TOP {
+            *all = if i == Self::TOP || i == Self::OWN_TOP {
                 all.max(more)
             } else {
                 *all + more
@@ -47,20 +55,23 @@ impl Use {
     }
 
     fn is_little(&self) -> bool {
-        self.0[0] < 1.0 && self.0[Self::OWN..].iter().sum::<f32>() < LITTLE
+        self.0[0] < 1.0 && self.0[Self::OWN..Self::OWN_TOP].iter().sum::<f32>() < LITTLE
     }
 
     fn text(&self, separator: &str) -> String {
-        let decimals = [0, 3, 3, 3, 3, 1, 3, 3];
+        let decimals = [0, 3, 3, 3, 3, 1, 3, 3, 1, 0];
         let fields = self.0.iter().zip(decimals);
         let fields: Vec<String> = fields.map(|(v, d)| format!("{v:.d$}")).collect();
         fields.join(separator)
     }
 
     fn parse<'a>(mut fields: impl Iterator<Item = &'a str>) -> Option<Self> {
-        let mut all = [0.0; 8];
-        for each in &mut all {
-            let value: f32 = fields.next()?.parse().ok()?;
+        let mut all = [0.0; Self::FIGURES];
+        for (i, each) in all.iter_mut().enumerate() {
+            let Some(field) = fields.next() else {
+                return (i == Self::FORMERLY).then_some(Self(all));
+            };
+            let value: f32 = field.parse().ok()?;
             *each = Some(value).filter(|v| v.is_finite() && *v >= 0.0)?;
         }
         fields.next().is_none().then_some(Self(all))
@@ -86,6 +97,11 @@ pub struct Programs {
     /// Of the processor and of the video cards, since the last look at the programs: over the
     /// quietest hour, in watt-hours.
     loose: [f64; 2],
+    /// The time that `loose` covers.
+    loose_seconds: f64,
+    /// The estimated watts of the ones that worked between the last two looks: processor and video
+    /// cards, the hungriest first.
+    working: Vec<(usize, [f64; 2])>,
     /// Who was in front during the last day.
     fronts: VecDeque<Span>,
     /// Grows when another one comes to the front.
@@ -123,6 +139,8 @@ impl Programs {
             pending: BTreeMap::new(),
             last_add: now,
             loose: [0.0; 2],
+            loose_seconds: 0.0,
+            working: Vec::new(),
             fronts: VecDeque::new(),
             changes: 0,
         };
@@ -193,6 +211,7 @@ impl Programs {
             self.flush(self.last_add); // a saved line never mixes two hours
         }
         self.last_add = now;
+        self.loose_seconds += seconds;
 
         let mut rest = Use::default();
         for (i, quiet) in quietest.into_iter().enumerate() {
@@ -216,17 +235,10 @@ impl Programs {
             energy.outlet.hi,
         ];
         let [measured, known, least, most] = whole.map(|wh| wh as f32);
-        let used = [
-            seconds as f32,
-            measured,
-            known,
-            least,
-            most,
-            watts as f32,
-            0.0,
-            0.0,
-        ];
-        self.pending.entry(program).or_default().join(&Use(used));
+        let used = [seconds as f32, measured, known, least, most, watts as f32];
+        let mut whole = Use::default();
+        whole.0[..used.len()].copy_from_slice(&used);
+        self.pending.entry(program).or_default().join(&whole);
 
         let from = now.saturating_sub(seconds.round() as u64);
         match self.fronts.back_mut() {
@@ -249,6 +261,11 @@ impl Programs {
     /// Shares out what was used since the last look.
     pub fn share(&mut self, open: &[Share]) {
         let loose = std::mem::take(&mut self.loose);
+        let seconds = std::mem::take(&mut self.loose_seconds);
+        self.working.clear();
+        if seconds <= 0.0 {
+            return;
+        }
         let mut left = loose;
         for (program, share) in open {
             let own: [f64; 2] = std::array::from_fn(|i| loose[i] * share[i]);
@@ -261,9 +278,16 @@ impl Programs {
                 left[i] -= own[i];
                 used.0[Use::OWN + i] = own[i] as f32;
             }
+            let watts = own.map(|wh| wh * 3600.0 / seconds);
+            used.0[Use::OWN_TOP] = watts.iter().sum::<f64>() as f32;
+            used.0[Use::WORKED] = seconds as f32;
             let place = self.place(&program.exe, || program.name());
             self.pending.entry(place).or_default().join(&used);
+            self.working.push((place, watts));
         }
+        let hungriest = |watts: &[f64; 2]| watts.iter().sum::<f64>();
+        self.working
+            .sort_by(|(_, a), (_, b)| hungriest(b).total_cmp(&hungriest(a)));
         // What nobody asked for, like a program that opened and closed between two looks.
         let place = self.place(REST, String::new);
         let rest = self.pending.entry(place).or_default();
@@ -364,6 +388,18 @@ impl Programs {
         )
     }
 
+    /// Who makes the PC work right now, estimated: `[[file, name, processor, video cards]]`, in watts.
+    pub fn working_json(&self) -> String {
+        json::list(self.working.iter().take(MANY).map(|(place, [cpu, gpu])| {
+            let (exe, name) = &self.names[*place];
+            format!(
+                "[{},{},{cpu:.1},{gpu:.1}]",
+                json::text(exe),
+                json::text(name)
+            )
+        }))
+    }
+
     pub fn changes(&self) -> u32 {
         self.changes
     }
@@ -402,6 +438,15 @@ mod tests {
         assert_eq!(own("music.exe"), [6.0, 0.0]);
         // At rest, and what nobody asked for.
         assert_eq!(own(REST), [33.0, 20.0]);
+        // The highest of its own is not the one of the whole PC, and who worked behind has one too.
+        let place = |exe: &str| p.names.iter().position(|(e, _)| e == exe).unwrap();
+        let used = p.pending[&place("game.exe")].0;
+        assert_eq!([used[Use::TOP], used[Use::OWN_TOP]], [245.0, 181.0]);
+        assert_eq!(p.pending[&place("music.exe")].0[Use::WORKED], 10.0);
+        assert_eq!(
+            p.working_json(),
+            r#"[["game.exe","game",21.0,160.0],["music.exe","music",6.0,0.0]]"#
+        );
 
         // Without an hour to compare with, all of it is of the PC.
         let mut p = Programs::load(Path::new(""), START, 0);
@@ -475,6 +520,17 @@ mod tests {
             r#"[["game.exe","game"],["mail.exe","mail"]]"#
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_lines_of_the_first_versions_are_still_read() {
+        let old = "1800000000\tgame.exe\tGame\t300\t20\t20\t23\t25\t480.5\t5\t12";
+        let used = Line::parse(old).unwrap().used.0;
+        assert_eq!(used[Use::OWN..], [5.0, 12.0, 0.0, 0.0]);
+        assert!(Programs::is_line(&format!("{old}\t181.5\t300")));
+        for broken in ["\t181.5", "\t181.5\t300\t1", "\t-1\t300"] {
+            assert!(!Programs::is_line(&format!("{old}{broken}")), "{broken:?}");
+        }
     }
 
     #[test]

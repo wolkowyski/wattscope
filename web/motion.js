@@ -1,25 +1,24 @@
 /* ---------- motion ---------- */
 // Dots, disc and heat share one slow clock, which stops when nobody is looking at the page: what
-// measures the consumption should not add to it.
+// measures the consumption should not add to it. The relief has another one, as fast as each one chose.
 const FRAME_MS = 80;
 const PERIOD = 20; // distance between two dots or dashes on a cable
 const rim = $("rim"), heat = document.querySelector(".heat svg");
-let rimSpeed = 0, rimPos = 0, lastFrame = 0, ticks = 0;
+let rimSpeed = 0, rimPos = 0, lastFrame = 0;
 function moveDisc(seconds) {
   rimPos = (rimPos + rimSpeed * seconds) % RIM; // the pattern repeats on every turn
   for (const each of [rim, ...[...glances].map(({ wheel }) => wheel)]) each.style.transform = `translateX(${(-rimPos / 16).toFixed(3)}rem)`;
 }
+/** Whether what moves by itself may move: the guided test measures the PC, not this page. */
+const goesByItself = () => document.body.dataset.state === "live" && !document.hidden && document.hasFocus() && !reducedMotion.matches && !trials.running;
 setInterval(() => {
   const now = performance.now(), seconds = Math.min(now - lastFrame, 1000) / 1000;
-  const live = document.body.dataset.state === "live" && !document.hidden && (onScreen.size > 0 || !!onView);
-  const smooth = live && document.hasFocus() && !reducedMotion.matches && !trials.running; // the test measures the PC, not this
+  const live = document.body.dataset.state === "live" && !document.hidden && (onScreen.size > 0 || !!onView), smooth = live && goesByItself();
+  if (!flowing) flow();
   if (!smooth && (now - lastFrame < 1000 || !live)) return; // the disc still steps every second
   lastFrame = now;
   if (onScreen.has("meter") || onView) moveDisc(seconds);
   if (!smooth) return;
-  // So slow that a few frames are enough: 3 per second for the background and 6 behind the PC.
-  if (++ticks % 4 === 0) ground.paint(seconds * 4);
-  if (ticks % 2 === 0 && onScreen.has("view")) relief.paint(seconds * 2);
   if (onScreen.has("diagram")) {
     for (const c of cables.values()) {
       if (c.kind === "none") continue;
@@ -33,11 +32,26 @@ setInterval(() => {
     r.blades.setAttribute("transform", `rotate(${r.at.toFixed(1)} 32 32)`);
   }
 }, FRAME_MS);
+/** Calls back so many times per second. A plain requestAnimationFrame would wake the page up on every one of the 240 of some monitors. */
+const paced = (rate, run) => setTimeout(() => requestAnimationFrame(run), 1000 / rate - 1000 / 120);
+let flowRate = Number(localStorage.getItem("wattscope.motion") ?? 30), flowing = false, flowedAt = 0, lateFrames = 0, coarse = 1;
+function flow(now = performance.now()) {
+  flowing = flowRate > 0 && reliefPower > 0 && page !== "obs" && goesByItself();
+  if (!flowing) return;
+  const passed = now - flowedAt, seconds = Math.min(passed, 400) / 1000, late = passed > 2.5 * 1000 / flowRate && passed < 1000;
+  flowedAt = now;
+  // A video card that cannot keep up gets fewer dots to work out, and then fewer pictures.
+  lateFrames = Math.max(lateFrames + (late ? 1 : -0.1), 0);
+  if (lateFrames > 15) { lateFrames = 0; if (coarse > 0.5) coarse -= 0.25; else flowRate = Math.min(flowRate, 10); }
+  ground.paint(seconds);
+  if (onScreen.has("view")) relief.paint(seconds);
+  paced(flowRate, flow);
+}
 const onScreen = new Set(); // what does not show does not move either
 const watcher = new IntersectionObserver((entries) => {
   for (const { target, isIntersecting } of entries) onScreen[isIntersecting ? "add" : "delete"](target.id);
 });
-for (const id of ["diagram", "view", "panel", "meter", "phone", "trial"]) watcher.observe($(id));
+for (const id of ["diagram", "view", "panel", "meter", "phone", "trial", "working"]) watcher.observe($(id));
 
 /* ---------- relief map ---------- */
 // Contour lines that a shader draws. Without WebGL, or if it would run on the processor, there are
@@ -47,18 +61,23 @@ precision highp float;
 uniform vec2 size; uniform float unit, time, peaks, amount; uniform vec3 tones[3]; uniform vec3 hills[8]; out vec4 color;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), u.x), u.y); }
-float layers(vec2 p) { float v = 0., a = .5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= .5; } return v; }
+float layers(vec2 p, int fine) { float v = 0., a = .5; for (int i = 0; i < fine; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= .5; } return v; }
 void main() {
   vec2 p = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / unit, q = p * .0021 + vec2(4.1, 2.6);
-  vec2 w = vec2(layers(q + vec2(0, time * .035)), layers(q + vec2(5.2, -time * .03)));
-  float land = layers(q + 1.8 * w), hill = 0.;
+  vec2 w = vec2(layers(q + vec2(0, time * .035), 2), layers(q + vec2(5.2, -time * .03), 2)) + .09; // what the finer layers would add on average
+  float land = layers(q + 1.8 * w, 4), hill = 0.;
   for (int i = 0; i < 8; i++) { vec2 d = (p - hills[i].xy) / 135.; hill += hills[i].z * exp(-dot(d, d)); }
-  float height = land * mix(7., 4., peaks) + hill * 5., rise = fwidth(height);
-  float g = fract(height + time * mix(-.015, .05, peaks)), line = 1. - smoothstep(rise * .55, rise * 1.6, min(g, 1. - g));
+  // Every fifth line is thicker, as on a map: that is how a height is counted.
+  float height = land * mix(19., 4., peaks) + hill * 5. + time * mix(-.03, .05, peaks), rise = fwidth(height), level = floor(height + .5), main = step(abs(mod(level + .5, 5.) - .5), .5) * (1. - peaks);
+  float line = 1. - smoothstep(rise * (.4 + .5 * main), rise * (1.3 + .8 * main), abs(height - level));
+  line *= mix(.5, 1., max(main, peaks)) * (1. - smoothstep(.3, .7, rise) * (1. - peaks)); // where they would touch, they fade
   float hot = clamp(hill, 0., 1.);
   vec3 mixed = mix(mix(tones[0], tones[1], smoothstep(.3, .7, w.x)), tones[2], smoothstep(.35, .75, w.y));
   vec3 heat = mix(mix(tones[0], tones[1], smoothstep(0., .5, hot)), tones[2], smoothstep(.5, 1., hot));
-  float a = line * amount * mix(1., .55 + hot, peaks) + hot * .12 * peaks;
+  // Each step of the land a little fuller than the one below, and the crosses of the survey.
+  vec2 c = abs(fract(p / 192. + .5) - .5) * 192.;
+  float step5 = mod(floor(height), 5.) / 5. * .2, mark = step(min(c.x, c.y), .6) * step(max(c.x, c.y), 5.) * .8;
+  float a = max(line, mark * (1. - peaks)) * amount * mix(1., .55 + hot, peaks) + step5 * amount * (1. - peaks) + hot * .12 * peaks;
   color = vec4(mix(mixed, heat, peaks) * a, a);
 }`;
 let reliefPower = Number(localStorage.getItem("wattscope.relief") ?? 1); // how strong it was chosen, 0 for none
@@ -94,8 +113,8 @@ function reliefMap(canvas, { tones, amount, hills }) {
     const { clientWidth: w, clientHeight: h } = canvas, strength = amount() * reliefPower;
     canvas.style.visibility = strength ? "" : "hidden";
     if (!gl || !w || !h || !strength) return;
-    time += seconds * (0.4 + Math.min(watts / 250, 2)); // the more the PC uses, the faster it flows
-    const scale = bigger || Math.min(devicePixelRatio, hills ? 1.25 : 1), W = Math.round(w * scale), H = Math.round(h * scale);
+    time += seconds * (0.8 + Math.min(watts / 250, 2)); // the more the PC uses, the faster it flows
+    const scale = bigger || Math.min(devicePixelRatio, hills ? 1.25 : 1) * coarse, W = Math.round(w * scale), H = Math.round(h * scale);
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
     gl.viewport(0, 0, W, H);
     gl.uniform2f(at.size, W, H);

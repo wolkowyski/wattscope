@@ -282,6 +282,13 @@
         <button type="button" id="stretch-out" data-en="Remove">Quitar</button>
       </div>
     </section>
+
+    <section id="working" class="only-pc" aria-labelledby="working-title">
+      <div class="title"><h2 id="working-title" data-en="Who makes it work right now">Quién la hace trabajar ahora</h2></div>
+      <ul class="workers" id="workers"></ul>
+      <p class="plain" id="workers-say"></p>
+      <p class="note" data-en="An estimate: it shares out what the processor and the video card use above rest, by how much each program makes them work. The CPU is in blue and the GPU in orange. The rest of the day is in <a href='#programs'>History</a>.">Es una estimación: reparte lo que el procesador y la placa de video gastan por encima del reposo, según cuánto los hace trabajar cada programa. En azul la CPU y en naranja la GPU. Lo del resto del día está en <a href="#programs">Historial</a>.</p>
+    </section>
   </div>
 
   <div class="page" data-page="history" hidden>
@@ -342,8 +349,8 @@
         <h2 id="programs-title" data-en="Programs">Programas</h2>
         <fieldset class="choice" id="programs-by" hidden>
           <legend class="sr" data-en="What to count">Qué contar</legend>
-          <label><input type="radio" name="programs-by" value="front"><span data-en="While you used it">Mientras lo usabas</span></label>
-          <label><input type="radio" name="programs-by" value="own"><span data-en="Of its own, ≈">Lo de cada uno, ≈</span></label>
+          <label><input type="radio" name="programs-by" value="own"><span data-en="Of each one, ≈">Lo de cada uno, ≈</span></label>
+          <label><input type="radio" name="programs-by" value="front"><span data-en="The whole PC while you used it">Toda la PC mientras lo usabas</span></label>
         </fieldset>
       </div>
       <div class="card" id="programs-off" hidden>
@@ -663,6 +670,16 @@
               <label><input type="radio" name="relief" value="1"><span>Normal</span></label>
               <label><input type="radio" name="relief" value="1.8"><span data-en="Strong">Fuerte</span></label>
             </div>
+          </fieldset>
+          <fieldset class="group">
+            <legend data-en="Movement of the relief">Movimiento del relieve</legend>
+            <div class="choice">
+              <label><input type="radio" name="motion" value="0"><span data-en="Still">Quieto</span></label>
+              <label><input type="radio" name="motion" value="3"><span data-en="Saving">Ahorro</span></label>
+              <label><input type="radio" name="motion" value="30"><span data-en="Fluid">Fluido</span></label>
+              <label><input type="radio" name="motion" value="60"><span data-en="Highest">Máximo</span></label>
+            </div>
+            <p class="note" data-en="How many pictures per second it draws: 3, 30 or 60. More of them flow better and give the video card more work. It always stops with another window in front.">Cuántos cuadros por segundo dibuja: 3, 30 o 60. Con más se ve más fluido y la placa de video trabaja más. Siempre se detiene si tenés otra ventana adelante.</p>
           </fieldset>
           <fieldset class="group">
             <legend data-en="What each page shows">Qué muestra cada página</legend>

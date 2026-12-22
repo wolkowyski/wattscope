@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 
-use crate::inventory::{Adapter, Disk, Smbios};
+use crate::inventory::{Adapter, Disk, RamModule, Smbios};
 use crate::json;
 use crate::sources::HwinfoReading;
 use crate::win::CounterArray;
@@ -22,6 +22,8 @@ pub struct Detail {
     shared: Option<CounterArray>,
     disk_read: Option<CounterArray>,
     disk_write: Option<CounterArray>,
+    /// Megabytes of each NUMA node, in all and available.
+    nodes: [Option<CounterArray>; 2],
     disk_temps: HashMap<u32, f64>,
     disk_temps_at: Option<Instant>,
 }
@@ -37,6 +39,10 @@ impl Detail {
             shared: counter(r"\GPU Adapter Memory(*)\Shared Usage"),
             disk_read: counter(r"\PhysicalDisk(*)\Disk Read Bytes/sec"),
             disk_write: counter(r"\PhysicalDisk(*)\Disk Write Bytes/sec"),
+            nodes: [
+                counter(r"\NUMA Node Memory(*)\Total MBytes"),
+                counter(r"\NUMA Node Memory(*)\Available MBytes"),
+            ],
             disk_temps: HashMap::new(),
             disk_temps_at: None,
         }
@@ -54,7 +60,7 @@ impl Detail {
             r#"{{"cpu":{},"gpus":{},"ram":{},"disks":{},"board":{}}}"#,
             self.cpu(hwinfo),
             self.gpus(adapters, hwinfo),
-            ram(smbios, hwinfo),
+            self.ram(smbios, hwinfo),
             self.disks(disks, hwinfo),
             json::list(
                 hwinfo
@@ -160,6 +166,51 @@ impl Detail {
             )
         }))
     }
+
+    fn ram(&self, smbios: &Smbios, hwinfo: &HwinfoReading) -> String {
+        let mut status = MEMORYSTATUSEX {
+            dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+            ..Default::default()
+        };
+        unsafe { GlobalMemoryStatusEx(&mut status) };
+        let total = status.ullTotalPhys as f64 / MB;
+        let modules = smbios.modules.iter().enumerate().map(|(i, m)| {
+            let named = hwinfo.dimms.iter().find(|d| d.sensor.contains(&m.slot));
+            let dimm = named.or_else(|| {
+                let same = hwinfo.dimms.len() == smbios.modules.len();
+                hwinfo.dimms.get(i).filter(|_| same)
+            });
+            let temp = dimm.and_then(|d| {
+                let mut all = hwinfo.temps.iter();
+                all.find(|t| t.sensor == d.sensor).map(|t| t.celsius)
+            });
+            format!(
+                "[{},{}]",
+                json::number(dimm.map(|d| d.watts), 2),
+                json::number(temp, 0)
+            )
+        });
+        let used = total - status.ullAvailPhys as f64 / MB;
+        let mut nodes = nodes(&read(&self.nodes[0]), &read(&self.nodes[1]));
+        if nodes.is_empty() {
+            nodes.push([used, total]);
+        }
+        let fill = fill(&smbios.modules, &nodes);
+        let fill = fill.iter().map(|(share, node)| {
+            let node = node.map_or("null".into(), |n| n.to_string());
+            format!("[{share:.3},{node}]")
+        });
+        format!(
+            r#"{{"used":{used:.0},"total":{total:.0},"modules":{},"fill":{},"nodes":{}}}"#,
+            json::list(modules),
+            json::list(fill),
+            json::list(
+                nodes
+                    .iter()
+                    .map(|[used, total]| format!("[{used:.0},{total:.0}]"))
+            ),
+        )
+    }
 }
 
 fn read(counter: &Option<CounterArray>) -> Vec<(String, f64)> {
@@ -217,34 +268,82 @@ fn engine_usage<'a>(
     kinds
 }
 
-fn ram(smbios: &Smbios, hwinfo: &HwinfoReading) -> String {
-    let mut status = MEMORYSTATUSEX {
-        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
-        ..Default::default()
+/// How full each NUMA node is, `[used, total]` in megabytes, in the order Windows numbers them.
+fn nodes(totals: &[(String, f64)], available: &[(String, f64)]) -> Vec<[f64; 2]> {
+    let number = |name: &str| name.parse::<u32>().ok(); // "_Total" is not one of them
+    let mut found: Vec<(u32, [f64; 2])> = totals
+        .iter()
+        .filter_map(|(name, total)| {
+            let node = number(name)?;
+            let (_, free) = available.iter().find(|(n, _)| number(n) == Some(node))?;
+            (*total > 0.0).then_some((node, [(total - free).max(0.0), *total]))
+        })
+        .collect();
+    found.sort_by_key(|(node, _)| *node);
+    found.into_iter().map(|(_, node)| node).collect()
+}
+
+/// The channel of a module, from names like "P0 CHANNEL A/DIMM 1" and "ChannelA-DIMM1".
+fn channel(slot: &str) -> Option<char> {
+    let slot = slot.to_ascii_uppercase();
+    let after = slot.split_once("CHANNEL")?.1.trim_start();
+    after.chars().next().filter(char::is_ascii_alphabetic)
+}
+
+/// How full each module is, from 0 to 1, and in which node it is. Empty when nobody can tell.
+///
+/// With several channels the processor deals the data out in slices of a few hundred bytes, so
+/// equal modules are always equally full. Windows only sees them apart when the firmware makes a
+/// node of each channel, and then each one fills up on its own.
+fn fill(modules: &[RamModule], nodes: &[[f64; 2]]) -> Vec<(f64, Option<usize>)> {
+    let share = |[used, total]: [f64; 2]| (used / total).clamp(0.0, 1.0);
+    let (Some(first), Some(node)) = (modules.first(), nodes.first()) else {
+        return Vec::new();
     };
-    unsafe { GlobalMemoryStatusEx(&mut status) };
-    let total = status.ullTotalPhys as f64 / MB;
-    let modules = smbios.modules.iter().enumerate().map(|(i, m)| {
-        let named = hwinfo.dimms.iter().find(|d| d.sensor.contains(&m.slot));
-        let dimm = named.or_else(|| {
-            let same = hwinfo.dimms.len() == smbios.modules.len();
-            hwinfo.dimms.get(i).filter(|_| same)
-        });
-        let temp = dimm.and_then(|d| {
-            let mut all = hwinfo.temps.iter();
-            all.find(|t| t.sensor == d.sensor).map(|t| t.celsius)
-        });
-        format!(
-            "[{},{}]",
-            json::number(dimm.map(|d| d.watts), 2),
-            json::number(temp, 0)
-        )
-    });
-    format!(
-        r#"{{"used":{:.0},"total":{total:.0},"modules":{}}}"#,
-        total - status.ullAvailPhys as f64 / MB,
-        json::list(modules)
-    )
+    if nodes.len() == 1 {
+        let channels: Vec<_> = modules.iter().filter_map(|m| channel(&m.slot)).collect();
+        let each = |c: &char| channels.iter().filter(|other| *other == c).count();
+        let dealt = channels.len() == modules.len()
+            && channels.iter().any(|c| *c != channels[0])
+            && channels.iter().all(|c| each(c) == each(&channels[0]))
+            && modules.iter().all(|m| m.size_gb == first.size_gb);
+        let known = modules.len() == 1 || dealt;
+        return vec![(share(*node), None); if known { modules.len() } else { 0 }];
+    }
+    // Each module on its own or, with two in each channel, each channel: whatever there is a node for.
+    let mut groups: Vec<Vec<usize>> = (0..modules.len()).map(|i| vec![i]).collect();
+    if groups.len() != nodes.len() {
+        let mut channels: BTreeMap<char, Vec<usize>> = BTreeMap::new();
+        for (i, m) in modules.iter().enumerate() {
+            let Some(channel) = channel(&m.slot) else {
+                return Vec::new();
+            };
+            channels.entry(channel).or_default().push(i);
+        }
+        groups = channels.into_values().collect();
+    }
+    if groups.len() != nodes.len() {
+        return Vec::new();
+    }
+    let size = |group: &[usize]| {
+        let all = group.iter().map(|&i| f64::from(modules[i].size_gb));
+        all.sum::<f64>() * 1024.0
+    };
+    // By size, because the nodes do not follow the order of the channels. The firmware keeps some for itself.
+    groups.sort_by(|a, b| size(a).total_cmp(&size(b)));
+    let mut order: Vec<usize> = (0..nodes.len()).collect();
+    order.sort_by(|&a, &b| nodes[a][1].total_cmp(&nodes[b][1]));
+    let mut found = vec![(0.0, None); modules.len()];
+    for (group, node) in groups.iter().zip(order) {
+        let [_, total] = nodes[node];
+        if total > size(group) * 1.01 || total < size(group) * 0.8 {
+            return Vec::new();
+        }
+        for &i in group {
+            found[i] = (share(nodes[node]), Some(node));
+        }
+    }
+    found
 }
 
 #[cfg(test)]
@@ -283,6 +382,62 @@ mod tests {
         ]);
         let usage: Vec<_> = engine_usage(list.iter()).into_iter().collect();
         assert_eq!(usage, [("3d", 35.0), ("compute", 2.0), ("decode", 8.0)]);
+    }
+
+    fn module(size_gb: u32, slot: &str) -> RamModule {
+        RamModule {
+            kind: "DDR5",
+            size_gb,
+            speed: 6000,
+            part: String::new(),
+            slot: slot.into(),
+        }
+    }
+
+    #[test]
+    fn each_module_is_as_full_as_its_node() {
+        // The development PC: 16 and 32 GB, each one a node, and the first node is the big one.
+        let list = |values: [f64; 3]| {
+            let names = ["1", "_Total", "0"].map(String::from);
+            names.into_iter().zip(values).collect::<Vec<_>>()
+        };
+        let nodes = nodes(
+            &list([16_351.0, 48_756.0, 32_405.0]),
+            &list([12_263.25, 28_465.75, 16_202.5]),
+        );
+        assert_eq!(nodes, [[16_202.5, 32_405.0], [4_087.75, 16_351.0]]);
+        let mixed = [
+            module(16, "P0 CHANNEL A/DIMM 1"),
+            module(32, "P0 CHANNEL B/DIMM 1"),
+        ];
+        assert_eq!(fill(&mixed, &nodes), [(0.25, Some(1)), (0.5, Some(0))]);
+        // Two in each channel share its node.
+        let four = ["A-DIMM0", "A-DIMM1", "B-DIMM0", "B-DIMM1"]
+            .map(|slot| module(8, &format!("Channel{slot}")));
+        let halves = [[4_096.0, 16_300.0], [0.0, 16_384.0]];
+        let nodes: Vec<_> = fill(&four, &halves).iter().map(|(_, node)| *node).collect();
+        assert_eq!(nodes, [Some(0), Some(0), Some(1), Some(1)]);
+    }
+
+    #[test]
+    fn without_nodes_only_equal_channels_say_how_full_each_module_is() {
+        let whole = [[8_192.0, 32_768.0]];
+        let pair = [
+            module(16, "P0 CHANNEL A/DIMM 1"),
+            module(16, "P0 CHANNEL B/DIMM 1"),
+        ];
+        assert_eq!(fill(&pair, &whole), [(0.25, None); 2]);
+        assert_eq!(fill(&[module(32, "")], &whole), [(0.25, None)]);
+        let unknown = [
+            vec![module(16, "Channel A"), module(32, "Channel B")], // which one fills up first?
+            vec![module(16, "Channel A"), module(16, "Channel A")], // one after the other
+            vec![module(16, "DIMM 1"), module(16, "DIMM 2")],
+        ];
+        for modules in unknown {
+            assert!(fill(&modules, &whole).is_empty(), "{modules:?}");
+        }
+        // Nodes of other sizes are not the ones of these modules.
+        assert!(fill(&pair, &[[0.0, 24_000.0], [0.0, 8_000.0]]).is_empty());
     }
 
     #[test]

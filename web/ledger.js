@@ -89,13 +89,14 @@ const Ledger = (() => {
 
   /**
    * What each program adds up to, by its place among the names. A row is `[hour, place, seconds in
-   * front, measured, known, least, most, highest watts, cpu, gpu]`: the last two are the watt-hours
-   * estimated as its own, and from `measured` to `most`, the whole PC while it was in front.
+   * front, measured, known, least, most, highest watts, cpu, gpu, highest of its own, seconds that
+   * it worked]`: from `measured` to the highest watts, it is the whole PC while it was in front, and
+   * what follows is estimated as its own.
    */
   function byProgram(rows, rates) {
     const found = new Map(), priceAt = pricing(rates);
-    for (const [t, place, front, measured, known, least, most, top, cpu, gpu] of rows) {
-      if (!found.has(place)) found.set(place, { hours: [], front: 0, top: 0, own: [0, 0], ownCost: 0 });
+    for (const [t, place, front, measured, known, least, most, top, cpu, gpu, ownTop = 0, worked = 0] of rows) {
+      if (!found.has(place)) found.set(place, { hours: [], front: 0, top: 0, own: [0, 0], ownCost: 0, ownTop: 0, worked: 0, workedWh: 0 });
       const one = found.get(place);
       if (front) one.hours.push([t, measured, known, least, most, 0, 0, 0, 0, front]);
       one.front += front;
@@ -103,6 +104,9 @@ const Ledger = (() => {
       one.own[0] += cpu;
       one.own[1] += gpu;
       one.ownCost += (cpu + gpu) * priceAt(t) / 1000;
+      one.ownTop = Math.max(one.ownTop, ownTop);
+      one.worked += worked;
+      if (worked) one.workedWh += cpu + gpu; // the first versions did not write down for how long
     }
     for (const one of found.values()) one.all = sum(one.hours, rates);
     return found;

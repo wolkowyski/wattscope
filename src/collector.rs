@@ -852,6 +852,10 @@ impl Hub {
         s.programs.json(from, to, s.usual.quietest)
     }
 
+    pub fn working_programs_json(&self) -> String {
+        self.state.lock().unwrap().programs.working_json()
+    }
+
     pub fn used_programs_json(&self) -> String {
         self.state.lock().unwrap().programs.used_json()
     }

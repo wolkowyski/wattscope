@@ -41,16 +41,40 @@ function shape(viewBox, markup, name) {
   svg.innerHTML = markup;
   return svg;
 }
-const BLADE = "M32 27C30 16 35 7 45 6c3 6-1 15-9 22z";
-const ROTOR = `<circle cx="32" cy="32" r="30" class="ring"/><g class="blades">${
-  Array.from({ length: 7 }, (_, i) => `<path d="${BLADE}" transform="rotate(${i * 360 / 7} 32 32)"/>`).join("")
-}</g><circle cx="32" cy="32" r="7" class="hub"/>`;
+/** A fan seen from the front: the frame with its screws, nine swept blades that the ring cuts, and the hub. */
+const ROTOR = (() => {
+  const N = 9, step = 2 * Math.PI / N, at = (r, t) => `${(32 + r * Math.cos(t)).toFixed(2)} ${(32 + r * Math.sin(t)).toFixed(2)}`;
+  const lead = `Q${at(18, 0.1)} ${at(26, 0.62)}`, wide = step * 0.84;
+  const blade = `<path d="M${at(8, 0)}${lead}A26 26 0 0 1 ${at(26, 0.62 + wide)}Q${at(16, 0.02 + wide)} ${at(8, wide)}Z"/><path class="lead" d="M${at(8, 0)}${lead}"/>`;
+  const screws = [[7, 7], [57, 7], [7, 57], [57, 57]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.4"/>`).join("");
+  return `<rect class="frame" x="1" y="1" width="62" height="62" rx="8"/><g class="screws">${screws}</g><circle class="ring" cx="32" cy="32" r="28"/><g class="blades">${
+    Array.from({ length: N }, (_, i) => `<g transform="rotate(${i * 360 / N} 32 32)">${blade}</g>`).join("")}</g><circle class="hub" cx="32" cy="32" r="9.5"/><circle class="cap" cx="32" cy="32" r="5.5"/>`;
+})();
 const DISK_SHAPES = {
   "SSD NVMe": ["0 0 88 24", `<path class="card" d="M8 2h76a2 2 0 0 1 2 2v7a2.5 2.5 0 0 0 0 5v4a2 2 0 0 1-2 2H8z"/><path class="pins" d="M2 4h6v16H2z"/><path class="chip" d="M14 6h14v12H14zM33 6h20v12H33zM57 6h20v12H57z"/>`],
   "SSD SATA": ["0 0 88 58", `<rect class="card" x="2" y="2" width="84" height="54" rx="4"/><path class="chip" d="M12 12h40v18H12z"/><path class="pins" d="M58 50h20v6H58z"/>`],
   HDD: ["0 0 88 62", `<rect class="card" x="2" y="2" width="84" height="58" rx="4"/><circle class="chip" cx="36" cy="31" r="22"/><circle class="card" cx="36" cy="31" r="6"/><path class="arm" d="M76 50 46 34"/>`],
   USB: ["0 0 88 28", `<rect class="card" x="24" y="2" width="62" height="24" rx="5"/><path class="pins" d="M2 7h22v14H2z"/><path class="chip" d="M34 9h24v10H34z"/>`],
 };
+
+/** How much each core works, from 0 to 100: the average of its threads, so that all of them together give the usage of the processor. Null when nobody knows whose each thread is. */
+function coreUse(i, cores) {
+  const threads = detail?.cpu.threads ?? [], each = threads.length / cores;
+  if (!threads.length || !Number.isInteger(each)) return null;
+  return threads.slice(i * each, (i + 1) * each).reduce((sum, [use]) => sum + Math.min(use, 100), 0) / each;
+}
+/** Where a core is in the scale of watts of the whole processor, as if all of them used the same. */
+const coreShare = (w, cores) => Math.min(w * cores / 200, 1);
+
+/** Why it is known how full each module is, or why not. */
+function fillNote({ fill, nodes }) {
+  const sizes = new Set(meta.ram.map((m) => m.gb));
+  if (nodes.length > 1) return !fill.length ? L(`Windows ve ${nodes.length} nodos NUMA, pero no coinciden con tus módulos.`, `Windows sees ${nodes.length} NUMA nodes, but they do not match your modules.`)
+    : `${L("Tu BIOS separa la memoria en nodos NUMA, así que Windows sabe cuánto hay en cada módulo: llena primero uno y después el otro.", "Your BIOS splits the memory in NUMA nodes, so Windows knows how much there is in each module: it fills up one first and then the other.")}${sizes.size === 1 ? ` ${L("Como son iguales, no se sabe qué nodo es cuál: van en orden.", "As they are equal, nobody knows which node is which: they go in order.")}` : ""}`;
+  if (meta.ram.length < 2) return "";
+  return fill.length ? L("Con módulos iguales en dos canales, el procesador reparte los datos en pedacitos entre todos: por eso siempre están igual de llenos.", "With equal modules on two channels, the processor deals the data out in small pieces among all of them: that is why they are always equally full.")
+    : L("No se puede saber cuánto hay en cada módulo: el procesador los ve como una sola memoria.", "It cannot be known how much there is in each module: the processor sees them as a single memory.");
+}
 
 /* Each builder draws its part once and returns the function that puts the readings in it. */
 const PANELS = {
@@ -69,7 +93,6 @@ const PANELS = {
       const count = watts.length || threads.length;
       // Two threads per core, or one; some Intel mix both kinds and then nobody says which is whose.
       const each = !watts.length ? 1 : threads.length % watts.length ? 0 : threads.length / watts.length;
-      const top = Math.max(5, ...watts);
       sync(cells, count, (i) => {
         const c = { fill: el("i", { className: "fill" }), watts: el("b"), temp: el("span"), lanes: el("div", { className: "lanes" }), threads: [] };
         c.node = el("div", { className: "core" }, c.fill, c.lanes,
@@ -79,9 +102,10 @@ const PANELS = {
       });
       cells.forEach((c, i) => {
         const own = threads.slice(i * each, (i + 1) * each);
-        c.fill.style.transform = `scaleY(${(watts.length ? watts[i] / top : 0).toFixed(3)})`;
+        const use = watts.length ? coreUse(i, count) : null;
+        c.fill.style.transform = `scaleY(${(!watts.length ? 0 : use == null ? coreShare(watts[i], count) : use / 100).toFixed(3)})`;
         setText(c.watts, watts.length ? fmtW(watts[i]) : pct(own[0]?.[0]));
-        setText(c.temp, cpu?.core_temps.length === count ? celsius(cpu.core_temps[i]) : "");
+        setText(c.temp, [use != null && pct(use), cpu?.core_temps.length === count && celsius(cpu.core_temps[i])].filter(Boolean).join(", "));
         sync(c.threads, own.length, lane(c.lanes));
         fill(c.threads, own);
         c.node.title = own.map(([use, mhz], k) => `${L("Hilo", "Thread")} ${i * each + k + 1}: ${pct(use)}${mhz ? ` ${L("a", "at")} ${ghz(mhz)}` : ""}`).join("\n");
@@ -94,8 +118,8 @@ const PANELS = {
         facts: [[L("Uso", "Usage"), pct(cpu?.use)], [L("Frecuencia", "Clock"), ghz(cpu?.mhz)], [L("Temperatura", "Temperature"), celsius(cpu?.temp)]],
         note: [
           !watts.length ? L("Este procesador no informa los watts de cada núcleo: se ve el uso de cada hilo.", "This processor does not report the watts of each core: what you see is the usage of each thread.")
-          : each ? L("Cada bloque es un núcleo: se llena según los watts que usa. Las barras finas son el uso de sus hilos.", "Each block is a core: it fills up with the watts it uses. The thin bars are the usage of its threads.")
-          : L("Cada bloque es un núcleo: se llena según los watts que usa. Las barras finas son el uso de cada hilo.", "Each block is a core: it fills up with the watts it uses. The thin bars are the usage of each thread."),
+          : each ? L("Cada bloque es un núcleo: se llena según cuánto trabaja, de 0 a 100 %, y dice los watts que usa. Las barras finas son sus hilos.", "Each block is a core: it fills up with how much it works, from 0 to 100 %, and says the watts it uses. The thin bars are its threads.")
+          : L("Cada bloque es un núcleo: se llena según los watts que usa, sobre los que tendría cada uno con el procesador en 200 W. Las barras finas son el uso de cada hilo.", "Each block is a core: it fills up with the watts it uses, out of the ones that each would have with the processor at 200 W. The thin bars are the usage of each thread."),
           cpu && cpu.temp == null && L("La temperatura aparece con HWiNFO abierto: Windows no da la del procesador.", "The temperature shows with HWiNFO open: Windows does not give the one of the processor."),
         ],
       };
@@ -142,22 +166,25 @@ const PANELS = {
       const ram = detail?.ram;
       if (ram) use.set(ram.used / ram.total, `${gb(ram.used)} ${L("de", "of")} ${gb(ram.total)}`);
       sync(modules, meta.ram.length, (i) => {
-        const m = { text: el("span"), node: null }, info = meta.ram[i];
-        const chips = el("div", { className: "chips" }, ...Array.from({ length: 8 }, () => el("i")));
+        const m = { text: el("span"), full: el("span"), node: null }, info = meta.ram[i];
+        m.chips = Array.from({ length: 8 }, () => el("b"));
+        const chips = el("div", { className: "chips" }, ...m.chips.map((fill) => el("i", {}, fill)));
         m.node = el("div", { className: "stick" }, chips,
-          el("p", {}, el("b", {}, slotName(info, i)), m.text,
+          el("p", {}, el("b", {}, slotName(info, i)), m.full, m.text,
             el("span", { className: "dim" }, [ramName(info), info.speed && `${info.speed} MT/s`, info.part].filter(Boolean).join(", "))));
         sticks.append(m.node);
         return m;
       });
       modules.forEach((m, i) => {
-        const [watts, temp] = ram?.modules[i] ?? [];
+        const [watts, temp] = ram?.modules[i] ?? [], [share, node] = ram?.fill[i] ?? [], size = meta.ram[i].gb;
+        m.chips.forEach((chip, k) => { chip.style.transform = `scaleX(${Math.min(Math.max((share ?? 0) * 8 - k, 0), 1).toFixed(2)})`; });
         setText(m.text, [watts != null && fmtW(watts), temp != null && celsius(temp)].filter(Boolean).join(", "));
+        setText(m.full, share == null ? "" : `${node == null ? "" : `${L("Nodo", "Node")} ${node}: `}${nf1.format(share * size)} ${L("de", "of")} ${size} GB (${pct(share * 100)})`);
       });
       return {
         title: grouped(meta.ram.map(ramName)),
-        facts: [[L("Uso", "Usage"), ram ? pct((ram.used / ram.total) * 100) : "—"]],
-        note: [part.kind === "meas" ? L("Cada módulo DDR5 mide lo que usa. El porcentaje es de toda la memoria: Windows reparte los datos entre los módulos.", "Each DDR5 module measures what it uses. The percentage is of all the memory: Windows spreads the data over the modules.") : part.note],
+        facts: [[L("Uso", "Usage"), ram ? pct((ram.used / ram.total) * 100) : "—"], ram?.nodes.length > 1 && [L("Nodos NUMA", "NUMA nodes"), String(ram.nodes.length)]],
+        note: [part.kind === "meas" ? L("Cada módulo DDR5 mide los watts que usa.", "Each DDR5 module measures the watts it uses.") : part.note, ram && fillNote(ram)],
       };
     };
   },

@@ -3,7 +3,7 @@
 // whole PC while a program was the window in use, which is measured, and an estimate of its own part.
 const programsOn = () => !remote && meta?.config.programs === "on";
 let programs = { key: "", at: 0, state: "loading", names: [], quietest: [], rows: [] }, asked = "", picked = null, wholeList = false;
-let countBy = localStorage.getItem("wattscope.programs") === "own" ? "own" : "front";
+let countBy = localStorage.getItem("wattscope.programs") === "whole" ? "front" : "own";
 $("programs-by").querySelector(`[value="${countBy}"]`).checked = true;
 /** Asks for the ones of a period, and again from time to time while it goes on. */
 async function takePrograms(from, to, current) {
@@ -33,8 +33,8 @@ const programName = (names, place) => names[place][0] === "windows" ? L("Windows
 
 const PROGRAM_ROWS = 8;
 const PROGRAM_HEADS = {
-  front: [L("En uso", "In use"), L("Promedio", "Average"), L("Máximo", "Highest"), L("Energía", "Energy"), L("Costo", "Cost")],
-  own: ["CPU", "GPU", L("Las dos", "Both"), L("Costo", "Cost")],
+  front: [L("En uso", "In use"), L("Promedio de la PC", "Average of the PC"), L("Máximo de la PC", "Highest of the PC"), L("Energía", "Energy"), L("Costo", "Cost")],
+  own: [L("Trabajó", "It worked"), L("Promedio", "Average"), L("Máximo", "Highest"), L("Energía", "Energy"), L("Costo", "Cost")],
 };
 function programRows() {
   const found = [...Ledger.byProgram(programs.rows, rates)].map(([place, one]) => ({ ...one, exe: programs.names[place][0], name: programs.names[place][0] && programName(programs.names, place) }));
@@ -47,7 +47,12 @@ function programRows() {
     });
   }
   const list = found.filter((one) => one.exe && own(one) >= 0.05).sort((a, b) => own(b) - own(a)), rest = found.find(({ exe }) => !exe);
-  const row = (one, bars) => ({ exe: one.exe, name: one.name || L("Sin repartir: la PC en reposo y lo que casi no trabajó", "Not shared out: the PC at rest and what hardly worked"), bars, cells: priced([...one.own.map((wh) => wh >= 0.05 ? `≈ ${fmtWh(wh)}` : "—"), `≈ ${fmtWh(own(one))}`, `≈ ${fmtCost(one.ownCost, true)}`]) });
+  const about = (w) => `≈ ${(w < 9.95 ? nf1 : nf0).format(w)} W`, timed = (one, text) => one.exe && one.worked ? text() : "—"; // the first versions did not write down for how long
+  const row = (one, bars) => ({
+    exe: one.exe, name: one.name || L("Sin repartir: la PC en reposo y lo que casi no trabajó", "Not shared out: the PC at rest and what hardly worked"), bars,
+    about: `CPU ≈ ${fmtWh(one.own[0])}, GPU ≈ ${fmtWh(one.own[1])}`,
+    cells: priced([timed(one, () => duration(one.worked * 1000)), timed(one, () => about(one.workedWh / one.worked * 3600)), timed(one, () => about(one.ownTop)), `≈ ${fmtWh(own(one))}`, `≈ ${fmtCost(one.ownCost, true)}`]),
+  });
   return [...list.map((one) => row(one, one.own.map((wh) => wh / own(list[0])))), ...(rest && own(rest) >= 0.05 ? [row(rest, [])] : [])];
 }
 function renderPrograms() {
@@ -61,8 +66,8 @@ function renderPrograms() {
     : countBy === "own" && programs.rows.length ? L("Todavía no hay nada para repartir en este período.", "There is nothing to share out in this period yet.") : L("No hay programas guardados en este período. Se anotan desde que lo activaste, mientras los usás.", "There are no programs saved in this period. They are written down since you turned it on, while you use them."));
   if (!rows.length) { $("programs-all").hidden = true; return; }
   const [cpu, gpu] = programs.quietest, floor = [cpu != null && `${cpu} W ${L("de CPU", "of CPU")}`, gpu != null && `${gpu} W ${L("de GPU", "of GPU")}`].filter(Boolean).join(L(" y ", " and "));
-  setText($("programs-note"), countBy === "front" ? L("Es lo que gastó toda la PC mientras ese programa era la ventana en uso. No todo es de ese programa: también cuenta lo que trabajaba detrás.", "It is what the whole PC used while that program was the window in use. Not all of it is its doing: what worked behind counts too.")
-    : L(`Es una estimación: ningún sensor mide los watts de un programa. Reparte lo que la CPU y la GPU gastaron por encima de tu hora más tranquila del último mes${floor ? ` (${floor})` : ""}, según cuánto las hizo trabajar cada uno. No incluye la fuente ni el resto de las partes.`, `It is an estimate: no sensor measures the watts of a program. It shares out what the CPU and the GPU used over your quietest hour of the last month${floor ? ` (${floor})` : ""}, by how much each one made them work. The supply and the other parts are not in it.`));
+  setText($("programs-note"), countBy === "front" ? L("Es lo que gastó toda la PC mientras ese programa era la ventana en uso, con todo lo que trabajaba detrás: si un juego está cargando y vos estás en Paint, a Paint le tocan los watts del juego. Para los de cada programa, elegí «Lo de cada uno».", "It is what the whole PC used while that program was the window in use, with everything that worked behind: if a game renders and you are in Paint, Paint gets the watts of the game. For the ones of each program, choose “Of each one”.")
+    : L(`Es una estimación: ningún sensor mide los watts de un programa. Reparte lo que la CPU y la GPU gastaron por encima de tu hora más tranquila del último mes${floor ? ` (${floor})` : ""}, según cuánto las hizo trabajar cada uno, estuviera adelante o detrás. En azul la CPU y en naranja la GPU. No incluye la fuente ni el resto de las partes.`, `It is an estimate: no sensor measures the watts of a program. It shares out what the CPU and the GPU used over your quietest hour of the last month${floor ? ` (${floor})` : ""}, by how much each one made them work, in front or behind. The CPU is in blue and the GPU in orange. The supply and the other parts are not in it.`));
   const heads = PROGRAM_HEADS[countBy].slice(0, rows[0].cells.length);
   $("programs-head").replaceChildren(el("td"), ...heads.map((head) => el("th", { scope: "col" }, head)));
   const body = $("programs-rows"), shown = rows.length > PROGRAM_ROWS + 1 && !wholeList ? rows.slice(0, PROGRAM_ROWS) : rows, key = shown.map(({ exe, cells }) => [exe, cells.length]).join();
@@ -76,9 +81,10 @@ function renderPrograms() {
     }));
     if (again) body.querySelector(`[data-exe="${CSS.escape(again)}"]`)?.focus();
   }
-  shown.forEach(({ exe, name, bars, cells }, i) => {
+  shown.forEach(({ exe, name, bars, cells, about = "" }, i) => {
     const row = body.children[i], [button, line] = row.firstChild.children;
     setText(button, name);
+    row.firstChild.title = about;
     if (exe) button.setAttribute("aria-pressed", picked === exe);
     bars.forEach((share, k) => { line.children[k].style.width = `${(share * 100).toFixed(1)}%`; });
     cells.forEach((cell, k) => setText(row.children[k + 1], cell));
@@ -93,7 +99,7 @@ function showPicked() {
 }
 $("programs-by").addEventListener("change", (e) => {
   countBy = e.target.value;
-  localStorage.setItem("wattscope.programs", countBy);
+  localStorage.setItem("wattscope.programs", countBy === "front" ? "whole" : "");
   renderPrograms();
 });
 $("programs-all").addEventListener("click", () => { wholeList = true; renderPrograms(); });
@@ -101,6 +107,33 @@ $("programs-on").addEventListener("click", async () => {
   const error = await saveConfig({ ...meta.config, programs: "on" }).then(() => "", reasonOf);
   if (error) setText($("programs-say"), error);
 });
+
+/* ---------- who makes it work right now ---------- */
+// The same estimate as in the history, of the last few seconds.
+const WORKING_ROWS = 6;
+let workers = null, workersAt = 0;
+async function takeWorkers() {
+  if (!programsOn() || document.hidden || page !== "now" || !onScreen.has("working") || Date.now() - workersAt < 4500) return;
+  workersAt = Date.now();
+  try {
+    const res = await fetch("/programs?now");
+    if (res.ok) workers = await res.json();
+  } catch { return; /* the status at the top already says that wattscope is closed */ }
+  renderWorkers();
+}
+function renderWorkers() {
+  const list = $("workers"), found = (workers ?? []).filter(([, , cpu, gpu]) => cpu + gpu >= 0.5).slice(0, WORKING_ROWS), top = Math.max(20, ...found.map(([, , cpu, gpu]) => cpu + gpu));
+  setText($("workers-say"), !workers ? L("Mirando qué trabaja. Tarda unos segundos.", "Looking at what works. It takes a few seconds.") : found.length ? "" : L("Nada la hace trabajar más que en reposo.", "Nothing makes it work more than at rest."));
+  while (list.children.length > found.length) list.lastChild.remove();
+  while (list.children.length < found.length) list.append(el("li", {}, el("b"), el("i", { className: "bar-line" }, el("i", { className: "part-0" }), el("i", { className: "part-1" })), el("span")));
+  found.forEach(([exe, name, cpu, gpu], i) => {
+    const [title, bar, text] = list.children[i].children;
+    setText(title, exe === "windows" ? L("Windows y su escritorio", "Windows and its desktop") : name || exe);
+    [cpu, gpu].forEach((w, k) => { bar.children[k].style.width = `${(w / top * 100).toFixed(1)}%`; });
+    setText(text, `≈ ${nf0.format(cpu + gpu)} W`);
+    list.children[i].title = `CPU ≈ ${nf1.format(cpu)} W, GPU ≈ ${nf1.format(gpu)} W`;
+  });
+}
 
 /* ---------- which one was in front ---------- */
 // The chart says it below the power. The samples only tell that it changed: the names never go to a phone.

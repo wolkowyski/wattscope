@@ -211,12 +211,14 @@ impl Request {
     }
 }
 
-/// `/programs?from-to` in Unix time, `/programs?front-seconds` or `/programs?used`. Only this PC
-/// knows them: the phones never see this.
+/// `/programs?from-to` in Unix time, `/programs?front-seconds`, `/programs?used` or
+/// `/programs?now`. Only this PC knows them: the phones never see this.
 fn programs_json(hub: &Hub, path: &str) -> Option<String> {
     let what = path.strip_prefix(PROGRAMS)?;
-    if what == "used" {
-        return Some(hub.used_programs_json());
+    match what {
+        "used" => return Some(hub.used_programs_json()),
+        "now" => return Some(hub.working_programs_json()),
+        _ => {}
     }
     let (from, to) = what.split_once('-')?;
     let to = to.parse().ok()?;

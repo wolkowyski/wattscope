@@ -9,6 +9,7 @@ function render() {
     if (!isFolded("inside")) renderParts(s);
     renderStats(s);
     if (unrolled === 1) drawChart();
+    if (!remote) { $("working").hidden = !programsOn(); takeWorkers(); }
   } else if (page === "history") {
     renderHistory();
     renderLog();

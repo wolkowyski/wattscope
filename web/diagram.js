@@ -206,8 +206,8 @@ const MINIS = {
   cpu(box) {
     const show = meters(box);
     return (s) => {
-      const threads = detail?.cpu.threads ?? [], top = Math.max(5, ...s.cores);
-      show(s.cores.length ? s.cores.map((w, i) => [w / top, i + 1, `${L("Núcleo", "Core")} ${i + 1}: ${fmtW(w)}`])
+      const threads = detail?.cpu.threads ?? [], count = s.cores.length;
+      show(count ? s.cores.map((w, i) => { const use = coreUse(i, count); return [use == null ? coreShare(w, count) : use / 100, i + 1, `${L("Núcleo", "Core")} ${i + 1}: ${[use != null && pct(use), fmtW(w)].filter(Boolean).join(", ")}`]; })
         : threads.map(([use], i) => [use / 100, i + 1, `${L("Hilo", "Thread")} ${i + 1}: ${pct(use)}`]));
     };
   },
@@ -220,13 +220,23 @@ const MINIS = {
     };
   },
   ram(box) {
-    const blocks = Array.from({ length: 16 }, () => el("i")), say = el("small");
+    const BLOCKS = 16, say = el("small");
+    let groups = [], made = "";
     box.classList.add("blocks");
-    box.append(...blocks.map((i) => el("span", {}, i)), say);
     return () => {
       const ram = detail?.ram;
       if (!ram) return;
-      blocks.forEach((node, i) => { node.style.transform = `scaleY(${Math.min(Math.max((ram.used / ram.total) * 16 - i, 0), 1).toFixed(2)})`; });
+      // A group for each module, as long as its size, if it is known how full each one is.
+      const known = ram.fill.length > 1, sizes = known ? meta.ram.map((m) => m.gb) : [1], all = sizes.reduce((a, b) => a + b, 0);
+      if (made !== sizes.join()) {
+        made = sizes.join();
+        groups = sizes.map((size) => Array.from({ length: Math.max(Math.round(size / all * BLOCKS), 1) }, () => el("i")));
+        box.replaceChildren(...groups.flatMap((group, g) => group.map((i, k) => el("span", { className: g && !k ? "next" : "" }, i))), say);
+      }
+      groups.forEach((group, g) => {
+        const share = known ? ram.fill[g][0] : ram.used / ram.total, title = known ? `${slotName(meta.ram[g], g)}: ${nf1.format(share * sizes[g])} ${L("de", "of")} ${sizes[g]} GB` : "";
+        group.forEach((node, i) => { node.style.transform = `scaleY(${Math.min(Math.max(share * group.length - i, 0), 1).toFixed(2)})`; if (node.parentNode.title !== title) node.parentNode.title = title; });
+      });
       setText(say, L(`${gb(ram.used)} de ${gb(ram.total)} en uso`, `${gb(ram.used)} of ${gb(ram.total)} in use`));
     };
   },

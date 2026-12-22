@@ -65,11 +65,12 @@ test("the degrees of a period weigh by how long they were known", () => {
 test("each program adds up its hours, at the price of each one", () => {
   const rates = { price: 200, old: [["2026-12-02", 100]] }, before = startOf("2026-12-01"), after = startOf("2026-12-02");
   const all = byProgram([
-    [before, 1, 3600, 400, 400, 460, 500, 480, 50, 250], [after, 1, 1800, 200, 200, 230, 250, 450, 25, 125],
+    [before, 1, 3600, 400, 400, 460, 500, 480, 50, 250], [after, 1, 1800, 200, 200, 230, 250, 450, 25, 125, 320, 1500],
     [after, 2, 0, 0, 0, 0, 0, 0, 5, 0], [after, 0, 0, 0, 0, 0, 0, 0, 30, 20],
   ], rates);
   const game = all.get(1);
   assert.deepEqual([game.front, game.top, game.own, game.ownCost], [5400, 480, [75, 375], 60]);
+  assert.deepEqual([game.ownTop, game.worked, game.workedWh], [320, 1500, 150]); // only the second one says it
   assert.deepEqual([game.all.measured, game.all.least, game.all.most, game.all.on], [600, 690, 750, 5400]);
   assert.deepEqual([game.all.cost.measured, all.get(2).front, all.get(2).ownCost], [80, 0, 1]);
 });
