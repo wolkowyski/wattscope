@@ -270,7 +270,7 @@ const Pc3d = (() => {
 
   /** Which way the air goes through each wall, until the user says something else. */
   const AIR = { front: "in", side: "in", bottom: "in", top: "out", rear: "out" };
-  const SEEDS = 9, PACE = 9, LONGEST = 150; // lines from each fan, millimetres of a step and the most steps
+  const SEEDS = 15, PACE = 9, LONGEST = 150; // lines from each fan, millimetres of a step and the most steps
   /**
    * The way of the air, as lines of points `[x, y, z, near the processor, near the card]`: how long
    * they have gone beside what gets hot. It is a drawing and not a simulation: each fan blows or
@@ -290,11 +290,15 @@ const Pc3d = (() => {
       for (const vent of [...ins, ...vents.filter((one) => one.kind === "push")]) {
         const r = sub(p, vent.at), ahead = dot(r, vent.way), off = dot(r, r) - ahead * ahead, wide = 46 + Math.max(ahead, 0) * 0.3;
         if (ahead > -30) push(vent.way, Math.exp(-off / (2 * wide * wide)) * 1.5 / (1 + ahead / 130));
+        // The blades also make it turn, less and less.
+        if (ahead > 0 && off < 90 * 90) push(cross(vent.way, r), Math.exp(-ahead / 160) * 0.55 / 60);
       }
       for (const vent of outs) { const r = sub(vent.at, p), far = Math.hypot(...r); push(r, (vent.weight ?? 1) * 46 / (far * (far + 60)) / outs.length ** 0.5); }
       return unit(v);
     };
     const beside = (p, boxes) => boxes.reduce((most, b) => { const d = Math.hypot(...[0, 1, 2].map((k) => Math.max(b[k] - p[k], 0, p[k] - b[k + 3]))); return Math.max(most, 1 - d / 70); }, 0);
+    /** Without the corners that come from going around the parts. The ends stay. */
+    const smooth = (line) => { for (let round = 0; round < 4; round++) line = line.map((q, k) => k && k < line.length - 1 ? q.map((v, a) => a > 2 ? v : (line[k - 1][a] + 2 * v + line[k + 1][a]) / 4) : q); return line; };
     /** Out of the parts, by their nearest face, and inside the case. */
     const free = (p) => {
       for (const b of walls) {
@@ -327,7 +331,7 @@ const Pc3d = (() => {
         for (let gone = 0; gone < 130; gone += PACE) { way = unit(add(way, exit.way, 0.6)); p = gone < 36 ? add(p, unit(add(sub(end, p), exit.way, 30)), PACE) : add(p, way, PACE); keep(); }
         break;
       }
-      lines.push({ i: vent.i, points: line });
+      lines.push({ i: vent.i, points: smooth(line) });
     }));
     return lines;
   }
@@ -637,24 +641,29 @@ void main() {
   c = 1. - exp(-c * 1.35 * (1. - dim));
   color = vec4(pow(c, vec3(1. / 2.2)) * alpha, alpha);
 }`;
-  // The air: ribbons that always face the camera, with a bright head that goes along them. What each
-  // fan has blown so far is in `gone`, so another speed never makes them jump.
+  // The air: ribbons that always face the camera. Each one is a faint haze with a thin bright thread
+  // that goes along it, and specks of dust on it. What each fan has blown so far is in `gone`, so
+  // another speed never makes them jump.
   const AIR_VERTEX = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec3 way; layout(location=2) in vec4 k; layout(location=3) in vec2 near;
-uniform mat4 view; uniform float gone[17], aspect; uniform vec2 heats; out float along, side, warm, ends;
+uniform mat4 view; uniform float gone[17], aspect; uniform vec2 heats; out float along, side, warm, ends, own;
 void main() {
   vec4 a = view * vec4(p, 1), b = view * vec4(p + way, 1);
   vec2 t = (b.xy / b.w - a.xy / a.w) * vec2(aspect, 1); t /= max(length(t), 1e-6);
-  along = k.x / 190. - gone[int(k.z)] + k.w; side = k.y; warm = clamp(dot(near, heats), 0., 1.); ends = min(k.x / 60., 1.);
-  gl_Position = vec4(a.xy + vec2(-t.y / aspect, t.x) * k.y * 2.8 * 3.4, a.zw);
+  along = k.x / 190. - gone[int(k.z)] + k.w; side = k.y; warm = clamp(dot(near, heats), 0., 1.); ends = smoothstep(0., 90., k.x); own = k.w;
+  gl_Position = vec4(a.xy + vec2(-t.y / aspect, t.x) * k.y * 9. * 3.4, a.zw);
 }`;
   const AIR_FRAGMENT = `#version 300 es
-precision highp float; in float along, side, warm, ends; uniform vec3 tones[3]; uniform float alpha; out vec4 color;
+precision highp float; in float along, side, warm, ends, own; uniform vec3 tones[3]; uniform float alpha; out vec4 color;
+// A thread with a soft tail: f is how much of its length has gone by.
+float thread(float f, float thin) { return smoothstep(0., .9, f) * smoothstep(1., .955, f) * exp(-side * side * thin * mix(3., 1., f)); }
 void main() {
-  float f = fract(along), body = smoothstep(.1, .92, f) * smoothstep(1., .97, f), w = smoothstep(1., .35, abs(side) / (.35 + .65 * f));
+  float slow = along * .62 + own * 7.3, dust = fract(along * 1.4 + own * 3.1);
+  vec2 speck = vec2((dust - .5) * 136., (side - sin(own * 40.) * .5) * 9.);
+  float a = thread(fract(along), 160.) * .85 + thread(fract(slow), 60.) * .3 + exp(-dot(speck, speck) / 3.) * .9 + .07 * exp(-side * side * 4.) * (1. - side * side);
   vec3 c = mix(mix(tones[0], tones[1], smoothstep(0., .5, warm)), tones[2], smoothstep(.5, 1., warm));
-  float a = (body * w + .1 * smoothstep(1., .2, abs(side) * 2.)) * alpha * ends;
-  color = vec4(pow(c * 1.25, vec3(1. / 2.2)) * a, a);
+  a *= alpha * ends;
+  color = vec4(pow(c * 1.5 + .03, vec3(1. / 2.2)) * a, a * .6); // it adds some of its light to what is behind
 }`;
   const SHADOWS = "#version 300 es\nprecision highp float; void main() {}";
   const SHADOW = 2048, FOCUS = 3.4, NEAR = 200, FAR = 7000;
