@@ -67,10 +67,7 @@ impl Finished {
         let mut fields = line.splitn(3, '\t');
         let (start, name) = (fields.next()?.parse().ok()?, fields.next()?.into());
         let facts = fields.next()?;
-        // A line cut short would spoil the whole list for the page.
-        let count = |c: char| facts.matches(c).count();
-        let whole = facts.ends_with('}') && count('{') == count('}') && count('[') == count(']');
-        whole.then(|| Self {
+        (facts.ends_with('}') && json::is_whole(facts)).then(|| Self {
             start,
             name,
             facts: facts.into(),

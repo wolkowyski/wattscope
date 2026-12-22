@@ -16,6 +16,7 @@ function render() {
     if (s) { renderSession(s); renderRecords(s); }
   } else {
     renderPlate(s);
+    renderTrial();
     renderPhone();
     renderData();
     if (s && !remote) renderEvery(s);
@@ -72,6 +73,7 @@ function connect() {
   });
   events.addEventListener("sessions", (e) => takeSessions(JSON.parse(e.data)));
   events.addEventListener("alerts", (e) => takeAlerts(JSON.parse(e.data)));
+  events.addEventListener("trial", (e) => takeTrials(JSON.parse(e.data)));
   events.addEventListener("detail", (e) => { detail = JSON.parse(e.data); }); // drawn with its sample
   events.onmessage = (e) => {
     const s = JSON.parse(e.data);

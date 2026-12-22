@@ -20,6 +20,7 @@ mod http;
 mod inventory;
 mod json;
 mod lang;
+mod load;
 mod peaks;
 mod plug;
 mod programs;
@@ -29,6 +30,7 @@ mod session;
 mod sources;
 mod tray;
 mod trend;
+mod trial;
 mod win;
 
 use std::net::{SocketAddr, TcpListener};

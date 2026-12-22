@@ -9,7 +9,7 @@ use windows_sys::Wdk::Graphics::Direct3D::{
     D3DKMTQueryAdapterInfo, KMTQAITYPE_ADAPTERPERFDATA, KMTQAITYPE_ADAPTERREGISTRYINFO,
     KMTQAITYPE_GETSEGMENTSIZE, KMTQAITYPE_NODEPERFDATA, KMTQUERYADAPTERINFOTYPE,
 };
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE, LUID};
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
@@ -347,6 +347,7 @@ pub struct Adapter {
     pub name: String,
     pub dedicated_bytes: u64,
     pub shared_bytes: u64,
+    pub id: LUID,
     /// How the performance counters name it.
     luid: String,
 }
@@ -420,6 +421,7 @@ pub fn dedicated_gpus() -> Vec<Adapter> {
                 name: from_wide(&registry.AdapterString),
                 dedicated_bytes: memory.DedicatedVideoMemorySize,
                 shared_bytes: memory.SharedSystemMemorySize,
+                id: info.AdapterLuid,
                 luid: format!(
                     "luid_0x{:08x}_0x{:08x}",
                     info.AdapterLuid.HighPart, info.AdapterLuid.LowPart

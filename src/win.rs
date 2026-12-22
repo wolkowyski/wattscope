@@ -13,7 +13,9 @@ use windows_sys::Win32::System::Performance::{
     PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW, PdhGetRawCounterArrayW,
     PdhOpenQueryW,
 };
-use windows_sys::Win32::System::Power::{CallNtPowerInformation, SystemExecutionState};
+use windows_sys::Win32::System::Power::{
+    CallNtPowerInformation, GetSystemPowerStatus, SYSTEM_POWER_STATUS, SystemExecutionState,
+};
 use windows_sys::Win32::System::Registry::{
     HKEY, KEY_READ, REG_SZ, RRF_RT_REG_SZ, RegCloseKey, RegEnumValueW, RegGetValueW, RegOpenKeyExW,
 };
@@ -121,6 +123,12 @@ pub fn is_alone(after: Duration) -> bool {
     let rc =
         unsafe { CallNtPowerInformation(SystemExecutionState, std::ptr::null(), 0, state, size) };
     rc == 0 && asked == 0
+}
+
+/// Whether it runs on a battery right now.
+pub fn on_battery() -> bool {
+    let mut status = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut status) != 0 && status.ACLineStatus == 0 }
 }
 
 /// Reads a string value from the registry.

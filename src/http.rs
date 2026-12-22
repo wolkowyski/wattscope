@@ -37,6 +37,7 @@ const APP_JS: &str = concat!(
     include_str!("../web/settings.js"),
     include_str!("../web/data.js"),
     include_str!("../web/alerts.js"),
+    include_str!("../web/trial.js"),
     include_str!("../web/live.js"),
 );
 /// Path, type and content of what the page is made of.
@@ -283,6 +284,7 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
             hub.try_notice();
             respond(&mut stream, "200 OK", TEXT, "")
         }
+        ("POST", "/trial") => answer(&mut stream, hub.trial(&request.body)),
         ("POST", "/programs/forget") => answer(&mut stream, hub.forget_programs()),
         ("GET", path) if path.starts_with(PROGRAMS) => {
             let json = programs_json(hub, path);

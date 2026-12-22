@@ -25,6 +25,12 @@ pub fn number(value: Option<f64>, decimals: usize) -> String {
         .map_or("null".into(), |v| format!("{v:.decimals$}"))
 }
 
+/// Whether everything that opens closes. A line of a file cut short would spoil a whole answer.
+pub fn is_whole(text: &str) -> bool {
+    let count = |c: char| text.matches(c).count();
+    count('{') == count('}') && count('[') == count(']')
+}
+
 pub fn list(items: impl Iterator<Item = String>) -> String {
     format!("[{}]", items.collect::<Vec<_>>().join(","))
 }

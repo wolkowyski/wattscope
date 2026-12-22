@@ -87,7 +87,7 @@ const toneOf = (name) => getComputedStyle(view).getPropertyValue(name).trim();
 /* It draws while something moves: the fans, the lights, a hand or the colours. With another window
    in front, only when there is something new to show. */
 let looping = false, drawnAt = 0;
-const goesByItself = () => document.body.dataset.state === "live" && document.hasFocus() && !reducedMotion.matches;
+const goesByItself = () => document.body.dataset.state === "live" && document.hasFocus() && !reducedMotion.matches && !trials.running;
 function tick(now) {
   if (document.hidden || !onScreen.has("view")) { looping = false; return; }
   const busy = drag || scene.settling || scene.heating, going = busy || goesByItself(), passed = now - drawnAt;

@@ -8,6 +8,7 @@ use crate::history::{self, History};
 use crate::programs::{self, Programs};
 use crate::say;
 use crate::session;
+use crate::trial;
 
 const TITLE: &str = "wattscope backup 1";
 /// Before each file goes its name, on a line that none of them could have.
@@ -16,12 +17,13 @@ const MARK: &str = "## ";
 const REPLACED: &str = "bak";
 
 type IsWhole = fn(&str) -> bool;
-/// The history, the finished sessions and the programs, and what tells whether one of their lines
-/// is whole.
-const MEASURED: [(&str, IsWhole); 3] = [
+/// The history, the finished sessions, the programs and the tests, and what tells whether one of
+/// their lines is whole.
+const MEASURED: [(&str, IsWhole); 4] = [
     (history::FILE, History::is_line),
     (session::FINISHED, session::is_line),
     (programs::FILE, Programs::is_line),
+    (trial::FILE, trial::is_line),
 ];
 
 pub fn make(dir: &Path, config: &Config) -> String {
@@ -51,7 +53,8 @@ fn read(text: &str) -> Option<Parts<'_>> {
     };
     let config = Config::parse(part(config::FILE)?).ok()?;
     let files = MEASURED.into_iter().map(|(name, is_whole)| {
-        let content = part(name)?;
+        // One made before there were tests does not have them.
+        let content = part(name).or((name == trial::FILE).then_some(""))?;
         content.lines().all(is_whole).then_some((name, content))
     });
     Some((config, files.collect::<Option<_>>()?))
@@ -149,12 +152,14 @@ mod tests {
         restore(&dir, &text).unwrap();
         assert!(dir.join("history.bak").exists());
 
-        // Somebody who never used the programs nor the sessions has only the history.
+        // Somebody who never used the programs, the sessions nor the tests has only the history.
         forget(&dir).unwrap();
         std::fs::write(dir.join(history::FILE), old).unwrap();
         let text = make(&dir, &config);
         restore(&dir, &text).unwrap();
         assert_eq!(make(&dir, &config), text);
+        let older = text.replace("## trials.txt\n", ""); // from a version without tests
+        restore(&dir, &older).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -82,6 +82,11 @@
     <button type="button" id="told-close" data-en="Got it">Entendido</button>
   </div>
 
+  <div class="alert" id="trial-alert" role="status" hidden>
+    <p id="trial-alert-text"></p>
+    <button type="button" class="danger only-pc" data-trial-stop data-en="Stop">Parar</button>
+  </div>
+
   <div class="page" data-page="now">
     <section id="flow" class="sheet" aria-labelledby="flow-title">
       <div class="edge">
@@ -385,6 +390,7 @@
   <div class="page pc-grid" data-page="pc" hidden>
     <nav class="side" id="side" aria-label="Secciones de Tu PC" data-en-aria-label="Sections of Your PC">
       <a href="#plate" data-en="Its parts">Sus partes</a>
+      <a href="#trial" data-en="Guided test">Prueba guiada</a>
       <a href="#price" class="only-pc" data-en="Price of electricity">Precio de la luz</a>
       <a href="#setup" class="only-pc" data-en="Settings">Configuración</a>
       <a href="#cooling-field" class="only-pc sub" data-en="Case and fans">Gabinete y ventiladores</a>
@@ -400,6 +406,41 @@
         <div class="plate">
           <h2 id="plate-title"></h2>
           <dl id="plate-parts"></dl>
+        </div>
+      </section>
+
+      <section id="trial" aria-labelledby="trial-title">
+        <div class="title"><h2 id="trial-title" data-en="Guided test">Prueba guiada</h2></div>
+        <form class="card only-pc" id="trial-form" novalidate>
+          <p data-en="It makes the PC work in stages and measures each one: at rest, the processor at full work, the video card at full work and both together. It tells the real highest of your PC, whether the supply has room to spare and whether the cooling copes.">Hace trabajar a la PC por etapas y mide cada una: en reposo, el procesador a fondo, la placa de video a fondo y las dos juntas. Sirve para saber el máximo real de tu PC, si a la fuente le sobra y si la refrigeración alcanza.</p>
+          <div class="fields">
+            <label class="field"><span data-en="How long">Cuánto dura</span><select id="trial-seconds"></select></label>
+            <label class="field"><span data-en="Stop if the processor gets to (°C)">Cortar si el procesador llega a (°C)</span><input id="trial-cpu" type="number" min="60" max="100" step="1" inputmode="numeric" value="95"></label>
+            <label class="field"><span data-en="Stop if the video card gets to (°C)">Cortar si la placa de video llega a (°C)</span><input id="trial-gpu" type="number" min="60" max="100" step="1" inputmode="numeric" value="85"></label>
+          </div>
+          <p class="note" id="trial-note"></p>
+          <p class="save"><button type="submit" class="primary" id="trial-go" data-en="Start the test">Empezar la prueba</button></p>
+          <p class="set-status" id="trial-status" role="status"></p>
+        </form>
+        <div class="card" id="trial-run" hidden>
+          <div class="trial-now">
+            <div><h3 id="trial-stage" role="status"></h3><p id="trial-left"></p></div>
+            <p class="fig" id="trial-watts"></p>
+            <button type="button" class="danger only-pc" data-trial-stop data-en="Stop">Parar</button>
+          </div>
+          <ol class="trial-plan" id="trial-plan"></ol>
+          <div class="gauges" id="trial-heat"></div>
+        </div>
+        <div id="trial-result" hidden>
+          <div class="log-title">
+            <h3 id="trial-when"></h3>
+            <label class="versus-pick" id="trial-versus-field"><span data-en="Compare with">Comparar con</span> <select id="trial-versus"></select></label>
+          </div>
+          <p class="plain" id="trial-end"></p>
+          <div class="slides" id="trial-box">
+            <table class="programs"><thead><tr id="trial-head"></tr></thead><tbody id="trial-rows"></tbody></table>
+          </div>
+          <ul class="findings" id="trial-says"></ul>
         </div>
       </section>
 

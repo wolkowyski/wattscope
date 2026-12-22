@@ -18,6 +18,7 @@ use crate::history::{Energy, History};
 use crate::inventory::{Adapter, Disk, Smbios, cpu_name, dedicated_gpus, disks, smbios};
 use crate::json;
 use crate::lang;
+use crate::load::Load;
 use crate::plug;
 use crate::programs::{self, Programs};
 use crate::psu::{Psu, Source, TIERS, loss_of_unknown};
@@ -28,7 +29,8 @@ use crate::sources::{
     CpuEnergyMeter, CpuReading, DiskActivity, Hwinfo, HwinfoReading, HwinfoState, Nvml,
 };
 use crate::trend::Watts;
-use crate::win::{clock_skew, country, is_alone, start_of_month};
+use crate::trial::{Seen, Trials};
+use crate::win::{clock_skew, country, is_alone, on_battery, start_of_month};
 
 const SAMPLES: usize = 300;
 /// The shortest time between two readings: rates mean nothing over less.
@@ -451,6 +453,12 @@ struct State {
     alerts: (u64, Alerts),
     /// Waiting for the tray icon to show them.
     notices: VecDeque<Notice>,
+    /// The guided tests, with the `seq` of their latest news.
+    trials: (u64, Trials),
+    /// The latest reading, as the tests need it.
+    seen: Seen,
+    /// There is a video card to test.
+    has_gpu: bool,
     /// Latest smart plug reading and when it arrived.
     outlet: Option<(f64, Instant)>,
     plug_error: Option<String>,
@@ -516,6 +524,9 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
             usual,
             alerts: (0, Alerts::default()),
             notices: VecDeque::new(),
+            trials: (1, Trials::load(&data_dir)),
+            seen: Seen::default(),
+            has_gpu: false,
             outlet: None,
             plug_error: None,
             watts: 0.0,
@@ -562,6 +573,28 @@ impl Hub {
     pub fn try_notice(&self) {
         let mut s = self.state.lock().unwrap();
         s.notices.push_back(alerts::sample());
+    }
+
+    /// `start` with its values in the next lines, or `stop`.
+    pub fn trial(&self, order: &str) -> Result<(), String> {
+        let mut s = self.state.lock().unwrap();
+        let s = &mut *s;
+        if let Some(values) = order.strip_prefix("start\n") {
+            if on_battery() {
+                return Err(say!(
+                    "Enchufá la notebook: con batería usa menos y la prueba no serviría.",
+                    "Plug the laptop in: on battery it uses less and the test would be of no use."
+                ));
+            }
+            s.trials.1.start(values, s.has_gpu, &s.seen)?;
+        } else {
+            s.trials.1.stop();
+        }
+        // The next reading brings the news, right away.
+        s.trials.0 = s.seq + 1;
+        s.config_version += 1;
+        self.saved.notify_all();
+        Ok(())
     }
 
     pub fn programs_json(&self, from: u64, to: u64) -> String {
@@ -654,6 +687,7 @@ impl Hub {
         // Even if it failed, the files are what counts from now on.
         s.history = load_history(&self.data_dir);
         s.programs = load_programs(&self.data_dir);
+        s.trials = (s.seq + 1, Trials::load(&self.data_dir));
         s.history_edition += 1;
         s.sessions
             .1
@@ -719,6 +753,10 @@ impl Hub {
         if s.alerts.0 > sent {
             events += &format!("event: alerts\ndata: {}\n\n", s.alerts.1.json());
         }
+        if s.trials.0 > sent {
+            let trials = s.trials.1.json(unix_time().as_secs());
+            events += &format!("event: trial\ndata: {trials}\n\n");
+        }
         if s.detail.0 > sent {
             events += &format!("event: detail\ndata: {}\n\n", s.detail.1);
         }
@@ -734,6 +772,9 @@ fn sampler(hub: &Hub) {
     let mut seen_version = None;
     let mut last_tick: Option<Instant> = None;
     let mut running: Option<(Running, Option<Instant>)> = None;
+    let mut load: Option<Load> = None;
+    let cards: Vec<_> = sensors.adapters.iter().flatten().map(|a| a.id).collect();
+    hub.state.lock().unwrap().has_gpu = !cards.is_empty();
     std::thread::sleep(TICK); // the first rate needs one interval
     loop {
         let tick = Instant::now();
@@ -794,9 +835,24 @@ fn sampler(hub: &Hub) {
         let known = elapsed.filter(|e| *e <= MAX_GAP.max(3 * config.every()));
 
         let now = unix_time();
-        let alone = is_alone(LEFT_ALONE);
+        let alone = load.is_none() && is_alone(LEFT_ALONE);
         let mut guard = hub.state.lock().unwrap();
         let s = &mut *guard;
+        let used = reading.groups(total, plug);
+        s.seen = Seen {
+            now: now.as_secs(),
+            watts: best,
+            total,
+            outlet: plug.map(Range::exact).or(balance.outlet),
+            parts: [used[0], used[1]],
+            heat,
+            failed: load.as_ref().is_some_and(Load::failed),
+        };
+        let testing = s.trials.1.is_running();
+        s.trials.1.follow(&s.seen);
+        if testing {
+            s.trials.0 = s.seq + 1;
+        }
         if let Some(seconds) = known.map(|e| e.as_secs_f64()) {
             let groups = reading.groups(total, plug);
             let energy = reading.energy(seconds, &groups, &balance, plug);
@@ -896,9 +952,24 @@ fn sampler(hub: &Hub) {
             s.samples.pop_front();
         }
         hub.updated.notify_all();
+        let work = s.trials.1.is_running().then(|| s.trials.1.wants());
+        drop(guard);
 
+        // During a test, what has to work until the next reading, which does not wait.
+        let every = match work {
+            Some([cpu, gpu]) => {
+                let load = load.get_or_insert_with(|| Load::new(&cards));
+                load.keep(cpu, gpu);
+                TICK
+            }
+            None => {
+                load = None;
+                config.every()
+            }
+        };
         // Until the next reading, or until the settings change.
-        let wait = config.every().saturating_sub(tick.elapsed());
+        let wait = every.saturating_sub(tick.elapsed());
+        let guard = hub.state.lock().unwrap();
         let same = |s: &mut State| s.config_version == version;
         drop(hub.saved.wait_timeout_while(guard, wait, same).unwrap());
         std::thread::sleep(TICK.saturating_sub(tick.elapsed()));

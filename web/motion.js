@@ -12,7 +12,7 @@ function moveDisc(seconds) {
 setInterval(() => {
   const now = performance.now(), seconds = Math.min(now - lastFrame, 1000) / 1000;
   const live = document.body.dataset.state === "live" && !document.hidden && onScreen.size > 0;
-  const smooth = live && document.hasFocus() && !reducedMotion.matches;
+  const smooth = live && document.hasFocus() && !reducedMotion.matches && !trials.running; // the test measures the PC, not this
   if (!smooth && (now - lastFrame < 1000 || !live)) return; // the disc still steps every second
   lastFrame = now;
   if (onScreen.has("meter")) moveDisc(seconds);
@@ -37,7 +37,7 @@ const onScreen = new Set(); // what does not show does not move either
 const watcher = new IntersectionObserver((entries) => {
   for (const { target, isIntersecting } of entries) onScreen[isIntersecting ? "add" : "delete"](target.id);
 });
-for (const id of ["diagram", "view", "panel", "meter", "phone"]) watcher.observe($(id));
+for (const id of ["diagram", "view", "panel", "meter", "phone", "trial"]) watcher.observe($(id));
 
 /* ---------- relief map ---------- */
 // Contour lines that a shader draws. Without WebGL, or if it would run on the processor, there are
