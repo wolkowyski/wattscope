@@ -16,7 +16,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | Principio | Consecuencia concreta |
 |---|---|
 | Nada inventado | Lo que no tiene sensor se muestra como un rango con ≈, calculado con datos publicados o declarados por la propia parte. Nunca entra en el historial. |
-| Liviano | Un ejecutable, una sola dependencia de Rust, una lectura por segundo, menos de 1 % de CPU y unos 20 MB de RAM. |
+| Liviano | Un ejecutable, una sola dependencia de Rust, una lectura por segundo o menos, menos de 1 % de un núcleo y unos 35 MB de RAM. |
 | Sin administrador | Solo interfaces que Windows y los drivers ya exponen. Los programas de terceros son opcionales. |
 | Local | Sin nube, cuentas ni telemetría. El servidor escucha únicamente en `127.0.0.1`. |
 | Degradar sin romper | Si falta una fuente se usa la siguiente; si no hay más, se estima; si tampoco hay con qué, «Sin sensor». |
@@ -28,7 +28,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 ```
 ┌──────────────── wattscope.exe (proceso del usuario) ────────────────┐
 │                                                                      │
-│  fuentes ──► recolector (1 Hz) ──► historial en disco                │
+│  fuentes ──► recolector (1 a 10 s) ──► historial en disco            │
 │  Energy Meter, NVML,     │                                           │
 │  HWiNFO, enchufe         ├──► servidor local ──► página (navegador)  │
 │                          └──► ícono en la bandeja                    │
@@ -37,8 +37,8 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 
 | Módulo | Responsabilidad |
 |---|---|
-| `main` | Arranque, puerto, una sola instancia, subcomando `diagnose` |
-| `collector` | Lee todo una vez por segundo, arma el balance y guarda las últimas muestras |
+| `main` | Arranque, puerto, una sola instancia, reemplazo de una versión anterior, subcomando `diagnose` |
+| `collector` | Lee todo cada 1 a 10 segundos, arma el balance y guarda las últimas muestras |
 | `sources` | Energy Meter, NVML, actividad de discos y memoria compartida de HWiNFO |
 | `plug` | Enchufes Shelly y Tasmota por HTTP |
 | `inventory` | Qué componentes tiene la PC |
@@ -46,6 +46,8 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `psu` | Lista de fuentes de alimentación y lo que pierden |
 | `detail` | Uso, frecuencias y temperaturas; solo se lee con la página abierta |
 | `config`, `history` | Los dos archivos que se guardan |
+| `trend`, `peaks` | Las últimas 24 horas para el gráfico y los máximos de cada parte, en memoria |
+| `lang` | Idioma del ícono, los avisos y los errores |
 | `http` | Página, flujo en vivo, historial, lista de fuentes, configuración e informe |
 | `tray` | Ícono, menú e inicio con Windows |
 | `win` | Ayudas comunes para llamar a Windows |
@@ -64,7 +66,7 @@ Cada componente usa la primera fuente disponible:
 | Otra GPU | — | — | % de su límite según Windows × límite que carga el usuario, ±10 % |
 | RAM | HWiNFO (DDR5) | Canal DRAM de Energy Meter | Por tipo y tamaño de cada módulo |
 | Discos | — | — | Entre lo que declara para dormir y para trabajar, según su actividad |
-| Ventiladores | — | — | Cubo de la velocidad que informa HWiNFO; sin él, 1 a 6 ventiladores |
+| Ventiladores | — | — | Cubo de la velocidad que informa HWiNFO × cuántos hay en cada conector, más las luces y la bomba; sin datos, 1 a 6 ventiladores |
 | Placa madre | — | — | Mediciones publicadas + 5 a 15 % del consumo de la CPU |
 | Total en el enchufe | Shelly o Tasmota | — | Suma de todo + pérdidas de la fuente |
 
@@ -79,7 +81,7 @@ El uso, las frecuencias y las temperaturas se leen únicamente mientras hay una 
 ### 4.2 Estimaciones y total
 
 - **Siempre un rango.** Un único número daría una precisión que no existe. El ancho sale de los datos: se achica al elegir la fuente o al abrir HWiNFO.
-- **Sirve para cualquier marca.** No se pregunta el modelo de los ventiladores ni de la placa madre: el rango cubre los modelos comunes.
+- **Sirve para cualquier marca.** No se pregunta el modelo de los ventiladores ni de la placa madre: el rango cubre los modelos comunes. Sí se puede cargar cuántos hay, porque la placa solo ve conectores: en la PC de desarrollo, HWiNFO muestra 4 y los ventiladores son 14.
 - **Con enchufe inteligente** el total es una medición. La diferencia con los sensores muestra cuánto usan en conjunto las partes sin sensor.
 - **Pérdida de la fuente:** hay tres niveles de precisión: el modelo exacto (lista de 80 PLUS o ficha del fabricante), la certificación (lo que hace el 80 % de las fuentes de esa categoría) o ninguna. Se interpolan las pérdidas en watts y no la eficiencia, porque crecen casi en línea recta.
 - **Notebooks:** no hay total. La pantalla usa una parte grande y no hay datos para estimarla.
@@ -89,9 +91,11 @@ El uso, las frecuencias y las temperaturas se leen únicamente mientras hay una 
 
 Energy Meter entrega la energía consumida entre dos lecturas dividida por el tiempo, así que no se pierden picos. Los intervalos de más de 10 s (suspensión) no suman nada.
 
-El historial acumula lo medido: el enchufe si responde, y si no la suma de sensores, **sin** nada estimado. Se guarda en `history.csv`, una línea cada 5 minutos y otra al salir o apagar la PC. Un cierre forzado pierde como mucho esos 5 minutos.
+El historial acumula lo medido: el enchufe si responde, y si no la suma de sensores, **sin** nada estimado. Se guarda en `history.csv`, una línea cada 5 minutos y otra al salir o apagar la PC. Un cierre forzado pierde como mucho esos 5 minutos. Cada línea lleva también los watts promedio de cada grupo, solo para dibujar.
 
-**Por qué texto y no SQLite:** solo se guarda energía por hora, son unos 3 MB por año, no suma dependencias y casi no escribe en disco.
+**El gráfico de 24 horas** sale de la memoria, con un punto cada 10 segundos (unos 400 KB). Después de reiniciar, lo anterior vuelve desde el archivo con un punto cada 5 minutos. El servidor agrupa los puntos para que nunca viajen más de unos 360, y como un promedio esconde los picos, cada uno lleva además su mínimo y su máximo.
+
+**Por qué texto y no SQLite:** solo se guarda energía por hora, son unos 5 MB por año, no suma dependencias y casi no escribe en disco.
 
 ### 4.4 Proceso, bandeja y página
 
@@ -99,7 +103,7 @@ El historial acumula lo medido: el enchufe si responde, y si no la suma de senso
 - **Página en el navegador, no ventana propia.** Tauri o Electron agregan peso y un paso de compilación para mostrar lo mismo.
 - **HTML, CSS y JavaScript sin framework.** Es una sola pantalla. Se incluye en el ejecutable y no carga nada de internet.
 - **Server-Sent Events y no WebSocket.** Los datos van en un solo sentido y el navegador reconecta solo.
-- **Una instancia.** Al abrirlo de nuevo se reconoce al que ya está corriendo y se abre su página. Usa el primer puerto libre entre 8787 y 8796.
+- **Una instancia.** Al abrirlo de nuevo se reconoce al que ya está corriendo y se abre su página. Usa el primer puerto libre entre 8787 y 8796. Si el que corre es de una versión anterior, le pide que guarde y se cierre, y toma su lugar: si no, abrir una descarga nueva mostraría la página vieja.
 - **Inicio con Windows:** apagado por defecto; escribe un valor en `HKCU\...\Run` solo cuando el usuario lo elige.
 
 ### 4.5 La página no debe ensuciar la medición
@@ -111,10 +115,14 @@ Las animaciones comparten un reloj de 12 cuadros por segundo. Se detienen si la 
 Es un SVG, sin bibliotecas ni WebGL. La vista no tiene perspectiva, como en un plano, y por eso cada cara de una caja es un dibujo plano que pasa por una sola matriz: las líneas quedan nítidas, y pasar el mouse o hacer clic funcionan solos. Se vuelve a calcular únicamente al girarla o separar las piezas; en reposo solo giran los ventiladores.
 
 - **Qué va adelante:** entre dos cajas que no se tocan siempre hay un espacio en algún eje, y ese eje dice cuál puede tapar a la otra. Con eso se ordenan de atrás hacia adelante.
-- **Qué es real:** cuántas partes hay y de qué tipo, las ranuras de la RAM, cada núcleo y lo que indica el color. El gabinete, el cooler y el lugar de lo demás son de ejemplo, y la página lo aclara. Sin HWiNFO, los ventiladores se dibujan punteados y quietos.
+- **Qué es real:** cuántas partes hay y de qué tipo, las ranuras de la RAM, cada núcleo y lo que indica el color. El gabinete, el cooler y los ventiladores se dibujan como los carga el usuario; el lugar de lo demás es de ejemplo, y la página lo aclara. Si nadie dijo qué ventiladores hay, se dibujan tres de ejemplo, punteados y quietos.
 - **Color:** una sola escala, de frío a caliente, para los watts, la temperatura o el uso. Lo que no tiene ese dato queda sin relleno.
 
-### 4.7 Seguridad
+### 4.7 Dos idiomas
+
+Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, inglés)` en la página, el atributo `data-en` en lo fijo y `say!` en Rust. No hay archivos de traducción que se desincronicen. La primera vez decide el navegador, que suele saber mejor que Windows en qué idioma lee cada uno, y queda guardado con el resto de la configuración.
+
+### 4.8 Seguridad
 
 - Solo escucha en `127.0.0.1`. Rechaza pedidos con un `Host` u `Origin` ajeno, porque cualquier página abierta en el navegador puede llamar a esa dirección.
 - Content-Security-Policy sin recursos externos; los nombres de dispositivos se insertan como texto, nunca como HTML.
@@ -140,7 +148,6 @@ Es un SVG, sin bibliotecas ni WebGL. La vista no tiene perspectiva, como en un p
 
 ## 6. Próximos pasos posibles
 
-1. Gráfico de más de 5 minutos, frecuencia de lectura configurable, inglés y menú.
-2. GPU AMD medida con ADLX, e investigar el equivalente de Intel.
-3. En notebooks, el total con la descarga de la batería que informa Windows.
-4. Acceso desde el celular en la red local, apagado por defecto y con clave.
+1. GPU AMD medida con ADLX, e investigar el equivalente de Intel.
+2. En notebooks, el total con la descarga de la batería que informa Windows.
+3. Acceso desde el celular en la red local, apagado por defecto y con clave.

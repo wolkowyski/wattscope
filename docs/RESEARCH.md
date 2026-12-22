@@ -45,11 +45,13 @@ Percentiles 10 y 90 de cada certificación, en porcentaje. Son los que usa el pr
 | SSD SATA | 0,05–1 W en reposo, 1–4 W trabajando | [AnandTech](https://www.anandtech.com/show/12408/the-samsung-860-evo-m2-2tb-ssd-review/8) midió unos 2 W como máximo en un 860 EVO; margen propio hacia arriba |
 | HDD | 0,7–6 W en reposo, hasta 9 W trabajando | [Elektroda](https://www.elektroda.com/news/news3004159.html) midió 0,9 W detenido, 3,4 W girando y 4,6 W buscando en un WD Red de 1 TB; margen propio para modelos más rápidos |
 | Ventilador | 0,07 a 0,35 W × (RPM ÷ 1000)³, más hasta 0,5 W | Cubre [Arctic P12 Max](https://www.ocinside.de/review/arctic_p12_max/2/) (3,48 W a 3300 RPM), [P12 Slim](https://ocinside.de/review/arctic_p12_slim_pwm_pst/2) (1,44 W a 2100) y [Noctua NF-P12 redux-1300](https://noctua.at/en/nf-p12-redux-1300-pwm/specification) (0,6 W máximo) |
+| Bomba de refrigeración líquida | 1–4,5 W | Máximos declarados: 3,48 W la [DeepCool LQ360](https://www.deepcool.com/products/Cooling/cpuliquidcoolers/LQ360-ULTRA-WH-360mm-Dashboard-Display-Liquid-Cooler/2026/21199.shtml), 3,6 a 3,96 W la [MSI A12 360](https://www.msi.com/Liquid-Cooling/MAG-CORELIQUID-A12-360/Specification) y 4,08 W la [MSI P240](https://us.msi.com/Liquid-Cooling/MAG-CORELIQUID-P240/Specification). El mínimo es un criterio propio para una bomba a baja velocidad |
+| Luces de un ventilador | 0,2–2,5 W | Máximos declarados, con todo en blanco: 1,55 W el [Thermaltake CT120](https://www.ocinside.de/review/thermaltake_ct120_argb/2/), 1,8 W el [SilverStone AB120RW](https://www.mightyape.com.au/product/120mm-silverstone-air-blazer-120rw-argb-fan-white/35597890) y 2,5 W el [NZXT F120U](https://nzxt.com/en-intl/products/f120u?market=intl). El mínimo es un criterio propio para un color tenue |
 | Placa madre | 8–20 W + 5–15 % de la CPU | [HWCooling](https://www.hwcooling.net/en/msi-b650-gaming-plus-wifi-axe-for-expensive-and-weak-boards-review/4/) da 15–25 W por el conector de 24 pines con la GPU en reposo, que incluyen RAM, SSD y ventiladores; acá esas partes se restan. La pérdida del regulador de la CPU, de 7,4 W a 95 W y 11,4 W a 133 W, es de [Igor's Lab](https://www.igorslab.de/en/amds-b550-at-maximum-gigabyte-b550-vision-d-in-review-something-special-but-also-good-different/3/) |
 | Módulo de RAM | 0,7 W a 3 W por cada 8 GB, con tope de 5 W | En la PC de prueba, dos DDR5 usan 0,8 y 1,1 W en reposo. [Crucial](https://eu.crucial.com/eur/en/how-much-power-does-memory-use) recomienda calcular 3 W cada 8 GB y 5 W por módulo |
 | GPU que no es NVIDIA | ±10 % | Contra una NVIDIA, el porcentaje de Windows quedó dentro del 5 % |
 
-Los números de AnandTech, Elektroda, Noctua, Igor's Lab y Crucial se tomaron de los resúmenes de un buscador: sus páginas no se pudieron abrir para confirmarlos.
+Los números de AnandTech, Elektroda, Noctua, Igor's Lab, Crucial, las bombas y las luces se tomaron de los resúmenes de un buscador: sus páginas no se abrieron para confirmarlos.
 
 ## Fuentes evaluadas
 
@@ -123,7 +125,7 @@ Las lecturas no son simultáneas. Sirve como respaldo para placas sin librería 
 |---|---|---|
 | HWiNFO | 0,67 % | 67 MB |
 | LibreHardwareMonitor | 0,32 % | 53 MB |
-| **wattscope** | < 1 % de un núcleo | 20 MB (17 MB son `nvml.dll`) |
+| **wattscope 0.4** con la página abierta | 0,4 % de un núcleo | 34 MB (17 MB son `nvml.dll`) |
 
 ### Efecto de la página en la medición
 
