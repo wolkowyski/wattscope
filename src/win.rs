@@ -13,6 +13,7 @@ use windows_sys::Win32::System::Performance::{
 use windows_sys::Win32::System::Registry::{
     HKEY, KEY_READ, REG_SZ, RRF_RT_REG_SZ, RegCloseKey, RegEnumValueW, RegGetValueW, RegOpenKeyExW,
 };
+use windows_sys::Win32::System::Time::{GetTimeZoneInformation, TIME_ZONE_INFORMATION};
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -43,6 +44,19 @@ pub fn random<const N: usize>() -> [u8; N] {
     };
     assert_eq!(status, 0, "Windows gave no random bytes");
     bytes
+}
+
+/// How far the clocks of this time zone are from a whole hour of Greenwich, in seconds: 0 almost
+/// everywhere, and half an hour in places like India.
+pub fn clock_skew() -> u64 {
+    let mut zone: TIME_ZONE_INFORMATION = unsafe { std::mem::zeroed() };
+    let season = match unsafe { GetTimeZoneInformation(&mut zone) } {
+        1 => zone.StandardBias,
+        2 => zone.DaylightBias,
+        _ => 0,
+    };
+    // The bias is what has to be added to the local time to get the one of Greenwich, in minutes.
+    u64::from((-(zone.Bias + season)).rem_euclid(60).unsigned_abs()) * 60
 }
 
 /// Reads a string value from the registry.

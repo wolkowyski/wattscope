@@ -29,6 +29,7 @@ function connect() {
   events = new EventSource("/events");
   events.onopen = () => {
     samples = []; // the collector sends its recent samples again on every connection
+    savedAt = null;
     loadHistory();
     loadTrend();
   };
@@ -46,11 +47,11 @@ function connect() {
     }
     meta = fresh;
     setText($("version"), meta.version);
-    renderRate();
+    takeRates();
     renderForm();
     if (!remote && meta.config.phone) askDoor();
   });
-  events.addEventListener("session", (e) => { session = JSON.parse(e.data); });
+  events.addEventListener("sessions", (e) => takeSessions(JSON.parse(e.data)));
   events.addEventListener("detail", (e) => { detail = JSON.parse(e.data); }); // drawn with its sample
   events.onmessage = (e) => {
     const s = JSON.parse(e.data);

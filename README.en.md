@@ -58,6 +58,6 @@ The **Phone** section turns on the access from a phone, which is off by default.
 
 ## Development
 
-With [Rust](https://rustup.rs) installed: `cargo run --release`, and `cargo test` and `node --test web/pc.test.js web/page.test.js` for the tests. The [architecture](docs/ARCHITECTURE.md) and the [measurements and sources](docs/RESEARCH.md) are documented in Spanish.
+With [Rust](https://rustup.rs) installed: `cargo run --release`, and `cargo test` and `node --test web/ledger.test.js web/pc.test.js web/page.test.js` for the tests. The [architecture](docs/ARCHITECTURE.md) and the [measurements and sources](docs/RESEARCH.md) are documented in Spanish.
 
 [MIT](LICENSE) license.

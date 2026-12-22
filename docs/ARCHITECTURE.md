@@ -15,7 +15,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 
 | Principio | Consecuencia concreta |
 |---|---|
-| Nada inventado | Lo que no tiene sensor se muestra como un rango con ≈, calculado con datos publicados o declarados por la propia parte. Nunca entra en el historial. |
+| Nada inventado | Lo que no tiene sensor se muestra como un rango con ≈, calculado con datos publicados o declarados por la propia parte. El historial lo guarda separado de lo medido. |
 | Liviano | Un ejecutable, una sola dependencia de Rust, una lectura por segundo o menos, menos de 1 % de un núcleo y unos 35 MB de RAM. |
 | Sin administrador | Solo interfaces que Windows y los drivers ya exponen. Los programas de terceros son opcionales. La única excepción es dejar pasar al celular por el firewall, que se pide aparte y solo si el usuario lo quiere. |
 | Local | Sin nube, cuentas ni telemetría. El servidor escucha únicamente en `127.0.0.1`, salvo que el usuario deje entrar a su celular. |
@@ -47,7 +47,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `detail` | Uso, frecuencias y temperaturas; solo se lee con la página abierta |
 | `config`, `history` | La configuración y el historial, en disco |
 | `trend`, `peaks` | Las últimas 24 horas para el gráfico y los máximos de cada parte, en memoria |
-| `session` | Principio, fin, energía y máximos de la sesión que mide el usuario |
+| `session` | Principio, fin, energía y máximos de cada sesión que mide el usuario |
 | `lang` | Idioma del ícono, los avisos y los errores |
 | `http` | Página, flujo en vivo, historial, lista de fuentes, configuración e informe; y la puerta de solo lectura para celulares |
 | `tray` | Ícono, menú e inicio con Windows |
@@ -57,6 +57,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `web/boot.js` | Tema e idioma, antes de que se dibuje nada |
 | `web/base.js`, `web/live.js` | Lo que usan todos los demás, y la conexión con el recolector |
 | `web/diagram.js`, `web/energy.js`, `web/chart.js`, `web/parts.js`, `web/scene.js`, `web/settings.js` | Una sección de la página cada uno |
+| `web/ledger.js` | Las cuentas del historial: qué suma cada período y cuánto costó. No toca la página, así que tiene sus propias pruebas |
 | `web/motion.js` | El reloj de las animaciones y el relieve del fondo |
 | `web/pc.js` | La PC en 3D: dónde va cada pieza y cómo se dibuja |
 | `web/pair.html`, `web/pair.js` | Lo que ve un celular hasta que muestra su clave |
@@ -70,7 +71,7 @@ Cada componente usa la primera fuente disponible:
 | Componente | 1.ª | 2.ª | Si no hay sensor |
 |---|---|---|---|
 | CPU | Energy Meter de Windows | HWiNFO | «Sin sensor» |
-| GPU NVIDIA | NVML, del driver | — | «Sin sensor» |
+| GPU NVIDIA | NVML, del driver (potencia y contador de energía) | — | «Sin sensor» |
 | Otra GPU | — | — | % de su límite según Windows × límite que carga el usuario, ±10 % |
 | RAM | HWiNFO (DDR5) | Canal DRAM de Energy Meter | Por tipo y tamaño de cada módulo |
 | Discos | — | — | Entre lo que declara para dormir y para trabajar, según su actividad |
@@ -99,11 +100,17 @@ El uso, las frecuencias y las temperaturas se leen únicamente mientras hay una 
 
 Energy Meter entrega la energía consumida entre dos lecturas dividida por el tiempo, así que no se pierden picos. Los intervalos de más de 10 s (suspensión) no suman nada.
 
-El historial acumula lo medido: el enchufe si responde, y si no la suma de sensores, **sin** nada estimado. Se guarda en `history.csv`, una línea cada 5 minutos y otra al salir o apagar la PC. Un cierre forzado pierde como mucho esos 5 minutos. Cada línea lleva también los watts promedio de cada grupo, solo para dibujar.
+**La GPU** informa el promedio del último segundo desde la serie 30, así que con una lectura por segundo no se pierde nada. Con lecturas más espaciadas, o en una placa anterior, que da un valor instantáneo, el historial usa el contador de energía del driver. No se usa siempre porque no es más exacto: sobre el mismo tiempo da alrededor de 2 % menos que las lecturas, y no hay forma de saber cuál de los dos acierta.
+
+El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y si no la suma de sensores) y el rango estimado de lo que salió del enchufe. Los períodos anteriores a la versión 0.7 no tienen ese rango, así que de ellos se muestra solo el mínimo. Está en `history.csv`, una línea cada 5 minutos y otra al salir o apagar la PC. Un cierre forzado pierde como mucho esos 5 minutos. Cada línea lleva también los watts promedio de cada grupo.
+
+**Las horas siguen al reloj local.** En países como la India la hora local está corrida 30 minutos respecto de la universal; si se agruparan por esta, el día cortaría a las 0:30.
+
+**El precio tiene fecha.** Al cambiar lo que cuesta un kWh, lo gastado hasta ayer conserva el precio que tenía. Se guarda el precio actual y, de cada anterior, hasta qué día valió. La página multiplica: el recolector no sabe de plata.
 
 **El gráfico de 24 horas** sale de la memoria, con un punto cada 10 segundos (unos 400 KB). Después de reiniciar, lo anterior vuelve desde el archivo con un punto cada 5 minutos. El servidor agrupa los puntos para que nunca viajen más de unos 360, y como un promedio esconde los picos, cada uno lleva además su mínimo y su máximo.
 
-**La sesión** la guarda el recolector y no el navegador: así sigue con la página cerrada, y la PC y el celular ven la misma. Son dos marcas (hora y Wh acumulados) en `session.txt`, que solo se escribe al empezar y al terminar.
+**Las sesiones** las guarda el recolector y no el navegador: así siguen con la página cerrada, y la PC y el celular ven las mismas. La que está en curso es una marca (hora y energía acumulada) con sus máximos, en `session.txt`; se escribe al empezar, junto con cada línea del historial y al cerrar, para que tampoco se pierda si se apaga la PC. Las terminadas quedan en `sessions.txt`, una por línea.
 
 **Por qué texto y no SQLite:** solo se guarda energía por hora, son unos 5 MB por año, no suma dependencias y casi no escribe en disco.
 

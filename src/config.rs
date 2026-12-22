@@ -119,6 +119,15 @@ fn is_colour(text: &str) -> bool {
     digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// Like 2026-12-31. The page writes it from the calendar, and only the page reads it.
+fn is_day(text: &str) -> bool {
+    text.len() == 10
+        && text.bytes().enumerate().all(|(i, b)| match i {
+            4 | 7 => b == b'-',
+            _ => b.is_ascii_digit(),
+        })
+}
+
 /// What the page asks for instead of a key, to get a new one.
 const NEW_KEY: &str = "new";
 const KEY_LENGTH: usize = 16;
@@ -156,6 +165,8 @@ pub struct Config {
     pub lang: Option<Lang>,
     /// What one kWh costs, and in which currency: both only for the page.
     tariff: Option<f64>,
+    /// The former prices, each one with the first day when it was no longer valid.
+    old_tariffs: Vec<(String, f64)>,
     currency: Option<String>,
     /// The key that lets phones in. Without it, nothing outside this PC can connect.
     pub phone: Option<String>,
@@ -218,6 +229,15 @@ impl Config {
                     let name = say!("Tarifa", "Rate");
                     config.tariff = Some(number(name, 0.0, 1e6)?).filter(|t| *t > 0.0);
                 }
+                "old_tariffs" => {
+                    let price = |text: &str| text.parse().ok().filter(|p| (0.0..=1e6).contains(p));
+                    let each = |text: &str| {
+                        let (day, old) = text.split_once('|')?;
+                        Some((is_day(day).then(|| day.into())?, price(old)?))
+                    };
+                    let all = value.split(';').map(each).collect();
+                    config.old_tariffs = Option::ok_or_else(all, unknown)?;
+                }
                 "currency" => {
                     let valid = value.len() == 3 && value.bytes().all(|b| b.is_ascii_uppercase());
                     config.currency = Some(valid.then(|| value.into()).ok_or_else(unknown)?);
@@ -277,6 +297,7 @@ impl Config {
         let number = |v: Option<f64>| v.map_or(String::new(), |v| v.to_string());
         let fans: Vec<String> = self.fans.iter().map(FanGroup::text).collect();
         let looks = LOOKS.iter().map(|(name, _)| *name).zip(self.looks.clone());
+        let old_tariffs = self.old_tariffs.iter().map(|(day, p)| format!("{day}|{p}"));
         let rest = [
             (
                 "psu",
@@ -299,6 +320,7 @@ impl Config {
             ("every", self.every().as_secs().to_string()),
             ("lang", self.lang.map_or("", Lang::id).into()),
             ("tariff", number(self.tariff)),
+            ("old_tariffs", old_tariffs.collect::<Vec<_>>().join(";")),
             ("currency", self.currency.clone().unwrap_or_default()),
             ("phone", self.phone.clone().unwrap_or_default()),
         ];
@@ -349,7 +371,7 @@ mod tests {
     fn what_is_saved_reads_back_the_same() {
         let text = "psu=platinum\npsu_w=850\ngpu_w=\nplug=tasmota\nplug_ip=192.168.0.50\n\
                     cooler=water\nfans=System 1|3|top|1;System 1|2|rear|1;|6|side|0\n\
-                    every=5\nlang=en\ntariff=112.5\ncurrency=ARS\nphone=abcdefgh23456789\n\
+                    every=5\nlang=en\ntariff=112.5\nold_tariffs=2026-10-01|80;2026-12-01|98.5\ncurrency=ARS\nphone=abcdefgh23456789\n\
                     radiator=side\ncase=dual\nboard=matx\nskin=white\nlights=#2fa8ff\n";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.text(), text);
@@ -360,7 +382,7 @@ mod tests {
         assert_eq!(
             Config::default().text(),
             "psu=\npsu_w=\ngpu_w=\nplug=\nplug_ip=\n\
-             cooler=\nfans=\nevery=1\nlang=\ntariff=\ncurrency=\nphone=\n\
+             cooler=\nfans=\nevery=1\nlang=\ntariff=\nold_tariffs=\ncurrency=\nphone=\n\
              radiator=\ncase=\nboard=\nskin=\nlights=\n"
         );
     }
@@ -445,6 +467,8 @@ cooler=water"
             "lights=blue",
             "lights=#12345",
             "tariff=-1",
+            "old_tariffs=2026-12-1|80",
+            "old_tariffs=2026-12-01|-80",
             "currency=pesos",
             "phone=short",
             "phone=ABCDEFGH23456789",

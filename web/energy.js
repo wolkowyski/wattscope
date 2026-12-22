@@ -18,63 +18,102 @@ function setRegister(kwh) {
   $("register").setAttribute("aria-label", `${nf3.format(kwh)} kWh ${L("en total", "in total")}`);
 }
 
-/* ---------- energy, tariff & texts ---------- */
-let hourly = [];      // [unix hour, Wh] from the collector
-let hourlyAt = null;  // total_wh when they were fetched; what came later is added live
+/* ---------- history ---------- */
+// The hours come once, and each sample brings the one that is still being added up.
+const hours = new Map(); // each one as Ledger wants it, by its start
 async function loadHistory() {
+  const latest = Math.max(0, ...hours.keys()); // after losing the connection, only what is missing
   try {
-    const res = await fetch("/history");
+    const res = await fetch(`/history?${latest}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    hourly = await res.json();
-    hourlyAt = null;
+    for (const hour of await res.json()) hours.set(hour[0], hour);
     $("bars-note").hidden = true;
+    render();
   } catch {
-    setText($("bars-note"), L("No se pudo leer el historial. Se vuelve a intentar en unos minutos.", "The history could not be read. It will be tried again in a few minutes."));
+    setText($("bars-note"), L("No se pudo leer el historial. Se vuelve a intentar en un minuto.", "The history could not be read. It will be tried again in a minute."));
     $("bars-note").hidden = false;
+    clearTimeout(historyTimer);
+    historyTimer = setTimeout(loadHistory, 60_000);
   }
 }
-setInterval(loadHistory, 5 * 60 * 1000);
+let historyTimer = 0;
 
 const unix = (date) => date.getTime() / 1000;
 const dayStart = (daysAgo) => {
   const d = new Date();
   return unix(new Date(d.getFullYear(), d.getMonth(), d.getDate() - daysAgo));
 };
-const whBetween = (from, to = Infinity) =>
-  hourly.reduce((sum, [t, wh]) => t >= from && t < to ? sum + wh : sum, 0);
+const used = (from, to) => Ledger.sum(hours.values(), rates, from, to);
 
-/* The rate is saved with the other settings, so that a phone knows it too. */
-const tariffInput = $("tariff"), currencyInput = $("currency");
+/* ---------- prices ---------- */
+/* They are saved with the other settings, so that a phone knows them too. */
+const tariffInput = $("tariff"), currencyInput = $("currency"), sinceInput = $("tariff-since");
 const currencyNames = new Intl.DisplayNames(LOCALE, { type: "currency" });
 currencyInput.append(...Intl.supportedValuesOf("currency").map((code) => [code, currencyNames.of(code)]).filter(([code, name]) => name !== code)
   .map(([code, name]) => el("option", { value: code }, `${name[0].toUpperCase()}${name.slice(1)} (${code})`)).sort((a, b) => a.text.localeCompare(b.text, LOCALE)));
 let money = null, wholeMoney = null, rateTimer = 0, rateError = "";
-const tariff = () => parseFloat(tariffInput.value) || 0;
+let rates = { price: 0, old: [] }, typing = null; // `typing`: the prices before the field was touched
+const today = () => Ledger.dayOf(new Date());
 /** An estimate goes without cents, unless they are all there is. */
-const costOf = (wh, rough = false) => { const cost = (wh / 1000) * tariff(); return (rough && cost >= 10 ? wholeMoney : money).format(cost); };
+const fmtCost = (cost, rough = false) => (rough && cost >= 10 ? wholeMoney : money).format(cost);
+const fmtDay = (day) => new Date(Ledger.startOf(day) * 1000).toLocaleDateString(LOCALE, { day: "numeric", month: "numeric", year: "numeric" });
 function useCurrency() {
   [money, wholeMoney] = [2, 0].map((digits) => new Intl.NumberFormat(LOCALE, { style: "currency", currency: currencyInput.value, maximumFractionDigits: digits }));
 }
-function renderRate() {
-  if (rateTimer) return; // still being typed
-  const old = localStorage.getItem("wattscope.tariff"); // up to version 0.4 only this browser knew it
-  if (!remote && old > 0 && !meta.config.tariff) {
-    saveConfig({ ...meta.config, tariff: old }).then(() => localStorage.removeItem("wattscope.tariff")).catch(() => {});
-  }
-  tariffInput.value = meta.config.tariff || old || "";
-  currencyInput.value = meta.config.currency || L("ARS", "USD");
-  useCurrency();
+function renderRates() {
+  const old = rates.old.toSorted(([a], [b]) => a < b ? -1 : 1), list = $("old-prices");
+  $("tariff-since-field").hidden = !old.length || remote;
+  if (old.length && document.activeElement !== sinceInput) sinceInput.value = old.at(-1)[0];
+  sinceInput.min = old.at(-2)?.[0] ?? "";
+  sinceInput.max = today();
+  list.hidden = !old.length;
+  list.replaceChildren(...old.toReversed().map(([day, price]) => {
+    const last = new Date(Ledger.startOf(day) * 1000);
+    last.setDate(last.getDate() - 1);
+    const say = L(`Hasta el ${fmtDay(Ledger.dayOf(last))}`, `Until ${fmtDay(Ledger.dayOf(last))}`), drop = el("button", { type: "button", className: "only-pc", title: L("Esos días pasan a costar lo que dice el precio siguiente", "Those days will cost what the next price says") }, L("Quitar", "Remove"));
+    drop.addEventListener("click", () => changeRates({ ...rates, old: rates.old.filter(([other]) => other !== day) }));
+    return el("li", {}, el("span", {}, say), el("span", {}, money.format(price)), drop);
+  }));
 }
-for (const input of [tariffInput, currencyInput]) input.addEventListener("input", () => {
+function takeRates() {
+  if (rateTimer || typing) return; // still being typed
+  const { tariff, old_tariffs: old, currency } = meta.config, former = localStorage.getItem("wattscope.tariff"); // up to version 0.4 only this browser knew it
+  if (!remote && former > 0 && !tariff) {
+    saveConfig({ ...meta.config, tariff: former }).then(() => localStorage.removeItem("wattscope.tariff")).catch(() => {});
+  }
+  rates = { price: Number(tariff || former) || 0, old: (old || "").split(";").filter(Boolean).map((each) => each.split("|")).map(([day, price]) => [day, Number(price)]) };
+  tariffInput.value = rates.price || "";
+  currencyInput.value = currency || L("ARS", "USD");
   useCurrency();
+  renderRates();
+}
+/** Shows them right away and saves them a moment later. */
+function changeRates(next) {
+  rates = next;
+  useCurrency();
+  renderRates();
   render();
   clearTimeout(rateTimer);
   rateTimer = setTimeout(async () => {
-    rateError = await saveConfig({ ...meta.config, tariff: tariff() || "", currency: currencyInput.value }).then(() => "", reasonOf);
+    const values = { tariff: rates.price || "", old_tariffs: rates.old.map((each) => each.join("|")).join(";"), currency: currencyInput.value };
+    rateError = await saveConfig({ ...meta.config, ...values }).then(() => "", reasonOf);
     rateTimer = 0;
     render();
   }, 600);
+}
+tariffInput.addEventListener("input", () => {
+  typing ??= rates;
+  const price = parseFloat(tariffInput.value) || 0, before = [...hours.keys()].some((t) => t < dayStart(0));
+  // What was used until yesterday keeps its price; without anything from before, there is nothing to keep.
+  changeRates(before ? Ledger.reprice(typing, price, today()) : { price, old: typing.old });
 });
+tariffInput.addEventListener("change", () => { typing = null; });
+sinceInput.addEventListener("change", () => {
+  const day = sinceInput.value, old = rates.old.toSorted(([a], [b]) => a < b ? -1 : 1), last = old.pop();
+  if (!sinceInput.validity.valid || !day || day === old.at(-1)?.[0]) { sinceInput.value = last[0]; return; }
+  changeRates({ ...rates, old: [...old, [day, last[1]]] });
+});
+currencyInput.addEventListener("input", () => changeRates(rates));
 
 /** Rows of `[name, look, ...cells]`: `look` is its icon and colour, and a cell is a text or `[text, small text]`. */
 function fillTable(body, rows) {
@@ -96,26 +135,39 @@ function fillTable(body, rows) {
   });
 }
 
+/** "2,8 a 3,4 kWh" */
+const fmtWhRange = (ends) => ends[1] < 1000 ? fmtRange(ends, "Wh") : `${[...new Set(ends.map((wh) => nf2.format(wh / 1000)))].join(L(" a ", " to "))} kWh`;
+const fmtCosts = (ends) => rates.price ? [...new Set(ends.map((cost) => fmtCost(cost, true)))].join(L(" a ", " to ")) : "";
+/** What an amount measured and its outlet say, each as `[energy, cost]`. */
+const measuredCell = ({ measured, cost }) => [fmtWh(measured), rates.price ? fmtCost(cost.measured) : ""];
+function outletCell({ measured, least, most, cost, estimated }) {
+  if (!estimated) return "—";
+  if (most == null) return [L(`Más de ${fmtWh(least)}`, `Over ${fmtWh(least)}`), rates.price ? L(`más de ${fmtCost(cost.least)}`, `over ${fmtCost(cost.least)}`) : ""];
+  if (most - least < 0.01) return measuredCell({ measured, cost });
+  return [`≈ ${fmtWhRange([least, most])}`, rates.price ? `≈ ${fmtCosts([cost.least, cost.most])}` : ""];
+}
 function renderMeter(s) {
   if (!s) return;
-  setRegister(s.total_wh / 1000);
-  hourlyAt ??= s.total_wh;
-  const live = s.total_wh - hourlyAt;
-  const now = new Date();
-  const today = whBetween(dayStart(0)) + live;
-  const month = whBetween(unix(new Date(now.getFullYear(), now.getMonth(), 1))) + live;
-  const pace = (s.outlet ?? [s.measured, s.measured]).map((w) => w * 24);
-  const cost = (...wh) => tariff() > 0 ? [...new Set(wh.map((x) => costOf(x, wh.length > 1)))].join(L(" a ", " to ")) : "—";
+  setRegister(s.used[0] / 1000);
+  if (s.hour) hours.set(s.hour[0], s.hour);
+  const now = new Date(), day = used(dayStart(0)), month = used(unix(new Date(now.getFullYear(), now.getMonth(), 1)));
+  // A whole day like this instant, at the price of today.
+  const [least, most] = s.plug != null ? [s.plug, s.plug] : s.outlet ?? [0, 0];
+  const pace = Ledger.sum([[Date.now() / 1000, s.measured * 24, s.plug != null || s.outlet ? s.measured * 24 : 0, least * 24, most * 24, 0, 0, 0, 0]], rates);
+  // With a smart plug the outlet is what is measured, and a laptop has no estimate of it.
+  const both = [day, month, pace].some((all) => all.estimated && (all.most == null || all.most - all.measured > 1));
+  $("bill-table").classList.toggle("single", !both);
   fillTable($("bill"), [
-    [L("Hoy", "Today"), null, fmtWh(today), cost(today)],
-    [L("Este mes", "This month"), null, fmtWh(month), cost(month)],
-    [L("24 horas a este ritmo", "24 hours at this pace"), null, !s.measured ? "—"
-      : s.outlet ? `≈ ${nf1.format(pace[0] / 1000)} ${L("a", "to")} ${nf1.format(pace[1] / 1000)} kWh` : fmtWh(pace[0]), s.measured ? cost(...pace) : "—"],
+    [L("Hoy", "Today"), null, measuredCell(day), outletCell(day)],
+    [L("Este mes", "This month"), null, measuredCell(month), outletCell(month)],
+    [L("24 horas a este ritmo", "24 hours at this pace"), null, s.measured ? measuredCell(pace) : "—", s.measured ? outletCell(pace) : "—"],
   ]);
   setText($("bill-note"), [
     !s.measured ? L("Ahora no hay ningún dato en watts para sumar.", "Right now there is no figure in watts to add up.")
-      : s.plug == null && L("Hoy y este mes suman solo lo que miden los sensores: es lo mínimo que gastó la PC.", "Today and this month only add up what the sensors measure: it is the least that the PC used."),
-    !tariff() && (remote ? L("Cargá en la PC lo que te cuesta un kWh para ver también el costo.", "Fill in on the PC what one kWh costs you to see the cost too.") : L("Cargá lo que te cuesta un kWh para ver también el costo.", "Fill in what one kWh costs you to see the cost too.")),
+      : both ? L("Lo medido es lo que ven los sensores. En el enchufe se suman lo que no tiene sensor y lo que pierde la fuente: es lo que cobra la boleta.", "Measured is what the sensors see. The outlet adds the parts without a sensor and what the supply loses: it is what the bill charges.")
+      : s.plug == null && L("Suma solo lo que miden los sensores: es lo mínimo que gastó la PC.", "It only adds up what the sensors measure: it is the least that the PC used."),
+    both && month.most == null && L("El estimado se guarda desde la versión 0.7, así que de lo anterior solo se sabe el mínimo.", "The estimate is kept since version 0.7, so only the least is known of what came before."),
+    !rates.price && (remote ? L("Cargá en la PC lo que te cuesta un kWh para ver también el costo.", "Fill in on the PC what one kWh costs you to see the cost too.") : L("Cargá lo que te cuesta un kWh para ver también el costo.", "Fill in what one kWh costs you to see the cost too.")),
     rateError,
   ].filter(Boolean).join(" "));
   const perRev = s.measured > 0 ? 3600 / ((s.measured / 1000) * REV_PER_KWH) : Infinity;
@@ -124,43 +176,95 @@ function renderMeter(s) {
     : L(`El disco da una vuelta cada ${nf1.format(perRev / 60)} minutos, como en un medidor de luz de ${REV_PER_KWH} vueltas por kWh.`, `The disc takes ${nf1.format(perRev / 60)} minutes per turn, like in a household meter of ${REV_PER_KWH} turns per kWh.`));
   renderSession(s);
   renderRecords(s);
-  renderBars(live);
+  renderLog();
+  renderBars();
 }
 
-/* ---------- one-off session ---------- */
-// The collector keeps it, so it goes on with the page closed and a phone sees the same one.
-let session = { peaks: { since: 0, parts: {} }, start: null, end: null, last: null };
-const running = () => session.start && !session.end;
+/* ---------- sessions ---------- */
+// The collector keeps them, so one goes on with the page closed and a phone sees the same ones.
+let sessions = { since: 0, parts: {}, running: null, edition: 0 }, saved = [], savedAt = null, wholeLog = false;
 function duration(ms) {
   const min = Math.floor(ms / 60000);
   if (min < 1) return `${Math.floor(ms / 1000)} s`;
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
-$("session").addEventListener("click", async () => {
-  $("session").disabled = true; // the answer comes with the next reading
-  const res = await fetch("/session", { method: "POST", body: running() ? "finish" : "start" }).catch(() => null);
+/** What it used, at the price of the day when it began. */
+const usedBy = ({ start, energy }) => Ledger.sum([[start / 1000, ...energy]], rates);
+const averageOf = (all, ms) => ms > 0 ? `${nf0.format(all.measured / (ms / 3.6e6))} W` : "—";
+async function askSession(...lines) {
+  const res = await fetch("/session", { method: "POST", body: lines.join("\n") }).catch(() => null);
   if (!res?.ok) setText($("session-text"), NO_ANSWER);
+  return res?.ok;
+}
+$("session").addEventListener("click", () => {
+  $("session").disabled = true; // the answer comes with the next reading
+  askSession(sessions.running ? "finish" : "start");
 });
+function takeSessions(fresh) {
+  sessions = fresh;
+  if (savedAt !== fresh.edition) loadSessions(fresh.edition);
+}
+async function loadSessions(edition) {
+  try {
+    const res = await fetch("/sessions");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    saved = (await res.json()).toReversed(); // the latest one first
+    savedAt = edition;
+    renderLog();
+  } catch { /* it is asked for again with the next news */ }
+}
 function renderSession(s) {
-  $("session").disabled = !s.measured && !running();
-  if (!session.start) return;
-  const [from, before] = session.start, [to, after] = session.end ?? [s.t, s.total_wh];
-  const ms = Math.max(to - from, 0), wh = Math.max(after - before, 0);
-  $("session-card").dataset.state = running() ? "running" : "done";
-  setText($("session-text"), running() ? L(`Empezó ${momentSince(from)}. Sigue aunque cierres la página.`, `It started ${momentSince(from)}. It goes on even if you close the page.`)
-    : L(`La última empezó ${momentSince(from)}.`, `The last one started ${momentSince(from)}.`));
-  setText($("session"), running() ? L("Terminar", "Finish") : L("Empezar otra", "Start another"));
-  const facts = [[L("Duración", "Duration"), duration(ms)], [L("Energía", "Energy"), fmtWh(wh)],
-    [L("Promedio", "Average"), ms > 0 ? `${nf0.format(wh / (ms / 3.6e6))} W` : "—"], [L("Costo", "Cost"), tariff() > 0 ? costOf(wh) : "—"]];
+  const { running } = sessions;
+  $("session").disabled = !s.measured && !running;
+  $("session-card").dataset.state = running ? "running" : "done";
+  setText($("session"), running ? L("Terminar", "Finish") : L("Empezar", "Start"));
+  setText($("session-text"), running ? L(`Empezó ${momentSince(running.start)}. Sigue aunque cierres la página.`, `It started ${momentSince(running.start)}. It goes on even if you close the page.`)
+    : L("Para saber cuánto gasta una partida, un render o una noche de descargas.", "To know how much a game, a render or a night of downloads uses."));
   const marks = $("marks");
-  marks.hidden = false;
+  marks.hidden = !running;
+  if (!running) return;
+  const ms = Math.max(s.t - running.start, 0), all = usedBy({ start: running.start, energy: s.used.map((wh, i) => Math.max(wh - running.before[i], 0)) });
+  const facts = [[L("Duración", "Duration"), duration(ms)], [L("Energía medida", "Measured energy"), fmtWh(all.measured)], [L("Promedio", "Average"), averageOf(all, ms)], [L("Costo", "Cost"), rates.price ? fmtCost(all.cost.measured) : "—"]];
   if (!marks.children.length) marks.append(...facts.map(() => el("div", {}, el("dt"), el("dd"))));
   facts.forEach(([name, value], i) => { setText(marks.children[i].firstChild, name); setText(marks.children[i].lastChild, value); });
 }
 
+/* The finished ones: each can have a name, and the rows are only built again when something changed. */
+const LOG_ROWS = 5;
+let logDrawn = "";
+function logRow(one) {
+  const all = usedBy(one), ms = one.end - one.start, [energy, cost] = measuredCell(all), [outlet, outletCost] = [outletCell(all)].flat();
+  const name = el("input", { type: "text", value: one.name, maxLength: 60, placeholder: L("Sin nombre", "No name"), readOnly: remote, ariaLabel: L("Nombre de la sesión", "Name of the session") });
+  name.addEventListener("change", () => askSession("name", one.start, name.value));
+  name.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });
+  const drop = el("button", { type: "button", className: "only-pc" }, L("Borrar", "Delete"));
+  drop.addEventListener("click", () => {
+    if (drop.dataset.sure) return askSession("delete", one.start);
+    drop.dataset.sure = "yes";
+    setText(drop, L("¿Seguro?", "Sure?"));
+    setTimeout(() => { delete drop.dataset.sure; setText(drop, L("Borrar", "Delete")); }, 4000);
+  });
+  const when = new Date(one.start).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "numeric" });
+  const fact = (title, value, small = "") => el("div", {}, el("dt", {}, title), el("dd", {}, value, ...(small ? [el("small", {}, small)] : [])));
+  return el("li", {}, el("div", { className: "log-name" }, name, el("span", {}, `${when}, ${clock(one.start)} ${L("a", "to")} ${clock(one.end)}`)), el("dl", {},
+    fact(L("Duración", "Duration"), duration(ms)), fact(L("Promedio", "Average"), averageOf(all, ms)), fact(L("Medido", "Measured"), energy, cost),
+    ...(outlet === "—" || outlet === energy ? [] : [fact(L("En el enchufe", "At the outlet"), outlet, outletCost)])), drop);
+}
+function renderLog() {
+  const drawn = JSON.stringify([saved.map((one) => [one.start, one.name]), rates, currencyInput.value, wholeLog]);
+  if (drawn === logDrawn || !money || $("log").contains(document.activeElement)) return;
+  logDrawn = drawn;
+  $("log-box").hidden = !saved.length;
+  $("log").replaceChildren(...saved.slice(0, wholeLog ? undefined : LOG_ROWS).map(logRow));
+  $("log-all").hidden = saved.length <= LOG_ROWS || wholeLog;
+  setText($("log-all"), L(`Ver las ${saved.length}`, `See all ${saved.length}`));
+}
+$("log-all").addEventListener("click", () => { wholeLog = true; renderLog(); });
+$("log").addEventListener("focusout", () => setTimeout(renderLog));
+
 /* ---------- records ---------- */
 /** The highest watts and temperature of a part, each as `[text, when]`. */
-function recordOf(key, { parts } = session.peaks) {
+function recordOf(key, { parts } = sessions) {
   const [watts, wattsAt, degrees, degreesAt] = parts[key] ?? [];
   return [watts == null ? ["", 0] : [fmtW(watts), wattsAt], degrees == null ? ["", 0] : [celsius(degrees), degreesAt]];
 }
@@ -169,7 +273,7 @@ const moment = (ms) => isToday(ms) ? clock(ms) : `${new Date(ms).toLocaleDateStr
 /** "a las 21:04", or with its date if it was not today. */
 const momentSince = (ms) => isToday(ms) ? L(`a las ${clock(ms)}`, `at ${clock(ms)}`) : L(`el ${moment(ms)}`, `on ${moment(ms)}`);
 function renderRecords(s) {
-  const { peaks, last, start } = session, from = last ?? peaks;
+  const { running } = sessions, from = running ?? sessions;
   const named = [["total", L("Toda la PC, lo medido", "The whole PC, as measured"), "--ink", "outlet"], ...parts(s).map((p) => [p.key, PART_NAMES[p.key] ?? p.name, p.color, p.sign])];
   const rows = named.filter(([key]) => from.parts[key]).map(([key, name, color, sign]) => {
     const [watts, degrees] = recordOf(key, from).map(([text, at]) => text ? [text, moment(at)] : ["—"]);
@@ -177,16 +281,15 @@ function renderRecords(s) {
   });
   $("records").hidden = !rows.length;
   if (!rows.length) return;
-  setText($("records-title"), last ? L("Lo más alto de la última sesión", "The highest of the last session")
-    : running() && peaks.since === start[0] ? L("Lo más alto de esta sesión", "The highest of this session")
-    : L(`Lo más alto desde que se abrió wattscope, ${momentSince(peaks.since)}`, `The highest since wattscope was opened, ${momentSince(peaks.since)}`));
+  setText($("records-title"), running ? L("Lo más alto de esta sesión", "The highest of this session")
+    : L(`Lo más alto desde que se abrió wattscope, ${momentSince(sessions.since)}`, `The highest since wattscope was opened, ${momentSince(sessions.since)}`));
   fillTable($("records-body"), rows);
 }
 
 /* ---------- bars by hour or day ---------- */
 let bars = { span: null, nodes: [] };
 $("span").addEventListener("change", render);
-function renderBars(live) {
+function renderBars() {
   const span = $("span").querySelector(":checked").value;
   const count = span === "hours" ? 24 : 14;
   if (bars.span !== span) {
@@ -199,14 +302,14 @@ function renderBars(live) {
     $("bars").dataset.span = span;
     setText($("bars-title"), span === "hours" ? L("Wh por hora", "Wh per hour") : L("kWh por día", "kWh per day"));
   }
-  const thisHour = Math.floor(Date.now() / 3.6e6) * 3600;
+  const thisHour = unix(new Date(new Date().setMinutes(0, 0, 0)));
   const items = bars.nodes.map((_, i) => {
     const ago = count - 1 - i;
     const from = span === "hours" ? thisHour - ago * 3600 : dayStart(ago);
     const to = span === "hours" ? from + 3600 : dayStart(ago - 1);
     const at = new Date(from * 1000);
     return {
-      wh: whBetween(from, to) + (ago ? 0 : live),
+      wh: used(from, to).measured,
       label: !ago ? (span === "hours" ? L("ahora", "now") : L("hoy", "today"))
         : span === "hours" ? `${at.getHours()} h` : at.toLocaleDateString(LOCALE, { day: "numeric", month: "numeric" }),
     };

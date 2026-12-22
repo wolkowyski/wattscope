@@ -469,6 +469,11 @@ th, td { padding: var(--s2) 0; text-align: right; font-weight: 400; border-botto
 :is(th, td) + :is(th, td) { padding-left: var(--s3); }
 thead :is(th, td) { font-size: var(--t-sm); color: var(--ink-2); padding-top: 0; }
 .bill td { font-size: var(--t-md); white-space: nowrap; }
+.bill td small { display: block; font-size: var(--t-base); color: var(--ink-2); }
+.bill td small:empty { display: none; }
+.bill .single :is(td, th):nth-child(3) { display: none; }
+.old-prices { display: grid; margin: var(--s2) 0; padding: 0; list-style: none; font-size: var(--t-sm); }
+.old-prices li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: var(--s3); padding: var(--s1) 0; border-top: 1px dashed var(--rule); }
 .bill .rate { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); margin: var(--s3) 0 var(--s2); }
 .bill .note { margin-top: var(--s2); }
 .bill .rate .field { flex: 1 1 8.125rem; }
@@ -492,6 +497,22 @@ thead :is(th, td) { font-size: var(--t-sm); color: var(--ink-2); padding-top: 0;
 .records th[scope="row"] { position: relative; padding-left: 2.125rem; }
 .records td small { font-size: var(--t-sm); font-weight: 400; color: var(--ink-2); margin-left: var(--s2); }
 .records tr:last-child > * { border-bottom: 0; }
+
+/* The log of the instrument: one line per session, with the name written over it. */
+.log-title { margin-top: var(--s5); }
+.log { display: grid; margin: var(--s2) 0 var(--s3); padding: 0; list-style: none; border-top: 1px solid var(--ink); }
+.log li { display: grid; grid-template-columns: minmax(9rem, 1fr) auto auto; align-items: center; gap: var(--s2) var(--s4); padding: var(--s2) 0; border-bottom: 1px solid var(--rule); }
+.log-name { display: grid; font-size: var(--t-sm); color: var(--ink-2); }
+.log-name input { width: 100%; margin-left: calc(-1 * var(--s2)); padding: 0 var(--s2); font: inherit; font-size: var(--t-base); font-weight: 600; color: var(--ink); background: none; border: 1px solid transparent; border-radius: var(--radius-s); text-overflow: ellipsis; }
+.log-name input::placeholder { font-weight: 400; color: var(--ink-2); opacity: 1; }
+.log-name input:not(:read-only):is(:hover, :focus) { border-color: var(--ink-2); background: var(--sheet); }
+.log dl { display: grid; grid-template-columns: 5.5rem 4.5rem 6.5rem 12rem; gap: var(--s3); margin: 0; text-align: right; }
+.log dt { font-size: var(--t-xs); color: var(--ink-2); }
+.log dd { margin: 0; white-space: nowrap; }
+.log dd small { display: block; font-size: var(--t-sm); color: var(--ink-2); }
+.log button { min-width: 4.75rem; }
+.log button[data-sure] { border-color: var(--critical); color: var(--critical); }
+.log button[data-sure]:hover { background: var(--critical); color: var(--on-signal); }
 
 .bars-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s5); }
 .bars {
@@ -641,6 +662,7 @@ footer .icon { width: 1.25rem; height: 1.25rem; color: var(--ink-2); }
   .meter-row { grid-template-columns: 1fr; gap: var(--s4); }
   .meter { justify-self: start; }
   .pc-row { grid-template-columns: 1fr; }
+  .log li { grid-template-columns: minmax(0, 1fr) auto; } .log dl { grid-column: 1 / -1; grid-row: 2; grid-template-columns: 1fr 1fr; text-align: left; }
   /* No room for names around the drawing: they go below it, in a strip that slides. */
   .view { height: auto; display: flex; flex-direction: column; }
   #plan { position: relative; height: 24rem; }
@@ -675,7 +697,10 @@ footer .icon { width: 1.25rem; height: 1.25rem; color: var(--ink-2); }
   .sheet .diagram { padding: var(--s3); }
   /* The instrument goes below its part: side by side they do not fit. */
   .br { grid-template-columns: 2.125rem minmax(0, 1fr); margin-left: 4.875rem; column-gap: .5rem; } .br-head { flex-wrap: wrap; gap: 0 var(--s2); font-size: 1.125rem; }
-  .bill { padding-inline: var(--s3); } .bill td { white-space: normal; font-size: var(--t-base); } .bill th:first-child { min-width: 6.5rem; } .mini { grid-column: 2; margin-top: var(--s2); }
+  .bill { padding-inline: var(--s3); } .bill td { font-size: var(--t-base); }
+  /* The name of each period goes over its two figures: side by side the three do not fit. */
+  .bill table:not(.single) tr { display: grid; grid-template-columns: 2fr 3fr; } .bill table:not(.single) :is(thead td, tbody th) { grid-column: 1 / -1; padding-bottom: 0; border: 0; }
+  .mini { grid-column: 2; margin-top: var(--s2); }
   .plate-name svg { width: 4.5rem; height: 4.5rem; } .plate-name strong { font-size: 2.75rem; }
   .session-head { flex-wrap: wrap; } .marks div, .session-head { padding: var(--s3); } .marks dd { font-size: 1.5rem; }
   .records { width: calc(100% - 2 * var(--s3)); margin-inline: var(--s3); }

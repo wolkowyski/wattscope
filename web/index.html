@@ -216,16 +216,18 @@
         <figcaption data-en="600 turns per kWh">600 vueltas por kWh</figcaption>
       </figure>
       <div class="bill">
-        <table>
-          <thead><tr><td></td><th scope="col" data-en="Energy">Energía</th><th scope="col" data-en="Cost">Costo</th></tr></thead>
+        <table id="bill-table">
+          <thead><tr><td></td><th scope="col" data-en="Measured">Medido</th><th scope="col" data-en="At the outlet">En el enchufe</th></tr></thead>
           <tbody id="bill"></tbody>
         </table>
         <div class="rate only-pc">
           <label class="field"><span data-en="What one kWh costs">Lo que cuesta un kWh</span>
             <input id="tariff" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" data-en-placeholder="0.00">
           </label>
+          <label class="field" id="tariff-since-field" hidden><span data-en="Since">Desde</span><input id="tariff-since" type="date"></label>
           <label class="field"><span data-en="Currency">Moneda</span><select id="currency"></select></label>
         </div>
+        <ul class="old-prices" id="old-prices" aria-label="Precios anteriores" data-en-aria-label="Former prices" hidden></ul>
         <p class="note" id="bill-note"></p>
       </div>
     </div>
@@ -245,6 +247,12 @@
         <thead><tr><td></td><th scope="col" data-en="Highest power">Máximo consumo</th><th scope="col" data-en="Highest temperature">Máxima temperatura</th></tr></thead>
         <tbody id="records-body"></tbody>
       </table>
+    </div>
+
+    <div id="log-box" hidden>
+      <h3 class="log-title" data-en="Saved sessions">Sesiones guardadas</h3>
+      <ol class="log" id="log"></ol>
+      <button type="button" id="log-all" hidden></button>
     </div>
 
     <div class="bars-head">
@@ -354,7 +362,7 @@
     <div class="help">
       <details>
         <summary data-en="What is measured and what is estimated?">¿Qué es medido y qué es estimado?</summary>
-        <p data-en="Measured is what a sensor reports: the processor, the NVIDIA video card and DDR5 memory. The rest has no sensor, so it shows a range with ≈ that comes from published data or from what each part declares. When the range is wide, it is because nothing more is really known. The history and the accumulated energy only add up what is measured.">Medido es lo que informa un sensor: el procesador, la placa de video NVIDIA y la memoria DDR5. El resto no tiene sensor, así que se muestra un rango con ≈ que sale de datos publicados o de lo que declara cada parte. Cuando el rango es ancho, es porque de verdad no se sabe más. El historial y la energía acumulada suman solo lo medido.</p>
+        <p data-en="Measured is what a sensor reports: the processor, the NVIDIA video card and DDR5 memory. The rest has no sensor, so it shows a range with ≈ that comes from published data or from what each part declares. When the range is wide, it is because nothing more is really known. The history keeps both apart.">Medido es lo que informa un sensor: el procesador, la placa de video NVIDIA y la memoria DDR5. El resto no tiene sensor, así que se muestra un rango con ≈ que sale de datos publicados o de lo que declara cada parte. Cuando el rango es ancho, es porque de verdad no se sabe más. El historial guarda las dos cosas por separado.</p>
       </details>
       <details>
         <summary data-en="Is the total what I will pay?">¿El total es lo que voy a pagar?</summary>

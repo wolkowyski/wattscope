@@ -1,5 +1,6 @@
 //! Reads every sensor every few seconds and keeps the latest samples, the history and the settings.
-//! Rule of the house: a figure without a sensor behind it is a range, and never enters the history.
+//! Rule of the house: a figure without a sensor behind it is a range, and the history keeps it apart
+//! from what was measured.
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
@@ -11,18 +12,19 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use crate::config::{Config, PlugKind};
 use crate::detail::Detail;
 use crate::estimate::{self, Range};
-use crate::history::History;
+use crate::history::{Energy, History};
 use crate::inventory::{Adapter, Disk, Smbios, cpu_name, dedicated_gpus, disks, smbios};
 use crate::json;
 use crate::lang;
 use crate::plug;
 use crate::psu::{Psu, Source, TIERS, loss_of_unknown};
 use crate::say;
-use crate::session::Session;
+use crate::session::Sessions;
 use crate::sources::{
     CpuEnergyMeter, CpuReading, DiskActivity, Hwinfo, HwinfoReading, HwinfoState, Nvml,
 };
 use crate::trend::Watts;
+use crate::win::clock_skew;
 
 const SAMPLES: usize = 300;
 /// The shortest time between two readings: rates mean nothing over less.
@@ -73,6 +75,8 @@ struct Reading {
     cpu: Part,
     cores: Vec<f64>,
     gpus: Vec<Part>,
+    /// What the cards used on average since the last reading, less what they use at this instant.
+    gpus_missed: f64,
     ram: Part,
     disks: Part,
     fans: Part,
@@ -83,7 +87,7 @@ struct Reading {
 }
 
 impl Reading {
-    /// What the sensors add up to: the only thing the history and the tray use.
+    /// What the sensors add up to.
     fn measured(&self) -> f64 {
         let parts = self.gpus.iter().chain([&self.cpu, &self.ram]);
         parts
@@ -108,12 +112,22 @@ impl Reading {
     fn groups(&self, total: Option<Range>, plug: Option<f64>) -> Watts {
         let middle = |p: &Part| p.range().map(Range::middle);
         let gpus = self.gpus.iter().filter_map(middle).reduce(|a, b| a + b);
+        let gpus = gpus.map(|w| w + self.gpus_missed);
         let small = [self.disks, self.fans, self.board];
         let rest = match plug {
-            Some(ac) => Some((ac - self.measured()).max(0.0)),
+            Some(ac) => Some((ac - self.measured() - self.gpus_missed).max(0.0)),
             None => total.map(|_| small.iter().filter_map(middle).sum()),
         };
         [middle(&self.cpu), gpus, middle(&self.ram), rest]
+    }
+
+    /// What was used since the last reading, `seconds` ago.
+    fn energy(&self, seconds: f64, groups: &Watts, balance: &Balance, plug: Option<f64>) -> Energy {
+        let missed = Range::exact(self.gpus_missed);
+        let measured = plug.unwrap_or(self.measured() + self.gpus_missed);
+        let outlet = plug.map(Range::exact);
+        let outlet = outlet.or_else(|| balance.outlet.map(|o| o + missed));
+        Energy::of(seconds, measured, outlet, groups)
     }
 }
 
@@ -234,14 +248,17 @@ impl Sensors {
             _ => Part::Unknown,
         };
         let each_disk = self.disks.iter().zip(&busy);
+        let disks = Part::estimated(each_disk.map(|(d, busy)| estimate::disk(d, *busy)));
+        let (gpus, gpus_missed) = self.gpus(config);
         let reading = Reading {
             cpu: cpu_part,
             cores: cpu
                 .map(|CpuReading { cores, .. }| cores)
                 .unwrap_or_default(),
-            gpus: self.gpus(config),
+            gpus,
+            gpus_missed,
             ram,
-            disks: Part::estimated(each_disk.map(|(d, busy)| estimate::disk(d, *busy))),
+            disks,
             fans,
             board,
             busy,
@@ -250,16 +267,19 @@ impl Sensors {
         (reading, changed)
     }
 
-    fn gpus(&self, config: &Config) -> Vec<Part> {
-        let nvidia = self.nvml.iter().flat_map(Nvml::watts);
-        let nvidia = nvidia.map(|w| w.map_or(Part::Unknown, |w| Part::Measured(w, "NVIDIA")));
+    /// Every card, and what a single reading of them missed.
+    fn gpus(&mut self, config: &Config) -> (Vec<Part>, f64) {
+        let nvidia = self.nvml.as_mut().map(Nvml::watts).unwrap_or_default();
+        let missed = nvidia.iter().flatten().map(|w| w.mean - w.now).sum();
+        let nvidia = nvidia.into_iter();
+        let nvidia = nvidia.map(|w| w.map_or(Part::Unknown, |w| Part::Measured(w.now, "NVIDIA")));
         // The user types a single limit: with two of these cards it would be a guess.
         let limit = config.gpu_w.filter(|_| self.other_gpus.len() == 1);
         let others = self.other_gpus.iter().map(|a| {
             let watts = limit.and_then(|limit| Some(a.state().power_fraction? * limit));
             watts.map_or(Part::Unknown, |w| Part::Estimated(estimate::video_card(w)))
         });
-        nvidia.chain(others).collect()
+        (nvidia.chain(others).collect(), missed)
     }
 
     fn gpu_names(&self) -> Vec<String> {
@@ -410,8 +430,8 @@ struct State {
     detail: (u64, String),
     seq: u64,
     history: History,
-    /// The session and its records, with the `seq` of its latest news.
-    session: (u64, Session),
+    /// The sessions and the records, with the `seq` of their latest news.
+    sessions: (u64, Sessions),
     /// Latest smart plug reading and when it arrived.
     outlet: Option<(f64, Instant)>,
     plug_error: Option<String>,
@@ -440,8 +460,8 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
             samples: VecDeque::new(),
             detail: (0, String::new()),
             seq: 0,
-            history: History::load(data_dir.clone(), unix_time().as_secs()),
-            session: (1, Session::load(&data_dir, unix_time().as_millis())),
+            history: History::load(data_dir.clone(), unix_time().as_secs(), clock_skew()),
+            sessions: (1, Sessions::load(&data_dir, unix_time().as_millis())),
             outlet: None,
             plug_error: None,
             watts: 0.0,
@@ -470,13 +490,11 @@ impl Hub {
         self.state.lock().unwrap().watts
     }
 
-    /// Saves the last minutes of energy before the program closes.
+    /// Saves the last minutes before the program closes.
     pub fn flush(&self) {
-        self.state
-            .lock()
-            .unwrap()
-            .history
-            .flush(unix_time().as_secs());
+        let mut s = self.state.lock().unwrap();
+        s.history.flush(unix_time().as_secs());
+        s.sessions.1.save_running();
     }
 
     pub fn history_json(&self, since: u64) -> String {
@@ -488,20 +506,17 @@ impl Hub {
         s.history.trend_json(unix_time().as_secs(), span)
     }
 
-    pub fn start_session(&self) {
-        self.change_session(Session::start);
+    pub fn sessions_json(&self) -> String {
+        self.state.lock().unwrap().sessions.1.finished_json()
     }
 
-    pub fn finish_session(&self) {
-        self.change_session(Session::finish);
-    }
-
-    fn change_session(&self, change: fn(&mut Session, (u128, f64))) {
+    /// `change` also gets this moment and the energy accumulated until now.
+    pub fn change_sessions(&self, change: impl FnOnce(&mut Sessions, (u128, Energy))) {
         let mut s = self.state.lock().unwrap();
-        let now = (unix_time().as_millis(), s.history.total_wh());
-        change(&mut s.session.1, now);
+        let now = (unix_time().as_millis(), s.history.total());
+        change(&mut s.sessions.1, now);
         // It counts as news of the next reading, which comes right away.
-        s.session.0 = s.seq + 1;
+        s.sessions.0 = s.seq + 1;
         s.config_version += 1;
         drop(s);
         self.saved.notify_all();
@@ -554,8 +569,8 @@ impl Hub {
         for (_, json) in s.samples.iter().filter(|(seq, _)| *seq > sent) {
             events += &format!("data: {json}\n\n");
         }
-        if s.session.0 > sent {
-            events += &format!("event: session\ndata: {}\n\n", s.session.1.json());
+        if s.sessions.0 > sent {
+            events += &format!("event: sessions\ndata: {}\n\n", s.sessions.1.json());
         }
         if s.detail.0 > sent {
             events += &format!("event: detail\ndata: {}\n\n", s.detail.1);
@@ -613,16 +628,18 @@ fn sampler(hub: &Hub) {
         let mut s = hub.state.lock().unwrap();
         if let Some(seconds) = known.map(|e| e.as_secs_f64()) {
             let groups = reading.groups(total, plug);
-            let wh = best * seconds / 3600.0;
-            s.history.add(now.as_secs(), seconds, wh, &groups);
+            let energy = reading.energy(seconds, &groups, &balance, plug);
+            if s.history.add(now.as_secs(), seconds, energy, &groups) {
+                s.sessions.1.save_running();
+            }
         }
         s.watts = best;
         s.seq += 1;
         let seq = s.seq;
         for (part, watts, celsius) in records {
-            let peaks = &mut s.session.1.peaks;
-            if peaks.update(&part, watts, celsius, now.as_millis()) {
-                s.session.0 = seq;
+            let sessions = &mut s.sessions.1;
+            if sessions.update(&part, watts, celsius, now.as_millis()) {
+                s.sessions.0 = seq;
             }
         }
         if seen_version != Some(version) || disks_changed {
@@ -638,7 +655,7 @@ fn sampler(hub: &Hub) {
             |r: Option<Range>| r.map_or("null".into(), |r| format!("[{:.2},{:.2}]", r.lo, r.hi));
         let fans = reading.hwinfo.fans.iter();
         let sample = format!(
-            r#"{{"t":{},"cpu":{},"cores":{},"gpus":{},"ram":{},"disks":{},"fans":{},"board":{},"busy":{},"rpm":{},"hwinfo":{},"hwinfo_ms":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"rest":{},"total_wh":{:.4},"plug_error":{},"phones":{}}}"#,
+            r#"{{"t":{},"cpu":{},"cores":{},"gpus":{},"ram":{},"disks":{},"fans":{},"board":{},"busy":{},"rpm":{},"hwinfo":{},"hwinfo_ms":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"rest":{},"used":[{}],"hour":{},"plug_error":{},"phones":{}}}"#,
             now.as_millis(),
             reading.cpu.json(),
             json::list(reading.cores.iter().map(|w| format!("{w:.2}"))),
@@ -660,7 +677,8 @@ fn sampler(hub: &Hub) {
             range(balance.outlet),
             json::number(plug, 2),
             range(balance.rest),
-            s.history.total_wh(),
+            s.history.total().text(4),
+            s.history.latest_json(),
             json::text_or_null(plug_error.as_deref()),
             hub.phones.load(Ordering::Relaxed),
         );
@@ -710,6 +728,7 @@ mod tests {
             cpu,
             cores: vec![],
             gpus,
+            gpus_missed: 0.0,
             ram: Part::Measured(2.0, "x"),
             disks: Part::Estimated(Range::new(1.0, 3.0)),
             fans: Part::Unknown,
@@ -736,6 +755,27 @@ mod tests {
         assert_eq!(sum(r.groups(total, None)), total.unwrap().middle());
         assert_eq!(sum(r.groups(total, Some(150.0))), 150.0);
         assert_eq!(r.groups(None, None)[3], None);
+    }
+
+    #[test]
+    fn the_history_keeps_what_is_estimated_apart() {
+        let mut r = reading(Part::Measured(35.0, "x"), vec![Part::Measured(50.0, "x")]);
+        r.gpus_missed = 6.0; // the card used more between two readings than at the second one
+        let used = |plug| {
+            let (total, measured) = (r.total(), r.measured());
+            let (groups, balance) = (r.groups(total, plug), balance(measured, total, None, plug));
+            (r.energy(3600.0, &groups, &balance, plug), balance)
+        };
+        let (energy, balance) = used(None);
+        assert_eq!((energy.measured, energy.known), (93.0, 93.0));
+        assert_eq!(energy.outlet.lo, balance.outlet.unwrap().lo + 6.0);
+        assert_eq!(energy.groups[..3], [35.0, 56.0, 2.0]);
+        let (energy, _) = used(Some(150.0));
+        assert_eq!(
+            (energy.measured, energy.outlet),
+            (150.0, Range::exact(150.0))
+        );
+        assert_eq!(energy.groups.iter().sum::<f64>(), 150.0);
     }
 
     #[test]

@@ -105,12 +105,48 @@ type NvmlDevice = *mut c_void;
 
 /// Board power via NVML, loaded at runtime from the NVIDIA driver (no link-time dependency).
 pub struct Nvml {
-    devices: Vec<NvmlDevice>,
+    cards: Vec<Card>,
     get_power: unsafe extern "C" fn(NvmlDevice, *mut u32) -> i32,
+    /// Older drivers do not have it.
+    get_energy: Option<unsafe extern "C" fn(NvmlDevice, *mut u64) -> i32>,
     pub names: Vec<String>,
 }
 
+struct Card {
+    device: NvmlDevice,
+    /// Its power is the average of the last second, and not the one of an instant.
+    averages: bool,
+    /// Millijoules that its counter had in the previous reading.
+    last: Option<(u64, Instant)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CardWatts {
+    pub now: f64,
+    /// On average since the previous reading.
+    pub mean: f64,
+}
+
+impl CardWatts {
+    /// How long the average of the driver covers, with some slack for a reading that arrives late.
+    const COVERED: Duration = Duration::from_millis(1500);
+
+    /// `counted` is what the energy counter of the card says about the time since the last reading.
+    /// It only takes the place of the power where a single reading misses part of that time: over
+    /// the same time both agree within 2 % on an RTX 3090.
+    fn new(now: f64, averages: bool, counted: Option<(f64, Duration)>) -> Self {
+        let mean = match counted {
+            Some((watts, time)) if !averages || time > Self::COVERED => watts,
+            _ => now,
+        };
+        Self { now, mean }
+    }
+}
+
 impl Nvml {
+    /// From this architecture on, the power is an average.
+    const AMPERE: u32 = 7;
+
     pub fn open() -> Result<Self, String> {
         unsafe {
             // System32 only: a file with this name next to the .exe must never be loaded.
@@ -135,6 +171,14 @@ impl Nvml {
                 std::mem::transmute(sym(b"nvmlDeviceGetPowerUsage\0")?);
             let get_name: unsafe extern "C" fn(NvmlDevice, *mut u8, u32) -> i32 =
                 std::mem::transmute(sym(b"nvmlDeviceGetName\0")?);
+            let get_energy: Option<unsafe extern "C" fn(NvmlDevice, *mut u64) -> i32> =
+                sym(b"nvmlDeviceGetTotalEnergyConsumption\0")
+                    .ok()
+                    .map(|f| std::mem::transmute(f));
+            let get_architecture: Option<unsafe extern "C" fn(NvmlDevice, *mut u32) -> i32> =
+                sym(b"nvmlDeviceGetArchitecture\0")
+                    .ok()
+                    .map(|f| std::mem::transmute(f));
 
             let rc = init();
             if rc != 0 {
@@ -142,7 +186,7 @@ impl Nvml {
             }
             let mut count = 0;
             get_count(&mut count);
-            let (mut devices, mut names) = (Vec::new(), Vec::new());
+            let (mut cards, mut names) = (Vec::new(), Vec::new());
             for i in 0..count {
                 let mut device = std::ptr::null_mut();
                 let mut mw = 0;
@@ -152,29 +196,47 @@ impl Nvml {
                 }
                 let mut buf = [0u8; 96];
                 get_name(device, buf.as_mut_ptr(), buf.len() as u32);
-                devices.push(device);
+                let mut architecture = 0;
+                let known = get_architecture.is_some_and(|f| f(device, &mut architecture) == 0);
+                cards.push(Card {
+                    device,
+                    averages: known && architecture >= Self::AMPERE,
+                    last: None,
+                });
                 names.push(from_bytes(&buf));
             }
-            if devices.is_empty() {
+            if cards.is_empty() {
                 return Err("no NVIDIA card reports its power".into());
             }
             Ok(Self {
-                devices,
+                cards,
                 get_power,
+                get_energy,
                 names,
             })
         }
     }
 
     /// One value per card, in the order of `names`; None if it stopped answering.
-    pub fn watts(&self) -> Vec<Option<f64>> {
-        self.devices
-            .iter()
-            .map(|&device| {
-                let mut mw = 0u32;
-                (unsafe { (self.get_power)(device, &mut mw) } == 0).then(|| f64::from(mw) / 1000.0)
-            })
-            .collect()
+    pub fn watts(&mut self) -> Vec<Option<CardWatts>> {
+        let read = |card: &mut Card| {
+            let mut mw = 0u32;
+            let power = unsafe { (self.get_power)(card.device, &mut mw) };
+            let mut mj = 0u64;
+            let energy = self.get_energy;
+            let energy = energy.filter(|f| unsafe { f(card.device, &mut mj) } == 0);
+            let energy = energy.map(|_| (mj, Instant::now()));
+            let before = std::mem::replace(&mut card.last, energy);
+            let counted = before.zip(energy).and_then(|((from, start), (to, end))| {
+                let time = end.duration_since(start);
+                // It starts again with the driver.
+                let used = to.checked_sub(from).filter(|_| !time.is_zero())?;
+                Some((used as f64 / 1000.0 / time.as_secs_f64(), time))
+            });
+            let now = f64::from(mw) / 1000.0;
+            (power == 0).then(|| CardWatts::new(now, card.averages, counted))
+        };
+        self.cards.iter_mut().map(read).collect()
     }
 }
 
@@ -490,6 +552,17 @@ mod tests {
             })
         );
         assert_eq!(cpu_reading(&channels(&[("_Total", 1.0)]), &[]), None);
+    }
+
+    #[test]
+    fn the_energy_counter_covers_what_a_reading_misses() {
+        let mean = |averages, ms| {
+            let counted = Some((90.0, Duration::from_millis(ms)));
+            CardWatts::new(100.0, averages, counted).mean
+        };
+        assert_eq!(mean(true, 1000), 100.0, "the driver already averaged it");
+        assert_eq!((mean(true, 5000), mean(false, 1000)), (90.0, 90.0));
+        assert_eq!(CardWatts::new(100.0, false, None).mean, 100.0);
     }
 
     #[test]

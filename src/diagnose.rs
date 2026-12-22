@@ -24,7 +24,10 @@ fn watts(value: Option<f64>) -> String {
 /// Takes two seconds: rates need an interval.
 pub fn report() -> String {
     let cpu = CpuEnergyMeter::open();
-    let nvml = Nvml::open();
+    let mut nvml = Nvml::open();
+    if let Ok(nvml) = &mut nvml {
+        nvml.watts(); // where its energy counter starts
+    }
     let activity = DiskActivity::open();
     let mut hwinfo = Hwinfo::new();
     hwinfo.read();
@@ -59,10 +62,12 @@ pub fn report() -> String {
     }
 
     lines.push("\n## Video cards\n".into());
-    match &nvml {
+    match &mut nvml {
         Ok(nvml) => {
-            for (name, w) in nvml.names.iter().zip(nvml.watts()) {
-                lines.push(format!("- NVML, {name}: {}", watts(w)));
+            let cards = nvml.watts();
+            for (name, w) in nvml.names.iter().zip(cards) {
+                let (now, mean) = (watts(w.map(|w| w.now)), watts(w.map(|w| w.mean)));
+                lines.push(format!("- NVML, {name}: {now}, {mean} by its counter"));
             }
         }
         Err(e) => lines.push(format!("- NVML not available: {e}")),

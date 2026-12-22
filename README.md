@@ -89,7 +89,7 @@ cargo test
 ```
 
 ```powershell
-node --test web/pc.test.js web/page.test.js
+node --test web/ledger.test.js web/pc.test.js web/page.test.js
 ```
 
 La última comprueba que en el dibujo de la PC ninguna pieza atraviese a otra, en todos los gabinetes, placas y refrigeraciones, y que la página tenga lo mismo en los dos idiomas. Usa Node, sin paquetes.

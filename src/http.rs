@@ -12,8 +12,10 @@ use std::time::Duration;
 use crate::collector::{Hub, unix_time};
 use crate::diagnose;
 use crate::firewall;
+use crate::history::Energy;
 use crate::json;
 use crate::psu;
+use crate::session::Sessions;
 use crate::trend::DAY;
 
 /// The scripts of the page, each one with its topic. They travel as one: that way they share what they
@@ -21,6 +23,7 @@ use crate::trend::DAY;
 const APP_JS: &str = concat!(
     include_str!("../web/pc.js"),
     include_str!("../web/base.js"),
+    include_str!("../web/ledger.js"),
     include_str!("../web/motion.js"),
     include_str!("../web/diagram.js"),
     include_str!("../web/energy.js"),
@@ -185,20 +188,40 @@ fn look(stream: &mut TcpStream, hub: &Hub, path: &str) -> Option<std::io::Result
     }
     Some(match path {
         "/icon.png" => respond_with(stream, "200 OK", "image/png", "", ICON),
-        "/history" => {
-            let since = unix_time().as_secs().saturating_sub(REPORT_SECONDS);
-            respond(stream, "200 OK", JSON, &hub.history_json(since))
-        }
+        "/sessions" => respond(stream, "200 OK", JSON, &hub.sessions_json()),
         "/version" => {
             let version = format!("{NAME}{}", env!("CARGO_PKG_VERSION"));
             respond(stream, "200 OK", TEXT, &version)
         }
         _ => {
-            let span = path.strip_prefix("/trend?")?.parse().unwrap_or(DAY);
-            let json = hub.trend_json(span.clamp(60, DAY));
+            let (name, number) = path.split_once('?')?;
+            let number = number.parse().ok()?;
+            let json = match name {
+                "/trend" => hub.trend_json(u64::clamp(number, 60, DAY)),
+                "/history" => {
+                    let oldest = unix_time().as_secs().saturating_sub(REPORT_SECONDS);
+                    hub.history_json(number.max(oldest))
+                }
+                _ => return None,
+            };
             respond(stream, "200 OK", JSON, &json)
         }
     })
+}
+
+/// `start`, `finish`, `name` or `delete`. The last two say in the next lines when the session began
+/// and its new name.
+fn change_sessions(sessions: &mut Sessions, now: (u128, Energy), order: &str) {
+    let mut lines = order.lines();
+    let order = lines.next().unwrap_or_default();
+    let which = lines.next().and_then(|start| start.parse().ok());
+    match (order, which) {
+        ("start", _) => sessions.start(now),
+        ("finish", _) => sessions.finish(now),
+        ("name", Some(start)) => sessions.rename(start, lines.next().unwrap_or_default()),
+        ("delete", Some(start)) => sessions.delete(start),
+        _ => {}
+    }
 }
 
 fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
@@ -214,11 +237,7 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
     match (request.method.as_str(), request.path.as_str()) {
         ("GET", "/events") => stream_events(stream, hub, None),
         ("POST", "/session") => {
-            if request.body == "start" {
-                hub.start_session();
-            } else {
-                hub.finish_session();
-            }
+            hub.change_sessions(|sessions, now| change_sessions(sessions, now, &request.body));
             respond(&mut stream, "200 OK", TEXT, "")
         }
         ("GET", "/phone") => respond(&mut stream, "200 OK", JSON, &phone_json(port)),
