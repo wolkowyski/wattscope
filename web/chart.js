@@ -16,9 +16,9 @@ async function loadTrend() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const answer = await res.json();
     step = answer.step;
-    points = answer.points.map(([t, cpu, gpu, ram, others, lo, hi]) => {
+    points = answer.points.map(([t, cpu, gpu, ram, others, lo, hi, ...heat]) => {
       const series = { cpu, gpu, ram, others };
-      return { t: Math.min((t + step / 2) * 1000, Date.now()), from: t * 1000, series, stack: stackOf(series), lo, hi };
+      return { t: Math.min((t + step / 2) * 1000, Date.now()), from: t * 1000, series, heat, stack: stackOf(series), lo, hi };
     });
   } catch { failed = true; }
   if (asked !== span) return; // another one was chosen meanwhile
@@ -37,14 +37,17 @@ $("span-chart").addEventListener("change", (e) => {
   span = Number(e.target.value);
   localStorage.setItem("wattscope.span", span);
   hoverX = null;
+  chooseStretch(null);
   loadTrend();
   unroll();
   renderStats(samples.at(-1));
 });
+/** The parts whose temperature goes under the power, on the same time axis. */
+const WARM = [SERIES[0], SERIES[1]];
 /** The points to draw and the seconds that each one covers. */
 function charted() {
   if (span !== LIVE_S) return trend?.span === span ? trend : { step: 10, points: [], loading: true };
-  return { step: Number(meta?.config.every ?? 1), points: samples.map((s) => ({ t: s.t, from: s.t, series: s.series, stack: s.stack, lo: s.stack, hi: s.stack })) };
+  return { step: Number(meta?.config.every ?? 1), points: samples.map((s) => ({ t: s.t, from: s.t, series: s.series, heat: s.heat, stack: s.stack, lo: s.stack, hi: s.stack })) };
 }
 
 function niceMax(v) {
@@ -77,16 +80,18 @@ function unroll() {
   })();
 }
 function drawChart() {
+  const { step, points, loading, failed } = charted(), live = span === LIVE_S, latest = samples.at(-1), warm = WARM.map((_, k) => points.some((p) => p.heat?.[k] != null));
+  chartBox.classList.toggle("warm", warm.includes(true));
   const { w: W, h: H } = rectOf(canvas), style = getComputedStyle(canvas), tone = (name) => style.getPropertyValue(name).trim();
   const dpr = (window.devicePixelRatio || 1) * U;
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const pad = { l: 60, r: 72, t: 8, b: 26 };
-  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+  const low = warm.includes(true) ? Math.round(H * 0.26) : 0, gap = low && 26; // the strip of the temperatures
+  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b - low - gap;
   ctx.clearRect(0, 0, W, H);
 
-  const { step, points, loading, failed } = charted(), live = span === LIVE_S, latest = samples.at(-1);
   const now = live && latest ? latest.t : Date.now();
   const t0 = now - span * 1000;
   const vis = points.filter((p) => p.t >= t0);
@@ -110,7 +115,9 @@ function drawChart() {
   for (const [t, label] of marks) {
     const at = x(t), half = ctx.measureText(label).width / 2;
     ctx.strokeStyle = tone("--chart-grid");
-    ctx.beginPath(); ctx.moveTo(Math.round(at) + 0.5, pad.t); ctx.lineTo(Math.round(at) + 0.5, pad.t + ph); ctx.stroke();
+    for (const [top, bottom] of [[pad.t, pad.t + ph], ...(low ? [[H - pad.b - low, H - pad.b]] : [])]) {
+      ctx.beginPath(); ctx.moveTo(Math.round(at) + 0.5, top); ctx.lineTo(Math.round(at) + 0.5, bottom); ctx.stroke();
+    }
     ctx.textAlign = "center";
     ctx.fillText(label, Math.min(Math.max(at, half + 4), W - half - 4), H - pad.b + 8);
   }
@@ -145,6 +152,7 @@ function drawChart() {
 
   // Stacked areas, bottom to top. The 2px gap between layers is vertical: a line of paper along the
   // edge would hide whole peaks where many readings share a few pixels. Thin layers get a smaller one.
+  if (low) drawHeat({ W, top: H - pad.b - low, height: low, pad, x, stretches, warm, tone, fresh: now - vis.at(-1).t < 3 * step * 1000 });
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, pad.l + pw * unrolled, H);
@@ -171,6 +179,20 @@ function drawChart() {
   }
   ctx.restore();
   if (unrolled < 1) return;
+  if (stretch) {
+    if (stretch.to < t0) chooseStretch(null);
+    else {
+      const [a, b] = [stretch.from, stretch.to].map((t) => Math.min(Math.max(x(t), pad.l), W - pad.r));
+      ctx.save();
+      ctx.fillStyle = ctx.strokeStyle = tone("--ink");
+      ctx.globalAlpha = 0.14;
+      ctx.fillRect(a, pad.t, b - a, H - pad.b - pad.t);
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 1.5;
+      for (const at of [a, b]) { ctx.beginPath(); ctx.moveTo(at, pad.t); ctx.lineTo(at, H - pad.b); ctx.stroke(); }
+      ctx.restore();
+    }
+  }
 
   // Direct labels at the pen end, only where the band is tall enough to point at.
   ctx.font = `13px ${font}`;
@@ -182,18 +204,19 @@ function drawChart() {
   });
 
   // Hover crosshair + tooltip.
-  const tip = $("tip"), at = t0 + ((hoverX - pad.l) / pw) * span * 1000;
+  frameOf = { t0, now, from: pad.l, width: pw, step };
+  const tip = $("tip"), at = timeAt(hoverX);
   const p = hoverX == null || hoverX < pad.l - 6 || hoverX > W - pad.r + 6 ? null : vis.reduce((a, b) => Math.abs(b.t - at) < Math.abs(a.t - at) ? b : a);
   if (!p || Math.abs(p.t - at) > Math.max(3 * step * 1000, (span * 1000 * 8) / pw)) { tip.style.display = "none"; return; }
   const xx = Math.round(x(p.t)) + 0.5, ago = Math.round((now - p.t) / 1000);
   ctx.strokeStyle = tone("--ink");
   ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(xx, pad.t); ctx.lineTo(xx, pad.t + ph); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(xx, pad.t); ctx.lineTo(xx, H - pad.b); ctx.stroke();
   const about = latest?.plug == null && p.series.others ? "≈ " : "";
   const row = (name, value, className = "") => el("div", { className }, el("span", {}, ...[name].flat()), el("span", {}, value));
   tip.replaceChildren(
     el("div", {}, !live ? step < 60 ? clock(p.from) : `${clock(p.from)} ${L("a", "to")} ${clock(p.from + step * 1000)}` : ago ? L(`hace ${ago} s`, `${ago} s ago`) : L("ahora", "now")),
-    ...bands.toReversed().map((ser) => row([swatch(ser), ser.name], fmtW(p.series[ser.key]))),
+    ...bands.toReversed().map((ser) => row([swatch(ser), ser.name], [fmtW(p.series[ser.key]), p.heat?.[WARM.indexOf(ser)] != null && celsius(p.heat[WARM.indexOf(ser)])].filter(Boolean).join(", "))),
     row(latest?.plug == null && p.series.others ? L("Total sin la fuente", "Total without the supply") : L("Total", "Total"), `${about}${fmtW(p.stack)}`, "total"),
     ...(live ? [] : [row(L("Pico", "Peak"), `${about}${fmtW(p.hi)}`)]),
   );
@@ -206,9 +229,112 @@ function swatch(ser) {
   i.style.setProperty("--c", `var(${ser.color})`);
   return i;
 }
+/** The temperatures under the power: a line for the processor and another one for the hottest video card. */
+function drawHeat({ W, top, height, pad, x, stretches, warm, tone, fresh }) {
+  const all = stretches.flat(), degrees = all.flatMap((p) => p.heat ?? []).filter((c) => c != null);
+  if (!degrees.length) return;
+  const lo = Math.floor((Math.min(...degrees) - 2) / 10) * 10, hi = Math.max(Math.ceil((Math.max(...degrees) + 2) / 10) * 10, lo + 20), y = (c) => top + height - (c - lo) / (hi - lo) * height;
+  ctx.save();
+  ctx.fillStyle = tone("--ink-2");
+  ctx.textAlign = "right";
+  ctx.lineWidth = 1;
+  for (let c = lo; c <= hi; c += hi - lo > 40 ? 20 : 10) {
+    const yy = Math.round(y(c)) + 0.5;
+    ctx.strokeStyle = tone(c === lo ? "--rule" : "--chart-grid");
+    ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(W - pad.r, yy); ctx.stroke();
+    ctx.fillText(`${c} °C`, pad.l - 8, yy);
+  }
+  ctx.beginPath();
+  ctx.rect(pad.l, 0, (W - pad.l - pad.r) * unrolled + 1, top + height);
+  ctx.save();
+  ctx.clip();
+  ctx.lineWidth = 2;
+  ctx.lineJoin = "round";
+  WARM.forEach((ser, k) => {
+    if (!warm[k]) return;
+    ctx.strokeStyle = tone(ser.color);
+    for (const s of stretches) {
+      let drawing = false;
+      ctx.beginPath();
+      for (const p of s) {
+        const c = p.heat?.[k];
+        if (c != null) (drawing ? ctx.lineTo : ctx.moveTo).call(ctx, x(p.t), y(c));
+        drawing = c != null;
+      }
+      ctx.stroke();
+    }
+  });
+  ctx.restore();
+  // At the end of each line, its part and its degrees. Two of them never go one over the other.
+  const ends = WARM.map((ser, k) => ({ ser, c: all.at(-1).heat?.[k] })).filter(({ c }) => c != null).map((one) => ({ ...one, at: y(one.c) })).sort((a, b) => a.at - b.at);
+  if (ends.length > 1 && ends[1].at - ends[0].at < 15) { const middle = (ends[0].at + ends[1].at) / 2; ends[0].at = middle - 7.5; ends[1].at = middle + 7.5; }
+  ctx.textAlign = "left";
+  ctx.fillStyle = tone("--ink");
+  if (unrolled === 1 && fresh) for (const { ser, c, at } of ends) ctx.fillText(`${ser.name} ${nf0.format(c)}°`, W - pad.r + 6, at);
+  ctx.restore();
+}
+
+/* ---------- a stretch of the chart ---------- */
+// Dragging over the chart, or shift and the arrows, chooses a while, and below it says what it used.
+let stretch = null, frameOf = null, pressedAt = null; // `frameOf`: where the time axis was drawn
 const chartBox = $("chart");
-chartBox.addEventListener("pointermove", (e) => { hoverX = e.clientX / U - rectOf(chartBox).l; drawChart(); });
+function timeAt(x) { return frameOf.t0 + ((x - frameOf.from) / frameOf.width) * (frameOf.now - frameOf.t0); }
+/** What the parts used between two moments. Of the last minutes there are the exact totals; of the rest, the averages of each point. */
+function usedBetween(from, to) {
+  if (span === LIVE_S) {
+    const inside = samples.filter((s) => s.t >= from && s.t <= to);
+    return inside.length < 2 ? null : { from: inside[0].t, to: inside.at(-1).t, row: inside.at(-1).used.map((wh, i) => wh - inside[0].used[i]) };
+  }
+  const { step, points } = charted(), inside = points.filter((p) => p.from + step * 1000 > from && p.from < to);
+  if (!inside.length) return null;
+  const [cpu, gpu, ram, others] = SERIES.map(({ key }) => inside.reduce((sum, p) => sum + (p.series[key] ?? 0) * step / 3600, 0));
+  return { from: inside[0].from, to: Math.min(inside.at(-1).from + step * 1000, Date.now()), row: [cpu + gpu + ram + (samples.at(-1)?.plug != null ? others : 0), 0, 0, 0, cpu, gpu, ram, others] };
+}
+function chooseStretch(from, to) {
+  const found = from == null ? null : usedBetween(Math.min(from, to), Math.max(from, to));
+  stretch = found && { from: found.from, to: found.to };
+  $("stretch").hidden = !found;
+  $("stretch-hint").hidden = !!found;
+  if (!found) return;
+  const { row } = found, all = Ledger.sum([[found.from / 1000, ...row]], rates), ms = found.to - found.from, [energy, cost] = amountOf(all), at = (t) => new Date(t).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", ...(ms < 600_000 ? { second: "2-digit" } : {}), hourCycle: "h23" });
+  setText($("stretch-when"), L(`De ${at(found.from)} a ${at(found.to)}, ${duration(ms)}`, `From ${at(found.from)} to ${at(found.to)}, ${duration(ms)}`));
+  const rest = !all.estimated && samples.at(-1)?.plug == null ? row[7] : 0;
+  const say = [[energy, cost].filter(Boolean).join(", "), all.estimated ? L(" en el enchufe.", " at the outlet.") : L(" medidos", " measured"), rest >= 0.05 ? L(`, más ≈ ${fmtWh(rest)} del resto sin contar la fuente.`, `, plus ≈ ${fmtWh(rest)} of the rest, without the supply.`) : all.estimated ? "" : ".",
+    L(` Promedio medido de ${averageOf(all, ms)}: `, ` Measured average of ${averageOf(all, ms)}: `), SERIES.slice(0, 3).map(({ name }, k) => row[4 + k] >= 0.05 && `${name} ${fmtWh(row[4 + k])}`).filter(Boolean).join(", ") || "—", "."];
+  setText($("stretch-say"), say.join(""));
+}
+const placeOnChart = (e) => e.clientX / U - rectOf(chartBox).l;
+chartBox.addEventListener("pointerdown", (e) => { if (e.button === 0 && frameOf) pressedAt = placeOnChart(e); });
+chartBox.addEventListener("pointermove", (e) => {
+  hoverX = placeOnChart(e);
+  if (pressedAt != null && Math.abs(hoverX - pressedAt) > 6) {
+    if (!chartBox.hasPointerCapture(e.pointerId)) chartBox.setPointerCapture(e.pointerId);
+    chooseStretch(timeAt(pressedAt), timeAt(hoverX));
+  }
+  drawChart();
+});
+chartBox.addEventListener("pointerup", (e) => {
+  if (pressedAt != null && Math.abs(placeOnChart(e) - pressedAt) <= 6) { chooseStretch(null); drawChart(); } // a click takes it out
+  pressedAt = null;
+});
+chartBox.addEventListener("pointercancel", () => { pressedAt = null; });
 chartBox.addEventListener("pointerleave", () => { hoverX = null; drawChart(); });
+canvas.addEventListener("keydown", (e) => {
+  const way = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (e.key === "Escape") chooseStretch(null);
+  else if (!way || !frameOf) return;
+  else {
+    e.preventDefault();
+    const { from, width } = frameOf, next = Math.min(Math.max((hoverX ?? from + width) + way * width / 60, from), from + width);
+    if (e.shiftKey) { stretchFrom ??= timeAt(hoverX ?? from + width); chooseStretch(stretchFrom, timeAt(next)); }
+    else stretchFrom = null;
+    hoverX = next;
+  }
+  drawChart();
+});
+canvas.addEventListener("blur", () => { hoverX = stretchFrom = null; drawChart(); });
+let stretchFrom = null; // where the keyboard began it
+$("stretch-out").addEventListener("click", () => { chooseStretch(null); drawChart(); });
 new ResizeObserver(drawChart).observe(chartBox);
 for (const ser of SERIES) {
   ser.swatch = swatch(ser);

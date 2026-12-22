@@ -290,7 +290,7 @@ const psuTitle = () => !meta.psu ? null : meta.psu.source !== "tier" ? meta.psu.
 function renderPsu(s) {
   if (meta.psu) setText($("psu-model"), psuTitle());
   else if (meta.portable) setText($("psu-model"), L("Cargador externo", "External charger"));
-  else if (!$("psu-model").firstElementChild) $("psu-model").replaceChildren(el("a", { href: "#pc" }, L("Decime cuál es", "Tell me which one it is")));
+  else if (!$("psu-model").firstElementChild) $("psu-model").replaceChildren(el("a", { href: "#setup" }, L("Decime cuál es", "Tell me which one it is")));
   const loss = s?.loss, load = meta.psu && s?.total?.map((w) => w / meta.psu.watts);
   $("psu-loss").hidden = $("psu-note").hidden = !loss;
   $("load").hidden = $("load-row").hidden = !load;

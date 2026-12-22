@@ -23,14 +23,18 @@ use crate::trend::DAY;
 const APP_JS: &str = concat!(
     include_str!("../web/pc.js"),
     include_str!("../web/base.js"),
+    include_str!("../web/pages.js"),
     include_str!("../web/ledger.js"),
     include_str!("../web/motion.js"),
     include_str!("../web/diagram.js"),
     include_str!("../web/energy.js"),
+    include_str!("../web/sessions.js"),
+    include_str!("../web/history.js"),
     include_str!("../web/chart.js"),
     include_str!("../web/parts.js"),
     include_str!("../web/scene.js"),
     include_str!("../web/settings.js"),
+    include_str!("../web/data.js"),
     include_str!("../web/live.js"),
 );
 /// Path, type and content of what the page is made of.

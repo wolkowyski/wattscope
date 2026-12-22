@@ -242,7 +242,7 @@ const PANELS = {
   },
 
   psu(stage) {
-    const root = el("div", { className: "curve" }), say = el("p", { className: "stage-label" }), invite = el("p", {}, el("a", { href: "#pc" }, L("Elegí tu fuente", "Choose your supply")), L(" y acá se ve a qué carga rinde mejor.", " and here you will see at which load it is most efficient."));
+    const root = el("div", { className: "curve" }), say = el("p", { className: "stage-label" }), invite = el("p", {}, el("a", { href: "#setup" }, L("Elegí tu fuente", "Choose your supply")), L(" y acá se ve a qué carga rinde mejor.", " and here you will see at which load it is most efficient."));
     const chart = svg("svg", { role: "img" });
     root.append(chart, say, invite);
     stage.append(root);

@@ -1,14 +1,26 @@
 /* ---------- render ---------- */
+/** Puts the latest reading on the page in sight: the others catch up when they are opened. */
 function render() {
   if (!meta) return;
   const s = samples.at(-1);
-  renderDiagram(s);
-  renderParts(s);
-  renderMeter(s);
-  renderStats(s);
-  if (unrolled === 1) drawChart();
-  renderPhone();
-  if (s && !remote) renderEvery(s);
+  if (page === "now") {
+    renderDiagram(s);
+    renderToday(s);
+    renderParts(s);
+    renderStats(s);
+    if (unrolled === 1) drawChart();
+  } else if (page === "history") {
+    renderHistory();
+    renderLog();
+    if (s) { renderSession(s); renderRecords(s); }
+  } else {
+    renderPlate(s);
+    renderPhone();
+    renderData();
+    if (s && !remote) renderEvery(s);
+  }
+  if (aim) aim.scrollIntoView({ behavior: "instant" });
+  aim = null;
 }
 
 /* ---------- live stream ---------- */
@@ -36,6 +48,7 @@ function connect() {
   events.addEventListener("meta", (e) => {
     const fresh = JSON.parse(e.data);
     if (meta && meta.version !== fresh.version) return location.reload(); // updated meanwhile
+    const replaced = meta && meta.history !== fresh.history;
     if (unsaved) Object.assign(fresh.config, unsaved); // chosen on the drawing and still on its way
     if (remote) { /* each phone keeps its own language */ }
     else if (!fresh.config.lang) {
@@ -50,6 +63,7 @@ function connect() {
     takeRates();
     renderForm();
     if (!remote && meta.config.phone) askDoor();
+    if (replaced) forgetHours();
   });
   events.addEventListener("sessions", (e) => takeSessions(JSON.parse(e.data)));
   events.addEventListener("detail", (e) => { detail = JSON.parse(e.data); }); // drawn with its sample
@@ -64,6 +78,7 @@ function connect() {
     };
     s.stack = s.plug ?? (s.total ? (s.total[0] + s.total[1]) / 2 : s.sum);
     s.measured = watts = s.plug ?? s.sum; // energy and cost leave out what is estimated, like the history
+    if (s.hour) Ledger.put(hours, s.hour);
     samples.push(s);
     const cutoff = s.t - LIVE_S * 1000;
     while (samples.length && samples[0].t < cutoff) samples.shift();
@@ -93,4 +108,5 @@ document.addEventListener("visibilitychange", () => {
   if (remote && events?.readyState !== EventSource.OPEN) connect(); // a phone in the pocket loses it
 });
 retry.addEventListener("click", connect);
+route();
 connect();

@@ -4,18 +4,21 @@ const assert = require("node:assert");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 
+process.env.TZ = "America/New_York"; // the clocks change there, so days of 23 and 25 hours show up
 const Ledger = new Function(`${readFileSync(join(__dirname, "ledger.js"), "utf8")}; return Ledger;`)();
-const { startOf, priceAt, reprice, sum } = Ledger;
+const { DAY, startOf, pricing, reprice, within, put, sum, marks, move, project, habits } = Ledger;
 const FREE = { price: 0, old: [] };
+/** An hour with only what the sensors measured, all of it from the CPU. */
+const hour = (t, wh) => [t, wh, 0, 0, 0, wh, 0, 0, 0, 3600, 0, 0];
 
 test("each day costs what a kWh cost then", () => {
-  const rates = { price: 120, old: [["2026-12-01", 100], ["2026-10-01", 80]] }; // in any order
-  assert.equal(priceAt(rates, startOf("2026-09-30")), 80);
-  assert.equal(priceAt(rates, startOf("2026-10-01")), 100);
-  assert.equal(priceAt(rates, startOf("2026-12-01") - 1), 100);
-  assert.equal(priceAt(rates, startOf("2026-12-01")), 120);
-  const day = (name) => [startOf(name), 1000, 0, 0, 0, 0, 0, 0, 0];
-  assert.equal(sum([day("2026-09-30"), day("2026-11-05"), day("2026-12-24")], rates).cost.measured, 300);
+  const rates = { price: 120, old: [["2026-12-01", 100], ["2026-10-01", 80]] }, priceAt = pricing(rates); // in any order
+  assert.equal(priceAt(startOf("2026-09-30")), 80);
+  assert.equal(priceAt(startOf("2026-10-01")), 100);
+  assert.equal(priceAt(startOf("2026-12-01") - 1), 100);
+  assert.equal(priceAt(startOf("2026-12-01")), 120);
+  const { cost } = sum(["2026-09-30", "2026-11-05", "2026-12-24"].map((day) => hour(startOf(day), 1000)), rates);
+  assert.deepEqual([cost.measured, cost.parts[0]], [300, 300]);
 });
 
 test("a new price leaves what was already used with the former one", () => {
@@ -32,15 +35,62 @@ test("a new price leaves what was already used with the former one", () => {
 });
 
 test("the estimate of the outlet covers the whole time or it is only a minimum", () => {
-  const whole = [0, 100, 100, 120, 150, 40, 50, 2, 20];
-  const { least, most, parts, estimated } = sum([whole, whole], FREE);
-  assert.deepEqual([least, most, parts, estimated], [240, 300, [80, 100, 4, 40], true]);
-  const partly = sum([whole, [3600, 100, 0, 0, 0, 0, 0, 0, 0]], FREE);
-  assert.deepEqual([partly.measured, partly.least, partly.most], [200, 220, null]);
+  const whole = [0, 92, 92, 120, 150, 40, 50, 2, 20];
+  const { least, most, total, estimated } = sum([whole, whole], FREE);
+  assert.deepEqual([least, most, total, estimated], [240, 300, 270, true]);
+  const partly = sum([whole, hour(3600, 100)], FREE);
+  assert.deepEqual([partly.measured, partly.least, partly.most], [192, 220, null]);
   assert.equal(sum([], FREE).estimated, false);
 });
 
-test("a period leaves out what is before and after it", () => {
-  const hours = [0, 3600, 7200].map((t) => [t, 1, 0, 0, 0, 0, 0, 0, 0]);
-  assert.equal(sum(hours, FREE, 3600, 7200).measured, 1);
+test("each hour is shared out whole, whoever measured it", () => {
+  const shares = (row) => sum([row], FREE).parts;
+  // The rest of the estimate goes with the supply; half of the hour without it keeps what is known.
+  assert.deepEqual(shares([0, 92, 92, 120, 150, 40, 50, 2, 20]), [40, 50, 2, 43, 0]);
+  assert.deepEqual(shares([0, 92, 46, 60, 75, 40, 50, 2, 20]), [40, 50, 2, 31.5, 0]);
+  // A smart plug sees the rest too, and then nothing is estimated.
+  const plug = [0, 135, 135, 135, 135, 40, 50, 2, 43];
+  assert.deepEqual(shares(plug), [40, 50, 2, 43, 0]);
+  assert.equal(sum([plug], FREE).exact, true);
+  // The first versions only knew the total.
+  assert.deepEqual(shares([0, 92, 0, 0, 0, 0, 0, 0, 0]), [0, 0, 0, 0, 92]);
+});
+
+test("the hours stay in order and each period takes its own", () => {
+  const hours = [];
+  for (const t of [7200, 0, 3600]) put(hours, hour(t, 1));
+  put(hours, hour(3600, 5)); // the one that is still being added up
+  assert.deepEqual(hours.map(([t, wh]) => [t, wh]), [[0, 1], [3600, 5], [7200, 1]]);
+  assert.equal(sum(within(hours, 3600, 7200), FREE).measured, 5);
+});
+
+test("a period has the days and the hours that the calendar says", () => {
+  const length = (kind, day) => marks(kind, new Date(`${day}T15:00`)).length - 1;
+  assert.deepEqual([length("day", "2026-12-22"), length("day", "2026-03-08"), length("day", "2026-11-01")], [24, 23, 25]);
+  assert.deepEqual([length("month", "2026-02-10"), length("month", "2028-02-10"), length("year", "2026-05-05")], [28, 29, 12]);
+  // A week begins on Monday, also when it is seen from a Sunday.
+  for (const day of ["2026-12-21", "2026-12-27"]) assert.equal(marks("week", new Date(`${day}T12:00`))[0], startOf("2026-12-21"));
+  assert.equal(marks("month", new Date(2026, 2, 5)).at(-1), startOf("2026-04-01"));
+  // Going back from the 31st does not skip a month.
+  assert.equal(Ledger.dayOf(move("month", new Date(2026, 2, 31), -1)), "2026-02-28");
+  assert.equal(Ledger.dayOf(move("week", new Date(2026, 0, 3), -1)), "2025-12-27");
+});
+
+test("the end of a month follows the days so far, at the price of today", () => {
+  const from = startOf("2026-06-01"), to = startOf("2026-07-01"), rates = { price: 200, old: [["2026-06-03", 100]] };
+  const hours = Array.from({ length: 10 * 24 }, (_, i) => hour(from + i * 3600, 1000 / 24)); // 1 kWh per day
+  const { measured, cost } = project(hours, rates, from, to, from + 10 * DAY);
+  assert.deepEqual([measured, cost.measured].map(Math.round), [30000, 2 * 100 + 28 * 200]);
+  // If wattscope was not there from the first day, what came before is not made up.
+  const late = project(hours.slice(5 * 24), rates, from, to, from + 10 * DAY);
+  assert.equal(Math.round(late.measured), 25000);
+  assert.equal(project(hours, rates, from, to, from + DAY), null);
+  assert.equal(project(hours, rates, from, to, to), null);
+});
+
+test("the habits are averages, and an hour that never came has none", () => {
+  const monday = startOf("2026-06-01"), hours = [hour(monday, 100), hour(monday + 7 * DAY, 50)];
+  const week = habits(hours, 0, monday + 8 * DAY);
+  assert.deepEqual([week[0][0], week[0][1], week[6][23]], [75, 0, 0]);
+  assert.equal(habits(hours, monday + 7 * DAY, monday + 8 * DAY)[1][0], null);
 });

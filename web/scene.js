@@ -585,4 +585,8 @@ function openBuilder(open) {
   render();
 }
 $("plan-build").addEventListener("click", () => openBuilder(!scene.building));
-$("build-go").addEventListener("click", () => { openBuilder(true); $("parts-title").scrollIntoView(); });
+$("build-go").addEventListener("click", () => {
+  window.history.pushState(null, "", "#inside"); // so that going back returns to Your PC
+  goTo($("inside"));
+  openBuilder(true);
+});

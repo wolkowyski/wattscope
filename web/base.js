@@ -33,7 +33,6 @@ const RIM = 960;         // must match --rim
 const number = (digits) => new Intl.NumberFormat(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const nf0 = number(0), nf1 = number(1), nf2 = number(2), nf3 = number(3);
 
-const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const $ = (id) => document.getElementById(id);
 const fmtW = (v) => v == null ? "—" : `${nf1.format(v)} W`;
 const clock = (ms) => new Date(ms).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -87,43 +86,6 @@ $("lang").addEventListener("change", async (e) => {
   localStorage.setItem("wattscope.lang", chosen);
   location.reload();
 });
-
-/* ---------- menu ---------- */
-const links = new Map([...document.querySelectorAll("nav a")].map((a) => [a.hash.slice(1), a]));
-const inView = new Set(), nav = document.querySelector("nav");
-function markSection() {
-  const a = nav.querySelector("[aria-current]");
-  nav.style.setProperty("--mark-x", `${a?.offsetLeft ?? 0}px`);
-  nav.style.setProperty("--mark-w", a?.offsetWidth ?? 0);
-}
-addEventListener("resize", markSection);
-document.fonts.ready.then(markSection);
-const spy = new IntersectionObserver((entries) => {
-  for (const { target, isIntersecting } of entries) inView[isIntersecting ? "add" : "delete"](target.id);
-  const current = [...links.keys()].find((id) => inView.has(id));
-  if (!current) return;
-  for (const [id, a] of links) {
-    if (id !== current) a.removeAttribute("aria-current");
-    else if (!a.hasAttribute("aria-current")) {
-      a.setAttribute("aria-current", "true");
-      markSection();
-      a.parentNode.scrollTo({ left: a.offsetLeft - 40 }); // on a phone the menu slides sideways
-    }
-  }
-}, { rootMargin: "-25% 0px -60% 0px" }); // a band in the upper part of the window
-for (const id of links.keys()) spy.observe($(id));
-/* What draws itself waits until it is seen: the rule under each title, the chart, the meter and the bars. */
-const firstSight = new IntersectionObserver((entries) => {
-  for (const { target, isIntersecting } of entries) {
-    if (!isIntersecting) continue;
-    firstSight.unobserve(target);
-    target.classList.add("seen");
-    if (target.id === "chart") unroll();
-    else if (meta) render();
-  }
-}, { rootMargin: "0px 0px -12% 0px" });
-for (const node of document.querySelectorAll("section, #chart, #meter, #bars")) firstSight.observe(node);
-const seen = (id) => $(id).classList.contains("seen");
 
 /* ---------- moving figures ---------- */
 const shown = new Map();

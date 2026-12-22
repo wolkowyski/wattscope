@@ -31,6 +31,10 @@
   <symbol id="i-flag" viewBox="0 0 48 48"><path d="M10 43V6M10 8h27l-6 9 6 9H10"/></symbol>
   <symbol id="i-licence" viewBox="0 0 48 48"><path d="M12 5h18l8 8v30H12zM30 5v8h8M19 22h12M19 29h12M19 36h7"/></symbol>
   <symbol id="i-lock" viewBox="0 0 48 48"><rect x="9" y="21" width="30" height="22" rx="4"/><path d="M15 21v-6a9 9 0 0 1 18 0v6M24 30v5"/></symbol>
+  <symbol id="i-lamp" viewBox="0 0 48 48"><path d="M17 33c0-4-6-7-6-15a13 13 0 0 1 26 0c0 8-6 11-6 15zM18 38h12M21 43h6"/></symbol>
+  <symbol id="i-fridge" viewBox="0 0 48 48"><rect x="11" y="4" width="26" height="38" rx="3"/><path d="M11 18h26M17 10v4M17 23v7M15 42v3M33 42v3"/></symbol>
+  <symbol id="i-air" viewBox="0 0 48 48"><rect x="4" y="9" width="40" height="17" rx="3"/><path d="M11 20h26M14 32c0 4-3 4-3 8M24 32c0 4-3 4-3 8M34 32c0 4-3 4-3 8"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 48 48"><path d="M14 37a9 9 0 0 1-1-18 12 12 0 0 1 23-1 9.5 9.5 0 0 1-1 19z"/></symbol>
 </svg>
 <canvas class="ground" id="ground" aria-hidden="true"></canvas>
 <div class="wrap">
@@ -42,14 +46,10 @@
       </svg>
       wattscope
     </h1>
-    <nav aria-label="Secciones" data-en-aria-label="Sections">
-      <a href="#now" data-en="Now">Ahora</a>
-      <a href="#inside" data-en="Inside">Por dentro</a>
-      <a href="#chart-section" data-en="Chart">Gráfico</a>
-      <a href="#energy-section" data-en="Energy">Energía</a>
-      <a href="#phone" class="only-pc" data-en="Phone">Celular</a>
-      <a href="#pc" class="only-pc" data-en="Your PC">Tu PC</a>
-      <a href="#help" data-en="Help">Ayuda</a>
+    <nav id="menu" aria-label="Páginas" data-en-aria-label="Pages">
+      <a href="#ahora" data-en-href="#now" data-to="now" data-en="Now">Ahora</a>
+      <a href="#historial" data-en-href="#history" data-to="history" data-en="History">Historial</a>
+      <a href="#tu-pc" data-en-href="#your-pc" data-to="pc" data-en="Your PC">Tu PC</a>
     </nav>
     <div class="status" id="status" data-state="wait">
       <span class="bar-watts" id="bar-watts" aria-hidden="true"></span>
@@ -78,135 +78,67 @@
     <button type="button" id="hwinfo-close" data-en="Got it">Entendido</button>
   </div>
 
-  <section id="now" class="sheet" aria-labelledby="flow-title">
-    <div class="edge">
-      <h2 id="flow-title" data-en="Where the power goes right now">Por dónde pasa la energía ahora</h2>
-      <ul class="key" aria-label="Cómo leer los cables" data-en-aria-label="How to read the cables">
-        <li><i></i><span data-en="Measured">Medido</span></li>
-        <li><i class="est"></i><span data-en="Estimated">Estimado</span></li>
-        <li><i class="none"></i><span data-en="No sensor">Sin sensor</span></li>
-      </ul>
-    </div>
-
-    <div class="notice" id="no-sensors" hidden>
-      <h3 data-en="This PC does not report its consumption">Esta PC no informa su consumo</h3>
-      <p data-en="Neither Windows nor the driver of the video card give the watts of the parts that use the most, so the total cannot be known. You can open HWiNFO with “Shared Memory Support” on, or measure it with a <a href='#pc'>smart plug</a>.">Ni Windows ni el driver de la placa de video dan los watts de las partes que más usan, así que no se puede
-        saber el total. Podés abrir HWiNFO con «Shared Memory Support» activado, o medirlo con un
-        <a href="#pc">enchufe inteligente</a>.</p>
-    </div>
-
-    <div class="diagram" id="diagram">
-      <div class="src" id="src">
-        <!-- Argentine IRAM 2073 outlet face: two slanted slots and the earth pin. -->
-        <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round">
-          <rect x="5" y="5" width="38" height="38" rx="9" stroke-width="2.5"/>
-          <path d="M19 13 14.5 22M29 13 33.5 22M24 28v9" stroke-width="4"/>
-        </svg>
-        <p data-en="Outlet">Enchufe</p>
+  <div class="page" data-page="now">
+    <section id="flow" class="sheet" aria-labelledby="flow-title">
+      <div class="edge">
+        <h2 id="flow-title" data-en="Where the power goes right now">Por dónde pasa la energía ahora</h2>
+        <ul class="key" aria-label="Cómo leer los cables" data-en-aria-label="How to read the cables">
+          <li><i></i><span data-en="Measured">Medido</span></li>
+          <li><i class="est"></i><span data-en="Estimated">Estimado</span></li>
+          <li><i class="none"></i><span data-en="No sensor">Sin sensor</span></li>
+        </ul>
       </div>
 
-      <div class="seg">
-        <p class="fig" id="ac-fig" hidden><output id="ac"></output><span class="u">W</span></p>
-        <p class="fig range" id="ac-range" hidden></p>
-        <p class="unmeasured" id="ac-none" data-en="Not measured">Sin medir</p>
-        <div class="run" id="feed-run"></div>
-        <p class="note" id="ac-note"></p>
+      <div class="notice" id="no-sensors" hidden>
+        <h3 data-en="This PC does not report its consumption">Esta PC no informa su consumo</h3>
+        <p data-en="Neither Windows nor the driver of the video card give the watts of the parts that use the most, so the total cannot be known. You can open HWiNFO with “Shared Memory Support” on, or measure it with a <a href='#plug-field'>smart plug</a>.">Ni Windows ni el driver de la placa de video dan los watts de las partes que más usan, así que no se puede
+          saber el total. Podés abrir HWiNFO con «Shared Memory Support» activado, o medirlo con un
+          <a href="#plug-field">enchufe inteligente</a>.</p>
       </div>
 
-      <div class="psu" id="psu-box" data-kind="est">
-        <h3><svg class="icon" aria-hidden="true"><use href="#i-psu"/></svg><span data-en="Supply">Fuente</span></h3>
-        <p class="model" id="psu-model">—</p>
-        <div class="load" id="load" hidden><i></i></div>
-        <dl id="psu-loss" hidden>
-          <div id="load-row"><dt data-en="Load">Carga</dt><dd id="load-text"></dd></div>
-          <div><dt data-en="Efficiency">Rinde</dt><dd id="eff"></dd></div>
-          <div class="heat"><dt><span data-en="Heat">Calor</span><svg viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 16c-2-3 2-5 0-8s1-5 0-6M9 16c-2-3 2-5 0-8s1-5 0-6M14 16c-2-3 2-5 0-8s1-5 0-6"/></svg></dt><dd id="loss"></dd></div>
-        </dl>
-        <p class="origin" id="psu-note" hidden></p>
-      </div>
-
-      <div class="seg">
-        <p class="fig" id="dc-fig"><output id="dc">—</output><span class="u">W</span></p>
-        <p class="unmeasured" id="dc-none" hidden data-en="Not measured">Sin medir</p>
-        <div class="run" id="out-run"></div>
-        <p class="note" id="dc-note" data-en="waiting for the first reading">esperando la primera lectura</p>
-      </div>
-
-      <ul class="tree" id="tree" aria-label="Componentes" data-en-aria-label="Parts"></ul>
-      <svg class="cables" id="cables" aria-hidden="true"></svg>
-    </div>
-  </section>
-
-  <section id="inside" aria-labelledby="parts-title">
-    <div class="title"><h2 id="parts-title" data-en="Every part from the inside">Cada parte por dentro</h2></div>
-    <div class="bench">
-      <div class="view" id="view">
-        <canvas class="relief" id="relief" aria-hidden="true"></canvas>
-        <canvas id="plan" tabindex="0" role="img" aria-label="La PC en tres dimensiones. Se gira con las flechas del teclado y se acerca con más y menos." data-en-aria-label="The PC in three dimensions. The arrow keys turn it, and plus and minus bring it closer."></canvas>
-        <svg class="leaders" id="leaders" aria-hidden="true"></svg>
-        <div class="tabs" id="tabs" role="tablist" aria-label="Partes de la PC" data-en-aria-label="Parts of the PC"><div class="column"></div><div class="column"></div></div>
-        <div class="builder-box" id="builder-box" role="group" aria-label="Armar la PC" data-en-aria-label="Build the PC" hidden>
-          <div class="builder" id="builder"></div>
-          <p id="builder-say" role="status"></p>
+      <div class="diagram" id="diagram">
+        <div class="src" id="src">
+          <!-- Argentine IRAM 2073 outlet face: two slanted slots and the earth pin. -->
+          <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round">
+            <rect x="5" y="5" width="38" height="38" rx="9" stroke-width="2.5"/>
+            <path d="M19 13 14.5 22M29 13 33.5 22M24 28v9" stroke-width="4"/>
+          </svg>
+          <p data-en="Outlet">Enchufe</p>
         </div>
-        <div class="tip" id="plan-tip"></div>
-      </div>
-      <div class="block">
-        <div class="paint">
-          <fieldset class="choice" id="paint">
-            <legend class="sr" data-en="What the colour shows">Qué muestra el color</legend>
-            <label><input type="radio" name="paint" value="real"><span data-en="Real">Real</span></label>
-            <label><input type="radio" name="paint" value="watts"><span data-en="Power">Consumo</span></label>
-            <label><input type="radio" name="paint" value="temp"><span data-en="Temperature">Temperatura</span></label>
-            <label><input type="radio" name="paint" value="use"><span data-en="Usage">Uso</span></label>
-          </fieldset>
-          <div class="scale" id="scale"></div>
-        </div>
-        <div class="moves">
-          <button type="button" id="plan-build" class="only-pc" aria-pressed="false" data-en="Build">Armar</button>
-          <button type="button" id="plan-apart" aria-pressed="false" data-en="Take apart">Separar</button>
-          <button type="button" id="plan-near" class="near" aria-label="Acercar" data-en-aria-label="Closer" title="Acercar" data-en-title="Closer">+</button>
-          <button type="button" id="plan-far" class="near" aria-label="Alejar" data-en-aria-label="Farther" title="Alejar" data-en-title="Farther">−</button>
-          <button type="button" id="plan-home" disabled data-en="First view">Vista inicial</button>
-        </div>
-        <p class="note" id="plan-note"></p>
-      </div>
-      <div class="panel" id="panel" role="tabpanel">
-        <h3 id="panel-title" data-en="Waiting for the first reading">Esperando la primera lectura</h3>
-        <dl class="facts" id="facts"></dl>
-        <div class="stage" id="stage"></div>
-        <p class="note" id="panel-note"></p>
-      </div>
-    </div>
-  </section>
 
-  <section id="chart-section" aria-labelledby="chart-title">
-    <div class="title">
-      <h2 id="chart-title" data-en="Power over time">La potencia en el tiempo</h2>
-      <fieldset class="choice" id="span-chart">
-        <legend class="sr" data-en="Time shown by the chart">Tiempo que muestra el gráfico</legend>
-        <label><input type="radio" name="span-chart" value="300"><span>5 min</span></label>
-        <label><input type="radio" name="span-chart" value="1800"><span>30 min</span></label>
-        <label><input type="radio" name="span-chart" value="3600"><span>1 h</span></label>
-        <label><input type="radio" name="span-chart" value="10800"><span>3 h</span></label>
-        <label><input type="radio" name="span-chart" value="86400"><span>24 h</span></label>
-      </fieldset>
-    </div>
-    <div class="recorder">
-      <div class="chart" id="chart">
-        <canvas id="canvas" role="img"></canvas>
-        <div class="tip" id="tip"></div>
-      </div>
-    </div>
-    <div class="chart-foot">
-      <ul class="legend" id="legend"></ul>
-      <p class="note" id="stats"></p>
-    </div>
-  </section>
+        <div class="seg">
+          <p class="fig" id="ac-fig" hidden><output id="ac"></output><span class="u">W</span></p>
+          <p class="fig range" id="ac-range" hidden></p>
+          <p class="unmeasured" id="ac-none" data-en="Not measured">Sin medir</p>
+          <div class="run" id="feed-run"></div>
+          <p class="note" id="ac-note"></p>
+        </div>
 
-  <section id="energy-section" aria-labelledby="meter-title">
-    <div class="title"><h2 id="meter-title" data-en="Energy and cost">Energía y costo</h2></div>
-    <div class="meter-row">
+        <div class="psu" id="psu-box" data-kind="est">
+          <h3><svg class="icon" aria-hidden="true"><use href="#i-psu"/></svg><span data-en="Supply">Fuente</span></h3>
+          <p class="model" id="psu-model">—</p>
+          <div class="load" id="load" hidden><i></i></div>
+          <dl id="psu-loss" hidden>
+            <div id="load-row"><dt data-en="Load">Carga</dt><dd id="load-text"></dd></div>
+            <div><dt data-en="Efficiency">Rinde</dt><dd id="eff"></dd></div>
+            <div class="heat"><dt><span data-en="Heat">Calor</span><svg viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 16c-2-3 2-5 0-8s1-5 0-6M9 16c-2-3 2-5 0-8s1-5 0-6M14 16c-2-3 2-5 0-8s1-5 0-6"/></svg></dt><dd id="loss"></dd></div>
+          </dl>
+          <p class="origin" id="psu-note" hidden></p>
+        </div>
+
+        <div class="seg">
+          <p class="fig" id="dc-fig"><output id="dc">—</output><span class="u">W</span></p>
+          <p class="unmeasured" id="dc-none" hidden data-en="Not measured">Sin medir</p>
+          <div class="run" id="out-run"></div>
+          <p class="note" id="dc-note" data-en="waiting for the first reading">esperando la primera lectura</p>
+        </div>
+
+        <ul class="tree" id="tree" aria-label="Componentes" data-en-aria-label="Parts"></ul>
+        <svg class="cables" id="cables" aria-hidden="true"></svg>
+      </div>
+    </section>
+
+    <section id="today" class="today" aria-label="Lo que va gastando" data-en-aria-label="What it has used so far">
       <figure class="meter" id="meter" aria-label="Medidor de energía" data-en-aria-label="Energy meter">
         <div class="register-line">
           <div class="register" id="register" role="img"></div>
@@ -215,71 +147,230 @@
         <div class="slot" aria-hidden="true"><div class="rim" id="rim"></div></div>
         <figcaption data-en="600 turns per kWh">600 vueltas por kWh</figcaption>
       </figure>
-      <div class="bill">
-        <table id="bill-table">
-          <thead><tr><td></td><th scope="col" data-en="Measured">Medido</th><th scope="col" data-en="At the outlet">En el enchufe</th></tr></thead>
-          <tbody id="bill"></tbody>
-        </table>
-        <div class="rate only-pc">
-          <label class="field"><span data-en="What one kWh costs">Lo que cuesta un kWh</span>
-            <input id="tariff" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" data-en-placeholder="0.00">
-          </label>
-          <label class="field" id="tariff-since-field" hidden><span data-en="Since">Desde</span><input id="tariff-since" type="date"></label>
-          <label class="field"><span data-en="Currency">Moneda</span><select id="currency"></select></label>
-        </div>
-        <ul class="old-prices" id="old-prices" aria-label="Precios anteriores" data-en-aria-label="Former prices" hidden></ul>
-        <p class="note" id="bill-note"></p>
+      <div>
+        <h2 data-en="Today">Hoy</h2>
+        <p class="amount" id="today-main"></p>
+        <p id="today-second"></p>
+        <p class="note" id="today-note"></p>
+        <a href="#historial" data-en-href="#history" data-en="See the history">Ver el historial</a>
       </div>
-    </div>
-    <p class="note" id="disc"></p>
+      <div>
+        <h2 data-en="This month">Este mes</h2>
+        <p class="amount" id="month-main"></p>
+        <p id="month-second"></p>
+        <p class="note" id="month-note"></p>
+      </div>
+      <div>
+        <h2 data-en="Session">Sesión</h2>
+        <p class="amount" id="brief-main"></p>
+        <p id="brief-second"></p>
+        <button type="button" class="only-pc" data-session disabled data-en="Start">Empezar</button>
+      </div>
+      <p class="note" id="disc"></p>
+    </section>
 
-    <div class="session" id="session-card">
-      <div class="session-head">
+    <section id="inside" aria-labelledby="parts-title">
+      <div class="title"><h2 id="parts-title" data-en="Every part from the inside">Cada parte por dentro</h2></div>
+      <div class="bench">
+        <div class="view" id="view">
+          <canvas class="relief" id="relief" aria-hidden="true"></canvas>
+          <canvas id="plan" tabindex="0" role="img" aria-label="La PC en tres dimensiones. Se gira con las flechas del teclado y se acerca con más y menos." data-en-aria-label="The PC in three dimensions. The arrow keys turn it, and plus and minus bring it closer."></canvas>
+          <svg class="leaders" id="leaders" aria-hidden="true"></svg>
+          <div class="tabs" id="tabs" role="tablist" aria-label="Partes de la PC" data-en-aria-label="Parts of the PC"><div class="column"></div><div class="column"></div></div>
+          <div class="builder-box" id="builder-box" role="group" aria-label="Armar la PC" data-en-aria-label="Build the PC" hidden>
+            <div class="builder" id="builder"></div>
+            <p id="builder-say" role="status"></p>
+          </div>
+          <div class="tip" id="plan-tip"></div>
+        </div>
+        <div class="block">
+          <div class="paint">
+            <fieldset class="choice" id="paint">
+              <legend class="sr" data-en="What the colour shows">Qué muestra el color</legend>
+              <label><input type="radio" name="paint" value="real"><span data-en="Real">Real</span></label>
+              <label><input type="radio" name="paint" value="watts"><span data-en="Power">Consumo</span></label>
+              <label><input type="radio" name="paint" value="temp"><span data-en="Temperature">Temperatura</span></label>
+              <label><input type="radio" name="paint" value="use"><span data-en="Usage">Uso</span></label>
+            </fieldset>
+            <div class="scale" id="scale"></div>
+          </div>
+          <div class="moves">
+            <button type="button" id="plan-build" class="only-pc" aria-pressed="false" data-en="Build">Armar</button>
+            <button type="button" id="plan-apart" aria-pressed="false" data-en="Take apart">Separar</button>
+            <button type="button" id="plan-near" class="near" aria-label="Acercar" data-en-aria-label="Closer" title="Acercar" data-en-title="Closer">+</button>
+            <button type="button" id="plan-far" class="near" aria-label="Alejar" data-en-aria-label="Farther" title="Alejar" data-en-title="Farther">−</button>
+            <button type="button" id="plan-home" disabled data-en="First view">Vista inicial</button>
+          </div>
+          <p class="note" id="plan-note"></p>
+        </div>
+        <div class="panel" id="panel" role="tabpanel">
+          <h3 id="panel-title" data-en="Waiting for the first reading">Esperando la primera lectura</h3>
+          <dl class="facts" id="facts"></dl>
+          <div class="stage" id="stage"></div>
+          <p class="note" id="panel-note"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="chart-section" aria-labelledby="chart-title">
+      <div class="title">
+        <h2 id="chart-title" data-en="Power over time">La potencia en el tiempo</h2>
+        <fieldset class="choice" id="span-chart">
+          <legend class="sr" data-en="Time shown by the chart">Tiempo que muestra el gráfico</legend>
+          <label><input type="radio" name="span-chart" value="300"><span>5 min</span></label>
+          <label><input type="radio" name="span-chart" value="1800"><span>30 min</span></label>
+          <label><input type="radio" name="span-chart" value="3600"><span>1 h</span></label>
+          <label><input type="radio" name="span-chart" value="10800"><span>3 h</span></label>
+          <label><input type="radio" name="span-chart" value="86400"><span>24 h</span></label>
+        </fieldset>
+      </div>
+      <div class="recorder">
+        <div class="chart" id="chart">
+          <canvas id="canvas" role="img" tabindex="0"></canvas>
+          <div class="tip" id="tip"></div>
+        </div>
+      </div>
+      <div class="chart-foot">
+        <ul class="legend" id="legend"></ul>
+        <p class="note" id="stats"></p>
+      </div>
+      <p class="note" id="stretch-hint" data-en="Drag over the chart to know what that while used.">Arrastrá sobre el gráfico para saber cuánto gastó ese rato.</p>
+      <div class="stretch" id="stretch" role="status" hidden>
+        <p><b id="stretch-when"></b> <span id="stretch-say"></span></p>
+        <button type="button" id="stretch-out" data-en="Remove">Quitar</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="page" data-page="history" hidden>
+    <section id="period" aria-labelledby="period-title">
+      <div class="title">
+        <h2 id="period-title" data-en="History">Historial</h2>
+        <div class="when">
+          <button type="button" id="earlier" aria-label="Anterior" data-en-aria-label="Previous">‹</button>
+          <b id="when" aria-live="polite"></b>
+          <button type="button" id="later" aria-label="Siguiente" data-en-aria-label="Next">›</button>
+        </div>
+        <fieldset class="choice" id="kind">
+          <legend class="sr" data-en="Period">Período</legend>
+          <label><input type="radio" name="kind" value="day"><span data-en="Day">Día</span></label>
+          <label><input type="radio" name="kind" value="week"><span data-en="Week">Semana</span></label>
+          <label><input type="radio" name="kind" value="month"><span data-en="Month">Mes</span></label>
+          <label><input type="radio" name="kind" value="year"><span data-en="Year">Año</span></label>
+        </fieldset>
+      </div>
+      <div class="period">
         <div>
-          <h3 data-en="Measure a session">Medir una sesión</h3>
-          <p id="session-text" role="status" data-en="To know how much a game, a render or a night of downloads uses.">Para saber cuánto gasta una partida, un render o una noche de descargas.</p>
+          <div class="plot" id="plot">
+            <svg id="bars" role="group" aria-labelledby="when"></svg>
+            <p class="plot-say" id="plot-say" role="status"></p>
+            <div class="tip" id="bar-tip"></div>
+          </div>
+          <p class="note" id="plot-note"></p>
         </div>
-        <button type="button" id="session" class="primary only-pc" disabled data-en="Start">Empezar</button>
+        <aside class="bill" aria-labelledby="when">
+          <h3 id="bill-title"></h3>
+          <p class="amount" id="bill-main"></p>
+          <p id="bill-second"></p>
+          <table id="bill-table">
+            <caption class="sr" data-en="How it is shared out">Cómo se reparte</caption>
+            <tbody id="bill"></tbody>
+          </table>
+          <dl id="bill-facts"></dl>
+          <p class="note" id="bill-note"></p>
+        </aside>
+        <div class="more">
+          <details class="as-table" id="as-table">
+            <summary data-en="See it as a table">Ver en una tabla</summary>
+            <table>
+              <thead><tr><td></td><th scope="col" data-en="Measured">Medido</th><th scope="col" data-en="At the outlet">En el enchufe</th><th scope="col" data-en="Cost">Costo</th><th scope="col" data-en="On">Prendida</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </details>
+          <p class="save">
+            <button type="button" id="print" data-en="Print or save as PDF">Imprimir o guardar en PDF</button>
+            <button type="button" id="export" class="only-pc" data-en="Download these figures">Descargar estos números</button>
+          </p>
+        </div>
       </div>
-      <dl class="marks" id="marks" hidden></dl>
-      <table class="records" id="records" hidden>
-        <caption id="records-title"></caption>
-        <thead><tr><td></td><th scope="col" data-en="Highest power">Máximo consumo</th><th scope="col" data-en="Highest temperature">Máxima temperatura</th></tr></thead>
-        <tbody id="records-body"></tbody>
-      </table>
+    </section>
+
+    <div class="two">
+      <section id="habits" aria-labelledby="habits-title">
+        <div class="title"><h2 id="habits-title" data-en="When you use it">Cuándo la usás</h2></div>
+        <div class="week" id="week" role="img"></div>
+        <div class="week-foot"><p class="note" id="week-note"></p><p class="week-scale" id="week-scale" hidden><span>0 W</span><i></i><span></span></p></div>
+      </section>
+      <section id="equals" aria-labelledby="equals-title">
+        <div class="title"><h2 id="equals-title" data-en="What it is equal to">A qué equivale</h2></div>
+        <ul class="equals" id="equals-list"></ul>
+        <p class="note" id="equals-note"></p>
+      </section>
     </div>
 
-    <div id="log-box" hidden>
-      <h3 class="log-title" data-en="Saved sessions">Sesiones guardadas</h3>
-      <ol class="log" id="log"></ol>
-      <button type="button" id="log-all" hidden></button>
-    </div>
+    <section id="sessions" aria-labelledby="sessions-title">
+      <div class="title"><h2 id="sessions-title" data-en="Sessions">Sesiones</h2></div>
+      <div class="session" id="session-card">
+        <div class="session-head">
+          <div>
+            <h3 data-en="Measure a session">Medir una sesión</h3>
+            <p id="session-text" role="status" data-en="To know how much a game, a render or a night of downloads uses.">Para saber cuánto gasta una partida, un render o una noche de descargas.</p>
+          </div>
+          <button type="button" class="primary only-pc" data-session disabled data-en="Start">Empezar</button>
+        </div>
+        <dl class="marks" id="marks" hidden></dl>
+        <table class="records" id="records" hidden>
+          <caption id="records-title"></caption>
+          <thead><tr><td></td><th scope="col" data-en="Highest power">Máximo consumo</th><th scope="col" data-en="Highest temperature">Máxima temperatura</th></tr></thead>
+          <tbody id="records-body"></tbody>
+        </table>
+      </div>
 
-    <div class="bars-head">
-      <h3 id="bars-title"></h3>
-      <fieldset class="choice" id="span">
-        <legend class="sr" data-en="Period of the bars">Período de las barras</legend>
-        <label><input type="radio" name="span" value="hours" checked><span data-en="24 hours">24 horas</span></label>
-        <label><input type="radio" name="span" value="days"><span data-en="14 days">14 días</span></label>
-      </fieldset>
-    </div>
-    <ol class="bars" id="bars" aria-labelledby="bars-title"></ol>
-    <p class="note" id="bars-note" hidden></p>
-  </section>
+      <div id="log-box" hidden>
+        <h3 class="log-title" data-en="Saved sessions">Sesiones guardadas</h3>
+        <ol class="log" id="log"></ol>
+        <button type="button" id="log-all" hidden></button>
+      </div>
+    </section>
+  </div>
 
-  <section id="phone" class="only-pc" aria-labelledby="phone-title">
-    <div class="title"><h2 id="phone-title" data-en="On your phone">En tu celular</h2></div>
-    <div class="phone">
-      <div class="phone-text" id="phone-text"></div>
-      <div class="handset" id="handset"></div>
-    </div>
-  </section>
+  <div class="page pc-grid" data-page="pc" hidden>
+    <nav class="side" id="side" aria-label="Secciones de Tu PC" data-en-aria-label="Sections of Your PC">
+      <a href="#plate" data-en="Its parts">Sus partes</a>
+      <a href="#price" class="only-pc" data-en="Price of electricity">Precio de la luz</a>
+      <a href="#setup" class="only-pc" data-en="Settings">Configuración</a>
+      <a href="#phone" class="only-pc" data-en="On your phone">En tu celular</a>
+      <a href="#data" class="only-pc" data-en="Your data">Tus datos</a>
+      <a href="#help" data-en="Help">Ayuda</a>
+    </nav>
+    <div>
+      <section id="plate" aria-labelledby="plate-title">
+        <div class="plate">
+          <h2 id="plate-title"></h2>
+          <dl id="plate-parts"></dl>
+        </div>
+      </section>
 
-  <section id="pc" class="only-pc" aria-labelledby="pc-title">
-    <div class="title"><h2 id="pc-title" data-en="Your PC">Tu PC</h2></div>
-    <div class="pc-row">
-      <form id="settings" novalidate>
-        <p class="note" data-en="Windows cannot see these things. All of them are optional: the more you fill in, the smaller the margin and the more the drawing looks like yours.">Esto Windows no lo ve. Todo es opcional: cuanto más completes, más chico es el margen y más se parece el dibujo a la tuya.</p>
+      <section id="price" class="only-pc" aria-labelledby="price-title">
+        <div class="title"><h2 id="price-title" data-en="Price of electricity">Precio de la luz</h2></div>
+        <div class="card">
+          <div class="fields">
+            <label class="field"><span data-en="What one kWh costs">Lo que cuesta un kWh</span>
+              <input id="tariff" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" data-en-placeholder="0.00">
+            </label>
+            <label class="field" id="tariff-since-field" hidden><span data-en="Since">Desde</span><input id="tariff-since" type="date"></label>
+            <label class="field"><span data-en="Currency">Moneda</span><select id="currency"></select></label>
+          </div>
+          <ul class="old-prices" id="old-prices" aria-label="Precios anteriores" data-en-aria-label="Former prices" hidden></ul>
+          <p id="price-status" role="status"></p>
+          <p class="note" data-en="Divide the total of your last bill by the kWh it charged: that way the taxes and the fixed charge are included. When the price changes, type the new one: what was used until yesterday keeps the former one.">Dividí el total de tu última boleta por los kWh que te cobraron: así entran los impuestos y el cargo fijo. Cuando cambie el precio, escribí el nuevo: lo gastado hasta ayer conserva el anterior.</p>
+        </div>
+      </section>
+
+      <section id="setup" class="only-pc" aria-labelledby="setup-title">
+        <div class="title"><h2 id="setup-title" data-en="Settings">Configuración</h2></div>
+      <form id="settings" class="card" novalidate>
+        <p class="note" data-en="Windows cannot see most of this. All of it is optional: the more you fill in, the smaller the margin and the more the drawing looks like yours.">Casi todo esto Windows no lo ve. Es opcional: cuanto más completes, más chico es el margen y más se parece el dibujo a la tuya.</p>
         <fieldset class="group">
           <legend data-en="Power supply">Fuente de alimentación</legend>
           <div class="fields">
@@ -315,7 +406,7 @@
           <p class="save"><button type="button" id="build-go" data-en="Build it on the drawing">Armarla en el dibujo</button></p>
         </fieldset>
 
-        <fieldset class="group">
+        <fieldset class="group" id="plug-field">
           <legend data-en="Smart plug">Enchufe inteligente</legend>
           <div class="fields">
             <label class="field wide"><span data-en="Model">Modelo</span>
@@ -348,45 +439,74 @@
           <p id="save-status" role="status"></p>
         </div>
       </form>
-      <div class="help-us">
-        <h3 data-en="Help it work on more PCs">Ayudá a que ande en más equipos</h3>
-        <p data-en="wattscope was tested on few PCs. The report gathers what yours exposes, without serial numbers or personal data.">wattscope se probó en pocas PCs. El informe junta lo que expone la tuya, sin números de serie ni datos personales.</p>
-        <p class="save"><button type="button" id="report" data-en="Copy technical report">Copiar informe técnico</button></p>
-        <p class="note" id="report-status" role="status" data-en="Paste it in a <a href='https://github.com/wolkowyski/wattscope/issues' target='_blank' rel='noopener noreferrer'>GitHub issue</a>, even if everything works.">Pegalo en un <a href="https://github.com/wolkowyski/wattscope/issues" target="_blank" rel="noopener noreferrer">reporte en GitHub</a>, aunque ande todo bien.</p>
-      </div>
-    </div>
-  </section>
+      </section>
 
-  <section id="help" aria-labelledby="help-title">
-    <div class="title"><h2 id="help-title" data-en="How to read these numbers">Cómo leer estos números</h2></div>
-    <div class="help">
-      <details>
-        <summary data-en="What is measured and what is estimated?">¿Qué es medido y qué es estimado?</summary>
-        <p data-en="Measured is what a sensor reports: the processor, the NVIDIA video card and DDR5 memory. The rest has no sensor, so it shows a range with ≈ that comes from published data or from what each part declares. When the range is wide, it is because nothing more is really known. The history keeps both apart.">Medido es lo que informa un sensor: el procesador, la placa de video NVIDIA y la memoria DDR5. El resto no tiene sensor, así que se muestra un rango con ≈ que sale de datos publicados o de lo que declara cada parte. Cuando el rango es ancho, es porque de verdad no se sabe más. El historial guarda las dos cosas por separado.</p>
-      </details>
-      <details>
-        <summary data-en="Is the total what I will pay?">¿El total es lo que voy a pagar?</summary>
-        <p data-en="The range at the outlet is a good approximation of what the PC uses, and it gets smaller if you choose your power supply. It does not count the monitor or the speakers. To know the real number you need a smart plug.">El rango del enchufe es una buena aproximación de lo que usa la PC, y se achica si elegís tu fuente. No cuenta el monitor ni los parlantes. Para saber el número real hace falta un enchufe inteligente.</p>
-      </details>
-      <details>
-        <summary data-en="How do I know what one kWh costs me?">¿Cómo sé cuánto me cuesta un kWh?</summary>
-        <p data-en="Divide the total of your last electricity bill by the kWh it charged. That way the taxes and the fixed charge are included, and the cost you see here is what you will really pay.">Dividí el total de tu última boleta de luz por los kWh que te cobraron. Así entran también los impuestos y el cargo fijo, y el costo que ves acá es lo que de verdad vas a pagar.</p>
-      </details>
-      <details>
-        <summary data-en="How do I measure the RAM?">¿Cómo mido la memoria RAM?</summary>
-        <p data-en="DDR5 modules have their own meter, but Windows does not read it. If you open HWiNFO and turn on “Shared Memory Support” in its settings, wattscope takes the figure from there. DDR4 and older memory do not have that meter.">Los módulos DDR5 traen un medidor propio, pero Windows no lo lee. Si abrís HWiNFO y activás «Shared Memory Support» en su configuración, wattscope toma el dato de ahí. La DDR4 y las anteriores no tienen ese medidor.</p>
-      </details>
-      <details>
-        <summary data-en="Why does it see fewer fans than I have?">¿Por qué ve menos ventiladores de los que tengo?</summary>
-        <p data-en="Because the motherboard only knows the speed of each header, and several fans can hang from the same one. Put them in “Build”, on the <a href='#inside'>drawing of the PC</a>: the estimate counts them all and the drawing shows them.">Porque la placa madre solo conoce la velocidad de cada conector, y de uno solo se pueden colgar varios ventiladores en cadena. Ponelos en «Armar», en el <a href="#inside">dibujo de la PC</a>: la estimación los cuenta todos y el dibujo los muestra.</p>
-      </details>
-      <details>
-        <summary data-en="How accurate are the sensors?">¿Qué tan exactos son los sensores?</summary>
-        <p data-en="The processor and the video card measure their own consumption, and wattscope shows that figure as it is. On the development PC it matches HWiNFO and LibreHardwareMonitor within 3 %. The three read the same sensors: that confirms the reading, not the factory calibration of the sensor.">El procesador y la placa de video miden su propio consumo, y wattscope muestra ese dato sin corregirlo. En la PC de desarrollo coincide con HWiNFO y con LibreHardwareMonitor dentro del 3 %. Los tres leen los mismos sensores: eso confirma la lectura, no la calibración de fábrica del sensor.</p>
-      </details>
+      <section id="phone" class="only-pc" aria-labelledby="phone-title">
+        <div class="title"><h2 id="phone-title" data-en="On your phone">En tu celular</h2></div>
+        <div class="phone card">
+          <div class="phone-text" id="phone-text"></div>
+          <div class="handset" id="handset"></div>
+        </div>
+      </section>
+
+      <section id="data" class="only-pc" aria-labelledby="data-title">
+        <div class="title"><h2 id="data-title" data-en="Your data">Tus datos</h2></div>
+        <div class="card">
+          <p id="data-say"></p>
+          <div class="chores">
+            <p><button type="button" id="export-all" data-en="Download for Excel">Descargar para Excel</button> <span data-en="Every hour since the first day, in a CSV file.">Cada hora desde el primer día, en un archivo CSV.</span></p>
+            <p><a class="button" id="backup" href="/backup" data-en="Save a backup">Guardar un respaldo</a> <span data-en="The history, the sessions and the settings, to take them to another PC. The key of the phone stays out.">El historial, las sesiones y la configuración, para llevarlos a otra PC. La clave del celular no va.</span></p>
+            <p><button type="button" id="restore" data-en="Restore a backup">Restaurar un respaldo</button> <span data-en="It takes the place of what there is now.">Reemplaza lo que hay ahora.</span></p>
+            <p><button type="button" id="forget" class="danger" data-en="Delete what was measured">Borrar lo medido</button> <span data-en="The history and the sessions. The settings stay.">El historial y las sesiones. La configuración queda.</span></p>
+          </div>
+          <input type="file" id="restore-file" accept=".txt,text/plain" hidden>
+          <p id="data-status" role="status"></p>
+        </div>
+        <div class="card">
+          <h3 data-en="Help it work on more PCs">Ayudá a que ande en más equipos</h3>
+          <p data-en="wattscope was tested on few PCs. The report gathers what yours exposes, without serial numbers or personal data.">wattscope se probó en pocas PCs. El informe junta lo que expone la tuya, sin números de serie ni datos personales.</p>
+          <p class="save"><button type="button" id="report" data-en="Copy technical report">Copiar informe técnico</button></p>
+          <p class="note" id="report-status" role="status" data-en="Paste it in a <a href='https://github.com/wolkowyski/wattscope/issues' target='_blank' rel='noopener noreferrer'>GitHub issue</a>, even if everything works.">Pegalo en un <a href="https://github.com/wolkowyski/wattscope/issues" target="_blank" rel="noopener noreferrer">reporte en GitHub</a>, aunque ande todo bien.</p>
+        </div>
+      </section>
+
+      <section id="help" aria-labelledby="help-title">
+        <div class="title"><h2 id="help-title" data-en="How to read these numbers">Cómo leer estos números</h2></div>
+        <div class="help">
+          <details>
+            <summary data-en="What is measured and what is estimated?">¿Qué es medido y qué es estimado?</summary>
+            <p data-en="Measured is what a sensor reports: the processor, the NVIDIA video card and DDR5 memory. The rest has no sensor, so it shows a range with ≈ that comes from published data or from what each part declares. When the range is wide, it is because nothing more is really known. The history keeps both apart.">Medido es lo que informa un sensor: el procesador, la placa de video NVIDIA y la memoria DDR5. El resto no tiene sensor, así que se muestra un rango con ≈ que sale de datos publicados o de lo que declara cada parte. Cuando el rango es ancho, es porque de verdad no se sabe más. El historial guarda las dos cosas por separado.</p>
+          </details>
+          <details>
+            <summary data-en="Is the total what I will pay?">¿El total es lo que voy a pagar?</summary>
+            <p data-en="The range at the outlet is a good approximation of what the PC uses, and it gets smaller if you choose your power supply. It does not count the monitor or the speakers. To know the real number you need a smart plug.">El rango del enchufe es una buena aproximación de lo que usa la PC, y se achica si elegís tu fuente. No cuenta el monitor ni los parlantes. Para saber el número real hace falta un enchufe inteligente.</p>
+          </details>
+          <details>
+            <summary data-en="How do I know what one kWh costs me?">¿Cómo sé cuánto me cuesta un kWh?</summary>
+            <p data-en="Divide the total of your last electricity bill by the kWh it charged. That way the taxes and the fixed charge are included, and the cost you see here is what you will really pay.">Dividí el total de tu última boleta de luz por los kWh que te cobraron. Así entran también los impuestos y el cargo fijo, y el costo que ves acá es lo que de verdad vas a pagar.</p>
+          </details>
+          <details>
+            <summary data-en="How do I measure the RAM?">¿Cómo mido la memoria RAM?</summary>
+            <p data-en="DDR5 modules have their own meter, but Windows does not read it. If you open HWiNFO and turn on “Shared Memory Support” in its settings, wattscope takes the figure from there. DDR4 and older memory do not have that meter.">Los módulos DDR5 traen un medidor propio, pero Windows no lo lee. Si abrís HWiNFO y activás «Shared Memory Support» en su configuración, wattscope toma el dato de ahí. La DDR4 y las anteriores no tienen ese medidor.</p>
+          </details>
+          <details>
+            <summary data-en="Why does it see fewer fans than I have?">¿Por qué ve menos ventiladores de los que tengo?</summary>
+            <p data-en="Because the motherboard only knows the speed of each header, and several fans can hang from the same one. Put them in “Build”, on the <a href='#inside'>drawing of the PC</a>: the estimate counts them all and the drawing shows them.">Porque la placa madre solo conoce la velocidad de cada conector, y de uno solo se pueden colgar varios ventiladores en cadena. Ponelos en «Armar», en el <a href="#inside">dibujo de la PC</a>: la estimación los cuenta todos y el dibujo los muestra.</p>
+          </details>
+          <details>
+            <summary data-en="How accurate are the sensors?">¿Qué tan exactos son los sensores?</summary>
+            <p data-en="The processor and the video card measure their own consumption, and wattscope shows that figure as it is. On the development PC it matches HWiNFO and LibreHardwareMonitor within 3 %. The three read the same sensors: that confirms the reading, not the factory calibration of the sensor.">El procesador y la placa de video miden su propio consumo, y wattscope muestra ese dato sin corregirlo. En la PC de desarrollo coincide con HWiNFO y con LibreHardwareMonitor dentro del 3 %. Los tres leen los mismos sensores: eso confirma la lectura, no la calibración de fábrica del sensor.</p>
+          </details>
+        </div>
+      </section>
     </div>
-  </section>
+  </div>
   </main>
+  <dialog id="ask" aria-labelledby="ask-title">
+    <h2 id="ask-title"></h2>
+    <p id="ask-text"></p>
+    <form method="dialog"><button value="" autofocus data-en="Cancel">Cancelar</button><button value="yes" class="danger" id="ask-yes"></button></form>
+  </dialog>
 </div>
 
 <footer>
@@ -419,7 +539,7 @@
     <div class="foot-end">
       <span><span data-en="Version">Versión</span> <span id="version"></span></span>
       <span data-en="Supplies measured by <a href='https://www.clearesult.com/80plus/' target='_blank' rel='noopener noreferrer'>80 PLUS</a>">Fuentes medidas por <a href="https://www.clearesult.com/80plus/" target="_blank" rel="noopener noreferrer">80 PLUS</a></span>
-      <a href="#now" data-en="Back to the top">Volver arriba</a>
+      <button type="button" id="to-top" data-en="Back to the top">Volver arriba</button>
     </div>
   </div>
 </footer>

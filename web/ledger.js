@@ -2,18 +2,24 @@
  * What the hours of the history add up to and what they cost. It knows the calendar and nothing
  * about the page, so a test can check it.
  *
- * An hour is `[its start, measured, known, least, most, cpu, gpu, ram, rest]`, in watt-hours:
- * `least` and `most` are the outlet, estimated during the share of `measured` that `known` tells.
+ * An hour is `[its start, measured, known, least, most, cpu, gpu, ram, rest, on, alone, wasted]`:
+ * - `least` and `most` are the outlet, estimated during the share of `measured` that `known` tells.
+ * - `on` are the seconds that the PC was on, `alone` the ones with nobody using it, and `wasted`
+ *   what was measured meanwhile. The others are watt-hours.
  */
 const Ledger = (() => {
+  const HOUR = 3600, DAY = 24 * HOUR;
+  const unix = (date) => date.getTime() / 1000;
   /** Unix time of the first moment of a day, like "2026-12-31", in this time zone. */
-  const startOf = (day) => { const [y, m, d] = day.split("-"); return new Date(y, m - 1, d).getTime() / 1000; };
+  const startOf = (day) => { const [y, m, d] = day.split("-"); return unix(new Date(y, m - 1, d)); };
   const dayOf = (date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 
   /* Prices: `{ price, old: [[day, price]] }`. Each old one was valid until that day, not included. */
   const byDay = (old) => old.toSorted(([a], [b]) => a < b ? -1 : 1);
-  function priceAt({ price, old }, t) {
-    return byDay(old).find(([day]) => t < startOf(day))?.[1] ?? price;
+  /** Tells the price of each moment. */
+  function pricing({ price, old }) {
+    const steps = byDay(old).map(([day, former]) => [startOf(day), former]);
+    return (t) => steps.find(([until]) => t < until)?.[1] ?? price;
   }
   /** Another price from `today` on. What was used before keeps the one it had. */
   function reprice({ price, old }, now, today) {
@@ -21,21 +27,94 @@ const Ledger = (() => {
     return { price: now, old: !first || !now || first === now ? (now ? before : old) : [...before, [today, first]] };
   }
 
-  /** Adds up the hours from `from` until `to`. `most` is null if a part of the time has no estimate. */
-  function sum(hours, rates, from = 0, to = Infinity) {
-    const all = { measured: 0, least: 0, most: 0, parts: [0, 0, 0, 0], cost: { measured: 0, least: 0, most: 0 } };
-    let known = 0;
-    for (const [t, measured, share, least, most, ...parts] of hours) {
-      if (t < from || t >= to) continue;
-      // The outlet gives at least what the sensors see.
-      const figures = { measured, least: least + Math.max(measured - share, 0), most }, price = priceAt(rates, t) / 1000;
-      for (const [name, wh] of Object.entries(figures)) { all[name] += wh; all.cost[name] += wh * price; }
-      parts.forEach((wh, i) => { all.parts[i] += wh; });
-      known += share;
+  /* The hours, in order. */
+  /** Where the first hour that starts at `t` or later is. */
+  function indexOf(hours, t) {
+    let [from, to] = [0, hours.length];
+    while (from < to) {
+      const middle = (from + to) >> 1;
+      if (hours[middle][0] < t) from = middle + 1;
+      else to = middle;
     }
-    if (all.measured - known > all.measured * 0.01) all.most = all.cost.most = null;
-    return { ...all, estimated: known > 0 };
+    return from;
+  }
+  const within = (hours, from, to) => hours.slice(indexOf(hours, from), indexOf(hours, to));
+  /** Adds an hour, or takes the place of the one that was there. */
+  function put(hours, hour) {
+    const at = indexOf(hours, hour[0]);
+    hours.splice(at, hours[at]?.[0] === hour[0] ? 1 : 0, hour);
   }
 
-  return { startOf, dayOf, priceAt, reprice, sum };
+  /**
+   * How an hour is shared out, in watt-hours: CPU, video cards, RAM, everything else with the
+   * supply, and what an old version measured without telling the parts apart. The fourth one goes in
+   * the middle of its estimate, unless a smart plug saw it.
+   */
+  function shares([, measured, known, least, most, cpu, gpu, ram, rest]) {
+    const parts = cpu + gpu + ram;
+    if (!parts && !rest) return [0, 0, 0, 0, measured];
+    const unseen = measured ? rest * (1 - known / measured) : 0;
+    return [cpu, gpu, ram, Math.max(measured - parts, unseen, 0) + Math.max((least + most) / 2 - known, 0), 0];
+  }
+
+  /** Adds up some hours. `most` is null if a part of the time has no estimate of the outlet. */
+  function sum(hours, rates) {
+    const all = { measured: 0, least: 0, most: 0, parts: [0, 0, 0, 0, 0], on: 0, alone: 0, wasted: 0 };
+    const cost = { measured: 0, least: 0, most: 0, parts: [0, 0, 0, 0, 0], wasted: 0 }, priceAt = pricing(rates);
+    let known = 0;
+    for (const hour of hours) {
+      const [t, measured, share, least, most, , , , , on = 0, alone = 0, wasted = 0] = hour, price = priceAt(t) / 1000;
+      // The outlet gives at least what the sensors see.
+      const figures = { measured, least: least + Math.max(measured - share, 0), most, wasted };
+      for (const [name, wh] of Object.entries(figures)) { all[name] += wh; cost[name] += wh * price; }
+      shares(hour).forEach((wh, i) => { all.parts[i] += wh; cost.parts[i] += wh * price; });
+      all.on += on;
+      all.alone += alone;
+      known += share;
+    }
+    if (all.measured - known > all.measured * 0.01) all.most = cost.most = null;
+    return { ...all, cost, total: all.parts.reduce((a, b) => a + b, 0), estimated: known > 0, exact: known > 0 && all.most != null && all.most - all.measured < 0.01 };
+  }
+
+  /* Periods. */
+  /** The marks of the bars of a day, week, month or year: each one starts where the last one ends. */
+  function marks(kind, date) {
+    const y = date.getFullYear(), m = date.getMonth(), d = date.getDate(), monday = d - (date.getDay() + 6) % 7;
+    const days = (from, count) => Array.from({ length: count + 1 }, (_, i) => unix(new Date(y, m, from + i)));
+    if (kind === "week") return days(monday, 7);
+    if (kind === "month") return days(1, new Date(y, m + 1, 0).getDate());
+    if (kind === "year") return Array.from({ length: 13 }, (_, i) => unix(new Date(y, i, 1)));
+    const [from, to] = days(d, 1); // when the clocks change it has 23 or 25 hours
+    return Array.from({ length: Math.round((to - from) / HOUR) + 1 }, (_, i) => from + i * HOUR);
+  }
+  /** The same moment some periods away, or the last day of a shorter month. */
+  function move(kind, date, steps) {
+    const y = date.getFullYear(), m = date.getMonth(), d = date.getDate();
+    if (kind === "day" || kind === "week") return new Date(y, m, d + steps * (kind === "week" ? 7 : 1));
+    const months = steps * (kind === "year" ? 12 : 1);
+    return new Date(y, m + months, Math.min(d, new Date(y, m + months + 1, 0).getDate()));
+  }
+
+  /** How a period will end if the days that are left are like the ones so far. Null until there are two days to go by. */
+  function project(hours, rates, from, to, now) {
+    const since = Math.max(from, hours[0]?.[0] ?? now), passed = now - since;
+    if (passed < 2 * DAY || now >= to) return null;
+    const so = sum(within(hours, since, now), rates), left = (to - now) / passed, price = rates.price / 1000;
+    const most = so.most == null ? null : so.most * (1 + left);
+    return {
+      measured: so.measured * (1 + left), least: so.least * (1 + left), most, estimated: so.estimated,
+      cost: { measured: so.cost.measured + so.measured * left * price, least: so.cost.least + so.least * left * price, most: most == null ? null : so.cost.most + so.most * left * price },
+    };
+  }
+
+  /** The average watts of each hour of the week, from Monday: null where there is nothing to go by. The time with the PC off counts as zero. */
+  function habits(hours, from, now) {
+    const since = Math.max(from, hours[0]?.[0] ?? now), week = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => ({ wh: 0, times: 0 })));
+    const cell = (t) => { const at = new Date(t * 1000); return week[(at.getDay() + 6) % 7][at.getHours()]; };
+    for (let t = since; t + HOUR <= now; t += HOUR) cell(t).times++;
+    for (const hour of within(hours, since, now)) if (hour[0] + HOUR <= now) cell(hour[0]).wh += shares(hour).reduce((a, b) => a + b, 0);
+    return week.map((day) => day.map(({ wh, times }) => times ? wh / times : null));
+  }
+
+  return { DAY, startOf, dayOf, pricing, reprice, within, put, sum, marks, move, project, habits };
 })();
