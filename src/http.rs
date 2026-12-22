@@ -16,10 +16,30 @@ use crate::json;
 use crate::psu;
 use crate::trend::DAY;
 
-const INDEX_HTML: &str = include_str!("../web/index.html");
-/// The PC in three dimensions, apart because it is a program of its own.
-const PC_JS: &str = include_str!("../web/pc.js");
+/// The scripts of the page, each one with its topic. They travel as one: that way they share what they
+/// define, and nothing can happen on the page while only some of them have arrived.
+const APP_JS: &str = concat!(
+    include_str!("../web/pc.js"),
+    include_str!("../web/base.js"),
+    include_str!("../web/motion.js"),
+    include_str!("../web/diagram.js"),
+    include_str!("../web/energy.js"),
+    include_str!("../web/chart.js"),
+    include_str!("../web/parts.js"),
+    include_str!("../web/scene.js"),
+    include_str!("../web/settings.js"),
+    include_str!("../web/live.js"),
+);
+/// Path, type and content of what the page is made of.
+const PAGE: [(&str, &str, &str); 4] = [
+    ("/", HTML, include_str!("../web/index.html")),
+    ("/style.css", CSS, include_str!("../web/style.css")),
+    ("/boot.js", SCRIPT, include_str!("../web/boot.js")),
+    ("/app.js", SCRIPT, APP_JS),
+];
+/// What a phone sees until it shows its key.
 const PAIR_HTML: &str = include_str!("../web/pair.html");
+const PAIR_JS: &str = include_str!("../web/pair.js");
 /// For the home screen of a phone.
 const ICON: &[u8] = include_bytes!("../assets/icon.png");
 /// How far back the page can go when it groups energy by day and month.
@@ -35,6 +55,7 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 const WRONG_KEY: Duration = Duration::from_millis(500);
 
 const HTML: &str = "text/html; charset=utf-8";
+const CSS: &str = "text/css; charset=utf-8";
 const SCRIPT: &str = "text/javascript; charset=utf-8";
 const TEXT: &str = "text/plain; charset=utf-8";
 const JSON: &str = "application/json";
@@ -53,8 +74,9 @@ fn respond_with(
         "HTTP/1.1 {status}\r\n\
          Content-Type: {kind}\r\n\
          Content-Length: {}\r\n\
-         Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline'; \
-         style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; \
+         Content-Security-Policy: default-src 'none'; script-src 'self'; \
+         style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; \
+         manifest-src 'self'; base-uri 'none'; \
          form-action 'none'; frame-ancestors 'self'\r\n\
          X-Content-Type-Options: nosniff\r\n\
          Referrer-Policy: no-referrer\r\n\
@@ -158,9 +180,10 @@ impl Request {
 
 /// What both doors show. None if there is no such thing.
 fn look(stream: &mut TcpStream, hub: &Hub, path: &str) -> Option<std::io::Result<()>> {
+    if let Some((_, kind, content)) = PAGE.iter().find(|(name, ..)| *name == path) {
+        return Some(respond(stream, "200 OK", kind, content));
+    }
     Some(match path {
-        "/" => respond(stream, "200 OK", HTML, INDEX_HTML),
-        "/pc.js" => respond(stream, "200 OK", SCRIPT, PC_JS),
         "/icon.png" => respond_with(stream, "200 OK", "image/png", "", ICON),
         "/history" => {
             let since = unix_time().as_secs().saturating_sub(REPORT_SECONDS);
@@ -253,6 +276,7 @@ fn handle_phone(mut stream: TcpStream, hub: &Hub) -> std::io::Result<()> {
     match (method, path) {
         ("GET", "/icon.png") => respond_with(&mut stream, "200 OK", "image/png", "", ICON),
         ("GET", "/") if !welcome => respond(&mut stream, "200 OK", HTML, PAIR_HTML),
+        ("GET", "/pair.js") => respond(&mut stream, "200 OK", SCRIPT, PAIR_JS),
         _ if !welcome => respond(&mut stream, "401 Unauthorized", TEXT, "key needed"),
         ("GET", "/events") => stream_events(stream, hub, Some(&key)),
         ("GET", "/app.json") => respond(&mut stream, "200 OK", JSON, &app_json(&key)),

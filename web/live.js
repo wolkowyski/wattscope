@@ -1,0 +1,95 @@
+/* ---------- render ---------- */
+function render() {
+  if (!meta) return;
+  const s = samples.at(-1);
+  renderDiagram(s);
+  renderParts(s);
+  renderMeter(s);
+  renderStats(s);
+  if (unrolled === 1) drawChart();
+  renderPhone();
+  if (s && !remote) renderEvery(s);
+}
+
+/* ---------- live stream ---------- */
+const status = $("status"), statusText = $("status-text"), retry = $("retry");
+let events = null, frame = 0;
+function setStatus(state, text, why = "") {
+  document.body.dataset.state = state;
+  $("lost-alert").hidden = !why;
+  setText($("lost-alert").firstChild, why);
+  if (status.dataset.state === state) return;
+  status.dataset.state = state;
+  setText(statusText, text);
+  retry.hidden = state !== "lost";
+}
+function connect() {
+  events?.close();
+  setStatus("wait", L("Conectando", "Connecting"));
+  events = new EventSource("/events");
+  events.onopen = () => {
+    samples = []; // the collector sends its recent samples again on every connection
+    loadHistory();
+    loadTrend();
+  };
+  events.addEventListener("meta", (e) => {
+    const fresh = JSON.parse(e.data);
+    if (meta && meta.version !== fresh.version) return location.reload(); // updated meanwhile
+    if (unsaved) Object.assign(fresh.config, unsaved); // chosen on the drawing and still on its way
+    if (remote) { /* each phone keeps its own language */ }
+    else if (!fresh.config.lang) {
+      // Nobody chose yet: the browser knows better than Windows which language this person reads.
+      saveConfig({ ...fresh.config, lang }).catch(() => {}); // it is tried again on the next visit
+    } else if (fresh.lang !== lang) { // chosen in another tab
+      localStorage.setItem("wattscope.lang", fresh.lang);
+      return location.reload();
+    }
+    meta = fresh;
+    setText($("version"), meta.version);
+    renderRate();
+    renderForm();
+    if (!remote && meta.config.phone) askDoor();
+  });
+  events.addEventListener("session", (e) => { session = JSON.parse(e.data); });
+  events.addEventListener("detail", (e) => { detail = JSON.parse(e.data); }); // drawn with its sample
+  events.onmessage = (e) => {
+    const s = JSON.parse(e.data);
+    const gpus = s.gpus.map((g) => g[0]).filter((w) => w != null);
+    s.sum = s.measured; // what the sensors add up to
+    const middle = (part) => part[0] ?? 0;
+    s.series = {
+      cpu: s.cpu[0], gpu: gpus.length ? gpus.reduce((a, b) => a + b, 0) : null, ram: s.ram[0],
+      others: s.plug != null ? Math.max(s.plug - s.sum, 0) : s.total && middle(s.disks) + middle(s.fans) + middle(s.board),
+    };
+    s.stack = s.plug ?? (s.total ? (s.total[0] + s.total[1]) / 2 : s.sum);
+    s.measured = watts = s.plug ?? s.sum; // energy and cost leave out what is estimated, like the history
+    samples.push(s);
+    const cutoff = s.t - LIVE_S * 1000;
+    while (samples.length && samples[0].t < cutoff) samples.shift();
+    rimSpeed = (s.measured / 1000 / 3600) * REV_PER_KWH * RIM;
+    setStatus("live", L("En vivo", "Live"));
+    watchHwinfo(s);
+    setText($("bar-watts"), s.measured > 0 ? `${nf0.format(s.measured)} W` : "");
+    document.title = s.measured > 0 ? `${nf0.format(s.measured)} W, wattscope` : "wattscope";
+    if (document.hidden) return;
+    // The first batch brings up to 300 samples: draw once, not once per sample.
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(render);
+  };
+  events.onerror = async () => {
+    setStatus("lost", L("Sin conexión", "Not connected"), remote ? L("La PC no responde: puede estar apagada, suspendida o en otra red.", "The PC does not answer: it may be off, asleep or on another network.")
+      : L("wattscope está cerrado. Abrilo y se reconecta solo.", "wattscope is closed. Open it and this page will reconnect."));
+    document.title = L("wattscope, sin conexión", "wattscope, not connected");
+    if (events.readyState !== EventSource.CLOSED) return; // it tries again by itself
+    const res = await fetch("/version").catch(() => null);
+    if (res?.status === 401) location.reload(); // the key changed: the PC asks for the new one
+    else setTimeout(connect, 5000);
+  };
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  render();
+  if (remote && events?.readyState !== EventSource.OPEN) connect(); // a phone in the pocket loses it
+});
+retry.addEventListener("click", connect);
+connect();

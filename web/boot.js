@@ -1,0 +1,24 @@
+"use strict";
+// Runs before the first paint so the page never flashes the other theme.
+function applyTheme() {
+  const saved = localStorage.getItem("wattscope.theme");
+  const dark = saved === "dark" || (saved !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+}
+applyTheme();
+// The collector knows which language was chosen; this is the one of the last visit.
+const lang = localStorage.getItem("wattscope.lang") ?? (navigator.language.startsWith("es") ? "es" : "en");
+document.documentElement.lang = lang;
+// A phone comes in through another address, and there the page can only look.
+const remote = !["127.0.0.1", "localhost"].includes(location.hostname);
+document.documentElement.classList.toggle("remote", remote);
+if (remote) {
+  if (/^#\w{16}$/.test(location.hash)) history.replaceState(null, "", "/"); // the key, already used
+  // In the home screen it is an app of its own: this tells the phone how to open it.
+  document.head.append(Object.assign(document.createElement("link"), { rel: "manifest", href: "/app.json", crossOrigin: "use-credentials" }));
+  // Nobody can look at the console of a phone, so what fails is written on the page.
+  addEventListener("error", (e) => {
+    if (!e.message || document.querySelector(".failed")) return;
+    document.body.prepend(Object.assign(document.createElement("p"), { className: "alert failed", textContent: `${lang === "es" ? "Algo de la página falló" : "Something in the page failed"}: ${e.message} (${e.lineno})` }));
+  });
+}

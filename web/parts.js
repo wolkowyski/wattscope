@@ -1,0 +1,405 @@
+/* ---------- each part from the inside ---------- */
+let detail = null; // latest usage and temperatures from the collector
+const PART_NAMES = { cpu: L("Procesador", "Processor"), psu: L("Fuente", "Power supply") }; // the rest are as in the diagram
+const tabs = new Map();
+let openPart = localStorage.getItem("wattscope.part") ?? "cpu", panel = null;
+
+const pct = (v) => v == null ? "—" : `${nf0.format(v)} %`;
+const celsius = (v) => v == null ? "—" : `${nf0.format(v)} °C`;
+const ghz = (mhz) => mhz == null ? "—" : `${nf2.format(mhz / 1000)} GHz`;
+const gb = (mb) => mb < 1024 ? `${nf0.format(mb)} MB` : `${nf1.format(mb / 1024)} GB`;
+const partWatts = (p) => p.kind === "none" ? L("Sin sensor", "No sensor") : p.kind === "est" ? `≈ ${fmtRange(p.range)}` : fmtW(p.watts);
+
+/** "P0 CHANNEL A/DIMM 1" or "ChannelA-DIMM1", as the firmware writes it. Both count from 0. */
+const slotOf = (module) => module.slot.match(/^(?!Controller).*CHANNEL ?([A-H]).*DIMM ?(\d)/i);
+function slotName(module, i) {
+  const slot = slotOf(module);
+  return slot ? `${L("Canal", "Channel")} ${slot[1].toUpperCase()}, DIMM ${slot[2]}` : module.slot || `${L("Módulo", "Module")} ${i + 1}`;
+}
+
+/** A labelled bar. `set` takes the filled fraction and the text of the value. */
+function gauge(label) {
+  const bar = el("i"), value = el("span"), name = el("span", {}, label);
+  const node = el("div", { className: "gauge" }, name, el("div", { className: "track" }, bar), value);
+  return { node, set(fraction, text, title = label) {
+    bar.style.transform = `scaleX(${Math.min(Math.max(fraction || 0, 0), 1).toFixed(3)})`;
+    setText(value, text);
+    setText(name, title);
+  } };
+}
+/** Keeps as many children as items, reusing the ones that are there. */
+function sync(list, count, make) {
+  while (list.length > count) list.pop().node.remove();
+  while (list.length < count) list.push(make(list.length));
+}
+function shape(viewBox, markup, name) {
+  // `markup` is always one of the constants below, never text from a device.
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", viewBox);
+  svg.setAttribute("class", name);
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = markup;
+  return svg;
+}
+const BLADE = "M32 27C30 16 35 7 45 6c3 6-1 15-9 22z";
+const ROTOR = `<circle cx="32" cy="32" r="30" class="ring"/><g class="blades">${
+  Array.from({ length: 7 }, (_, i) => `<path d="${BLADE}" transform="rotate(${i * 360 / 7} 32 32)"/>`).join("")
+}</g><circle cx="32" cy="32" r="7" class="hub"/>`;
+const DISK_SHAPES = {
+  "SSD NVMe": ["0 0 88 24", `<path class="card" d="M8 2h76a2 2 0 0 1 2 2v7a2.5 2.5 0 0 0 0 5v4a2 2 0 0 1-2 2H8z"/><path class="pins" d="M2 4h6v16H2z"/><path class="chip" d="M14 6h14v12H14zM33 6h20v12H33zM57 6h20v12H57z"/>`],
+  "SSD SATA": ["0 0 88 58", `<rect class="card" x="2" y="2" width="84" height="54" rx="4"/><path class="chip" d="M12 12h40v18H12z"/><path class="pins" d="M58 50h20v6H58z"/>`],
+  HDD: ["0 0 88 62", `<rect class="card" x="2" y="2" width="84" height="58" rx="4"/><circle class="chip" cx="36" cy="31" r="22"/><circle class="card" cx="36" cy="31" r="6"/><path class="arm" d="M76 50 46 34"/>`],
+  USB: ["0 0 88 28", `<rect class="card" x="24" y="2" width="62" height="24" rx="5"/><path class="pins" d="M2 7h22v14H2z"/><path class="chip" d="M34 9h24v10H34z"/>`],
+};
+
+/* Each builder draws its part once and returns the function that puts the readings in it. */
+const PANELS = {
+  cpu(stage) {
+    const die = el("div", { className: "die" }), cells = [], strip = el("div", { className: "strip-lanes" }), loose = [];
+    stage.append(die, strip);
+    const lane = (parent) => () => {
+      const t = { bar: el("i") };
+      t.node = el("div", { className: "lane" }, t.bar);
+      parent.append(t.node);
+      return t;
+    };
+    const fill = (lanes, own) => lanes.forEach((t, k) => { t.bar.style.transform = `scaleY(${Math.min(own[k][0] / 100, 1).toFixed(2)})`; });
+    return (s) => {
+      const cpu = detail?.cpu, watts = s.cores, threads = cpu?.threads ?? [];
+      const count = watts.length || threads.length;
+      // Two threads per core, or one; some Intel mix both kinds and then nobody says which is whose.
+      const each = !watts.length ? 1 : threads.length % watts.length ? 0 : threads.length / watts.length;
+      const top = Math.max(5, ...watts);
+      sync(cells, count, (i) => {
+        const c = { fill: el("i", { className: "fill" }), watts: el("b"), temp: el("span"), lanes: el("div", { className: "lanes" }), threads: [] };
+        c.node = el("div", { className: "core" }, c.fill, c.lanes,
+          el("div", { className: "core-text" }, el("span", {}, `${watts.length ? L("Núcleo", "Core") : L("Hilo", "Thread")} ${i + 1}`), c.watts, c.temp));
+        die.append(c.node);
+        return c;
+      });
+      cells.forEach((c, i) => {
+        const own = threads.slice(i * each, (i + 1) * each);
+        c.fill.style.transform = `scaleY(${(watts.length ? watts[i] / top : 0).toFixed(3)})`;
+        setText(c.watts, watts.length ? fmtW(watts[i]) : pct(own[0]?.[0]));
+        setText(c.temp, cpu?.core_temps.length === count ? celsius(cpu.core_temps[i]) : "");
+        sync(c.threads, own.length, lane(c.lanes));
+        fill(c.threads, own);
+        c.node.title = own.map(([use, mhz], k) => `${L("Hilo", "Thread")} ${i * each + k + 1}: ${pct(use)}${mhz ? ` ${L("a", "at")} ${ghz(mhz)}` : ""}`).join("\n");
+      });
+      const apart = each ? [] : threads;
+      sync(loose, apart.length, lane(strip));
+      fill(loose, apart);
+      return {
+        title: meta.cpu,
+        facts: [[L("Uso", "Usage"), pct(cpu?.use)], [L("Frecuencia", "Clock"), ghz(cpu?.mhz)], [L("Temperatura", "Temperature"), celsius(cpu?.temp)]],
+        note: [
+          !watts.length ? L("Este procesador no informa los watts de cada núcleo: se ve el uso de cada hilo.", "This processor does not report the watts of each core: what you see is the usage of each thread.")
+          : each ? L("Cada bloque es un núcleo: se llena según los watts que usa. Las barras finas son el uso de sus hilos.", "Each block is a core: it fills up with the watts it uses. The thin bars are the usage of its threads.")
+          : L("Cada bloque es un núcleo: se llena según los watts que usa. Las barras finas son el uso de cada hilo.", "Each block is a core: it fills up with the watts it uses. The thin bars are the usage of each thread."),
+          cpu && cpu.temp == null && L("La temperatura aparece con HWiNFO abierto: Windows no da la del procesador.", "The temperature shows with HWiNFO open: Windows does not give the one of the processor."),
+        ],
+      };
+    };
+  },
+
+  gpu(stage, index) {
+    const engines = el("div", { className: "gauges" }), gauges = [], memory = el("div", { className: "vram" }), blocks = [];
+    const vram = el("p", { className: "stage-label" }), shared = gauge(L("Memoria compartida", "Shared memory"));
+    stage.append(el("div", { className: "split" }, engines, el("div", {}, vram, memory, shared.node)));
+    return (s, part) => {
+      const g = detail?.gpus[index];
+      const list = g?.engines ?? [];
+      sync(gauges, list.length, () => { const one = gauge(""); engines.append(one.node); return one; });
+      list.forEach(([kind, use], i) => gauges[i].set(use / 100, pct(use), ENGINES[kind] ?? kind));
+      const total = g ? Math.max(1, Math.round(g.vram[1] / 1024)) : 0;
+      const step = Math.max(1, Math.ceil(total / 24)); // GB per block
+      sync(blocks, Math.ceil(total / step), () => { const b = { node: el("i") }; b.fill = el("b"); b.node.append(b.fill); memory.append(b.node); return b; });
+      blocks.forEach((b, i) => {
+        const filled = Math.min(Math.max(g.vram[0] / 1024 / step - i, 0), 1);
+        b.fill.style.transform = `scaleY(${filled.toFixed(2)})`;
+      });
+      setText(vram, g ? L(`Memoria de video: ${gb(g.vram[0])} de ${gb(g.vram[1])}`, `Video memory: ${gb(g.vram[0])} of ${gb(g.vram[1])}`) : "");
+      shared.node.hidden = !g;
+      if (g) shared.set(g.shared[0] / g.shared[1], gb(g.shared[0]));
+      return {
+        title: meta.gpus[index],
+        facts: [[L("Temperatura", "Temperature"), celsius(g?.temp)], [L("Frecuencia", "Clock"), g?.mhz ? `${nf0.format(g.mhz)} MHz` : "—"],
+          g?.rpm && [L("Ventiladores", "Fans"), `${nf0.format(g.rpm)} RPM`],
+          g?.hot && [L("Punto más caliente", "Hot spot"), celsius(g.hot)], g?.mem_temp && [L("Memoria de video", "Video memory"), celsius(g.mem_temp)]],
+        note: [
+          part.note,
+          L(`Cada bloque es ${step} GB de memoria. La compartida es RAM común que la placa toma prestada.`, `Each block is ${step} GB of memory. The shared one is ordinary RAM that the card borrows.`),
+          L("Las placas no informan el uso de cada núcleo, sino el de cada motor.", "Cards do not report the usage of each core, but of each engine."),
+        ],
+      };
+    };
+  },
+
+  ram(stage) {
+    const use = gauge(L("En uso", "In use")), sticks = el("div", { className: "sticks" }), modules = [];
+    stage.append(use.node, sticks);
+    return (s, part) => {
+      const ram = detail?.ram;
+      if (ram) use.set(ram.used / ram.total, `${gb(ram.used)} ${L("de", "of")} ${gb(ram.total)}`);
+      sync(modules, meta.ram.length, (i) => {
+        const m = { text: el("span"), node: null }, info = meta.ram[i];
+        const chips = el("div", { className: "chips" }, ...Array.from({ length: 8 }, () => el("i")));
+        m.node = el("div", { className: "stick" }, chips,
+          el("p", {}, el("b", {}, slotName(info, i)), m.text,
+            el("span", { className: "dim" }, [ramName(info), info.speed && `${info.speed} MT/s`, info.part].filter(Boolean).join(", "))));
+        sticks.append(m.node);
+        return m;
+      });
+      modules.forEach((m, i) => {
+        const [watts, temp] = ram?.modules[i] ?? [];
+        setText(m.text, [watts != null && fmtW(watts), temp != null && celsius(temp)].filter(Boolean).join(", "));
+      });
+      return {
+        title: grouped(meta.ram.map(ramName)),
+        facts: [[L("Uso", "Usage"), ram ? pct((ram.used / ram.total) * 100) : "—"]],
+        note: [part.kind === "meas" ? L("Cada módulo DDR5 mide lo que usa. El porcentaje es de toda la memoria: Windows reparte los datos entre los módulos.", "Each DDR5 module measures what it uses. The percentage is of all the memory: Windows spreads the data over the modules.") : part.note],
+      };
+    };
+  },
+
+  disks(stage) {
+    const rows = [];
+    const list = el("div", { className: "drives" });
+    stage.append(list);
+    return (s) => {
+      sync(rows, meta.disks.length, () => {
+        const r = { art: el("div", { className: "art" }), name: el("b"), kind: el("span", { className: "dim" }), busy: gauge(L("Actividad", "Activity")), rate: el("span"), temp: el("span"), drawn: null };
+        r.node = el("div", { className: "drive" }, r.art, el("div", {}, r.name, r.kind), r.busy.node, r.rate, r.temp);
+        list.append(r.node);
+        return r;
+      });
+      rows.forEach((r, i) => {
+        const disk = meta.disks[i], d = detail?.disks[i];
+        if (r.drawn !== disk.kind) {
+          r.drawn = disk.kind;
+          r.art.replaceChildren(shape(...DISK_SHAPES[disk.kind], "disk"));
+        }
+        setText(r.name, disk.name || L("Disco", "Disk"));
+        setText(r.kind, [disk.kind, d?.letters].filter(Boolean).join(" "));
+        r.busy.set(s.busy[i], pct(s.busy[i] == null ? null : s.busy[i] * 100));
+        setText(r.rate, d?.read == null ? "" : d.read + d.write < 0.05 ? L("Sin mover datos", "Not moving data") : L(`Lee ${nf1.format(d.read)} MB/s y escribe ${nf1.format(d.write)} MB/s`, `Reads ${nf1.format(d.read)} MB/s and writes ${nf1.format(d.write)} MB/s`));
+        setText(r.temp, d?.temp == null ? "" : celsius(d.temp));
+        r.node.classList.toggle("working", s.busy[i] > 0.02);
+      });
+      return {
+        title: grouped(meta.disks.map((d) => d.kind)),
+        facts: [],
+        note: [L("Ningún disco mide lo que usa. El rango sale de lo que cada NVMe declara para dormir y para trabajar a pleno, según cuánto trabaja ahora; para el resto, de fichas y mediciones publicadas.", "No disk measures what it uses. The range comes from what each NVMe declares asleep and at full work, according to how much it works now; for the rest, from datasheets and published measurements.")],
+      };
+    };
+  },
+
+  fans(stage) {
+    const list = el("div", { className: "rotors" }), rotors = [], empty = el("p", { className: "stage-label" });
+    stage.append(empty, list);
+    return (s, part) => {
+      const groups = fanGroups(s), count = countFans(groups), headers = new Set(groups.filter((g) => g.rpm).map((g) => g.header)).size;
+      sync(rotors, groups.length, () => {
+        const r = { art: shape("0 0 64 64", ROTOR, "rotor"), name: el("b"), where: el("span"), rpm: el("span", { className: "dim" }), at: 0 };
+        r.blades = r.art.querySelector(".blades");
+        r.node = el("div", {}, r.art, r.name, r.where, r.rpm);
+        list.append(r.node);
+        return r;
+      });
+      rotors.forEach((r, i) => {
+        const g = groups[i];
+        setText(r.name, g.header || L("Sin conector", "No header"));
+        setText(r.where, g.place === "pump" ? L("Bomba", "Pump") : `${g.count} ${WHERE[g.place]}`);
+        setText(r.rpm, g.rpm ? `${nf0.format(g.rpm)} RPM` : L("Velocidad sin datos", "Unknown speed"));
+        r.turns = (g.rpm ?? 0) / 60 / SLOWED;
+      });
+      spinning = rotors;
+      setText(empty, groups.length ? "" : part.note);
+      return {
+        title: !groups.length ? L("Windows no los ve", "Windows does not see them")
+          : !headers ? L(`${count} ventiladores`, `${count} fans`)
+          : headers === 1 ? L(`${count} en un conector`, `${count} on one header`) : L(`${count} ventiladores en ${headers} conectores`, `${count} fans on ${headers} headers`),
+        facts: [],
+        note: [
+          !meta.config.fans && headers > 0 && L("Se cuenta uno por conector: si tenés varios en cadena, ponelos en «Armar».", "One per header is counted: if you have several in a chain, add them in “Build”."),
+          L("El consumo de un ventilador crece con el cubo de su velocidad. El rango cubre las fichas de modelos comunes de 120 y 140 mm, así sirve para cualquier marca.", "The consumption of a fan grows with the cube of its speed. The range covers the datasheets of common 120 and 140 mm models, so it works for any brand."),
+        ],
+      };
+    };
+  },
+
+  board(stage) {
+    const list = el("div", { className: "gauges" }), points = [], empty = el("p", { className: "stage-label" });
+    stage.append(empty, list);
+    return (s, part) => {
+      const temps = detail?.board ?? [];
+      sync(points, temps.length, () => { const g = gauge(""); list.append(g.node); return g; });
+      temps.forEach(([name, t], i) => points[i].set((t - 20) / 80, celsius(t), name));
+      setText(empty, temps.length ? L("Temperaturas, en una escala de 20 a 100 °C", "Temperatures, on a scale from 20 to 100 °C") : L("Con HWiNFO abierto se ven sus temperaturas.", "With HWiNFO open you can see its temperatures."));
+      return { title: meta.board, facts: [], note: [part.kind === "none" ? part.note
+        : L("Ninguna placa informa lo que usa. El rango sale de mediciones publicadas de placas de escritorio (red, sonido, luces y chipset), más lo que pierde al alimentar al procesador.", "No motherboard reports what it uses. The range comes from published measurements of desktop boards (network, sound, lights and chipset), plus what it loses while feeding the processor.")] };
+    };
+  },
+
+  psu(stage) {
+    const root = el("div", { className: "curve" }), say = el("p", { className: "stage-label" }), invite = el("p", {}, el("a", { href: "#pc" }, L("Elegí tu fuente", "Choose your supply")), L(" y acá se ve a qué carga rinde mejor.", " and here you will see at which load it is most efficient."));
+    const chart = svg("svg", { role: "img" });
+    root.append(chart, say, invite);
+    stage.append(root);
+    let pointed = null; // load under the pointer, as a fraction
+    const pad = { l: 44, r: 12, t: 10, b: 26 };
+    chart.addEventListener("pointermove", (e) => {
+      const r = rectOf(chart);
+      pointed = Math.min(Math.max((e.clientX / U - r.l - pad.l) / (r.w - pad.l - pad.r), 0), 1);
+      update(samples.at(-1));
+    });
+    chart.addEventListener("pointerleave", () => { pointed = null; update(samples.at(-1)); });
+    return update;
+    function update(s) {
+      const psu = meta.psu, load = psu && s.total, W = stage.clientWidth / U, H = 220;
+      chart.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      invite.hidden = !!psu || meta.portable;
+      chart.style.display = psu ? "" : "none";
+      if (psu) {
+        const floor = Math.floor(Math.min(...psu.curve.map((p) => p[1])) * 10) * 10; // the axis starts at a round 10 %
+        const x = (w) => pad.l + (w / psu.watts) * (W - pad.l - pad.r), y = (e) => pad.t + ((1 - e) * 100 / (100 - floor)) * (H - pad.t - pad.b);
+        const line = (points) => points.map(([w, e]) => `${x(w).toFixed(1)} ${y(e).toFixed(1)}`).join("L");
+        const lows = psu.curve.map(([w, lo]) => [w, lo]), highs = psu.curve.map(([w, , hi]) => [w, hi]);
+        const ticks = [], step = W < 480 ? 0.5 : 0.25;
+        for (let e = floor; e <= 100; e += 10) ticks.push(svg("path", { class: "line", d: `M${pad.l} ${y(e / 100)}H${W - pad.r}` }), svg("text", { x: pad.l - 8, y: y(e / 100) + 4, "text-anchor": "end" }, `${e} %`));
+        for (let k = 0; k <= 1; k += step) ticks.push(svg("text", { x: x(k * psu.watts), y: H - 6, "text-anchor": k === 0 ? "start" : k === 1 ? "end" : "middle" }, `${nf0.format(k * psu.watts)} W`));
+        const now = load ? [svg("rect", { class: "now", x: x(s.total[0]), y: pad.t, width: Math.max(2, x(s.total[1]) - x(s.total[0])), height: H - pad.t - pad.b })] : [];
+        const at = pointed == null ? null : psu.curve.reduce((a, b) => Math.abs(b[0] - pointed * psu.watts) < Math.abs(a[0] - pointed * psu.watts) ? b : a);
+        if (at) now.push(svg("path", { class: "at", d: `M${x(at[0])} ${pad.t}V${H - pad.b}` }));
+        chart.replaceChildren(...ticks, ...now, svg("path", { class: "band", d: `M${line(lows)}L${line(highs.reverse())}Z` }),
+          svg("path", { class: "middle", d: `M${line(psu.curve.map(([w, lo, hi]) => [w, (lo + hi) / 2]))}` }));
+        const [w, lo, hi] = at ?? psu.curve.reduce((a, b) => b[1] + b[2] > a[1] + a[2] ? b : a);
+        const rate = fmtRange([lo * 100, hi * 100], "%");
+        setText(say, at ? L(`Entregando ${nf0.format(w)} W rinde ${rate}.`, `Delivering ${nf0.format(w)} W, it is ${rate} efficient.`)
+          : L(`Rinde mejor cerca de ${nf0.format(w)} W: ${rate}.`, `It is most efficient around ${nf0.format(w)} W: ${rate}.`) + (load ? L(" La franja de color es tu carga de ahora.", " The coloured band is your load right now.") : ""));
+        chart.setAttribute("aria-label", `${L("Eficiencia de la fuente según la carga.", "Efficiency of the supply by load.")} ${say.textContent}`);
+      } else setText(say, "");
+      return {
+        title: psuTitle() ?? (meta.portable ? L("Cargador externo", "External charger") : L("Modelo sin elegir", "Model not chosen")),
+        first: L("En calor", "As heat"),
+        facts: [load && [L("Entrega", "Delivers"), `≈ ${fmtRange(s.total)}`], load && [L("Carga", "Load"), `≈ ${fmtRange(s.total.map((w) => (w / psu.watts) * 100), "%")}`], s.loss && [L("Rinde", "Efficiency"), `≈ ${efficiency(s)}`]],
+        note: [s.loss ? L("Una fuente no mide lo que pierde: sale de su eficiencia a esta carga. Por debajo del 10 % de su potencia, todas rinden bastante peor.", "A supply does not measure what it loses: it comes from its efficiency at this load. Below 10 % of their power, all of them are much less efficient.")
+          : meta.portable ? L("En una notebook no hay datos para estimar lo que pierde el cargador.", "There is no data to estimate what the charger of a laptop loses.")
+          : L("Hace falta saber cuánto usan las demás partes para estimar lo que pierde la fuente.", "To estimate what the supply loses, the consumption of the other parts has to be known.")],
+      };
+    }
+  },
+};
+let spinning = []; // rotors of the panel, moved by the shared clock
+const SLOWED = 25; // the real speed is a blur: this much slower still tells who is faster
+
+/** `show`: chosen from far away, so its panel has to come into sight. */
+function openPanel(key, show = false) {
+  openPart = key;
+  localStorage.setItem("wattscope.part", key);
+  panel = null;
+  spinning = [];
+  render();
+  if (show) $("panel").scrollIntoView({ block: "nearest" });
+}
+function renderParts(s) {
+  if (!s) return;
+  const loss = s.loss, sides = [...$("tabs").children];
+  const list = [...parts(s), { key: "psu", sign: "psu", name: PART_NAMES.psu, color: "--others", kind: loss ? "est" : "none", range: loss, note: "" }];
+  buildScene(s);
+  const layout = `${list.map((p) => p.key)} ${scene.layout.sides.join(" ")}`;
+  if (layout !== tabs.layout) {
+    tabs.layout = layout;
+    tabs.clear();
+    for (const p of list) {
+      const t = { name: el("span"), watts: el("span", { className: "w" }), extra: el("span", { className: "dim" }), color: p.color };
+      t.node = el("button", { type: "button", id: `tab-${p.key}` }, el("b", {}, icon(p.sign), t.name), t.watts, t.extra);
+      t.node.dataset.part = p.key;
+      t.node.setAttribute("role", "tab");
+      t.node.setAttribute("aria-controls", "panel");
+      t.node.style.setProperty("--c", `var(${p.color})`);
+      t.node.addEventListener("click", () => openPanel(p.key, true));
+      for (const [type, key] of [["pointerenter", p.key], ["pointerleave", null], ["focus", p.key], ["blur", null]]) t.node.addEventListener(type, () => point(key));
+      tabs.set(p.key, t);
+    }
+    // In the order they are seen, so the arrow keys follow it.
+    sides.forEach((side, i) => side.replaceChildren(...scene.layout.sides[i].flatMap((kind) => list.filter((p) => p.key.replace(/\d+$/, "") === kind)).map((p) => tabs.get(p.key).node)));
+  }
+  const part = list.find((p) => p.key === openPart) ?? list[0];
+  openPart = part.key;
+  const hottest = (temps) => { const known = temps.filter((t) => t != null); return known.length > 0 && celsius(Math.max(...known)); };
+  const extras = {
+    cpu: () => [pct(detail.cpu.use), hottest([detail.cpu.temp])],
+    ram: () => [pct((detail.ram.used / detail.ram.total) * 100), hottest(detail.ram.modules.map((m) => m[1]))],
+    disks: () => [`${pct(Math.max(0, ...s.busy) * 100)} ${L("de actividad", "busy")}`, hottest(detail.disks.map((d) => d.temp))],
+    fans: () => [s.rpm.length > 0 && `${L("Hasta", "Up to")} ${nf0.format(Math.max(...s.rpm.map((r) => r[1])))} RPM`],
+    board: () => [hottest(detail.board.map((b) => b[1]))],
+    psu: () => [loss && L(`en calor, rinde ≈ ${efficiency(s)}`, `as heat, ≈ ${efficiency(s)} efficient`)],
+    gpu: (i) => { const g = detail.gpus[i]; return g ? [pct(busiest(g)), hottest([g.temp])] : []; },
+  };
+  for (const p of list) {
+    const t = tabs.get(p.key), selected = p === part, gpu = p.key.match(/^gpu(\d+)$/);
+    t.kind = p.kind;
+    t.node.setAttribute("aria-selected", selected);
+    t.node.tabIndex = selected ? 0 : -1;
+    setText(t.name, p.key === "psu" && meta.portable ? L("Cargador", "Charger") : PART_NAMES[p.key] ?? p.name.replace("GPU", L("Placa de video", "Video card")));
+    setText(t.watts, partWatts(p));
+    setText(t.extra, detail ? (gpu ? extras.gpu(gpu[1]) : extras[p.key]()).filter(Boolean).join(", ") : "");
+  }
+  renderScene(s);
+  if (panel?.key !== part.key) {
+    const stage = $("stage"), gpu = part.key.match(/^gpu(\d+)$/);
+    stage.replaceChildren();
+    stage.style.setProperty("--c", `var(${part.color})`);
+    $("panel").setAttribute("aria-labelledby", `tab-${part.key}`);
+    panel = { key: part.key, update: gpu ? PANELS.gpu(stage, Number(gpu[1])) : PANELS[part.key](stage) };
+    if (!reducedMotion.matches) stage.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
+  }
+  const { title, first = L("Consumo", "Power"), facts, note } = panel.update(s, part);
+  setText($("panel-title"), title || L("Modelo sin detectar", "Model not detected"));
+  const record = recordOf(part.key).map(([text]) => text).filter(Boolean).join(L(" y ", " and "));
+  const rows = [[first, partWatts(part)], ...facts.filter(Boolean), ...(record ? [[L("Máximo", "Highest"), record]] : [])];
+  const list2 = $("facts");
+  if (list2.children.length !== rows.length) list2.replaceChildren(...rows.map(() => el("div", {}, el("dt"), el("dd"))));
+  rows.forEach(([name, value], i) => { setText(list2.children[i].firstChild, name); setText(list2.children[i].lastChild, value); });
+  setText($("panel-note"), note.filter(Boolean).join(" "));
+}
+$("tabs").addEventListener("keydown", (e) => {
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  const keys = [...$("tabs").querySelectorAll("button")].map((node) => node.dataset.part);
+  openPanel(keys[(keys.indexOf(openPart) + step + keys.length) % keys.length]);
+  tabs.get(openPart).node.focus();
+});
+
+/* ---------- fans ---------- */
+const WHERE = {
+  front: L("adelante", "at the front"), rear: L("atrás", "at the rear"), top: L("arriba", "on top"), bottom: L("abajo", "at the bottom"),
+  side: L("al costado de la placa", "beside the motherboard"), cooler: L("en el cooler", "on the cooler"), pump: L("es la bomba", "it is the pump"),
+};
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+/** Until the user says it: from the name of the header, or the usual places. */
+function guessPlace(header, i) {
+  if (/pump|bomba|aio/i.test(header)) return "pump";
+  if (/cpu/i.test(header)) return meta.config.cooler === "water" ? meta.config.radiator || "top" : "cooler";
+  return ["front", "rear", "front", "top", "bottom"][i % 5];
+}
+const readFans = (text) => (text || "").split(";").filter(Boolean).map((group) => {
+  const [header, count, place, lights] = group.split("|");
+  return { header, count: Number(count), place, lights: lights === "1", said: true };
+});
+/** The headers that HWiNFO sees, with what the user said of each one, and the fans that only the user knows. A chain that goes through several walls of the case is several groups with the same header. */
+function fanGroups(s) {
+  const own = readFans(meta.config.fans);
+  const seen = s.rpm.flatMap(([name, rpm], i) => {
+    const header = name.replace(/[|;]/g, " "), chain = own.filter((g) => g.header === header);
+    return (chain.length ? chain : [{ count: 1, place: guessPlace(header, i), lights: false }]).map((g) => ({ ...g, header, rpm }));
+  });
+  const rest = own.filter((g) => !g.header || !seen.some((x) => x.header === g.header));
+  // HWiNFO sees the others spin and not this one: it is stopped.
+  return [...seen, ...rest.map((g) => ({ ...g, rpm: g.header && seen.length ? 0 : null }))];
+}
+const countFans = (groups) => groups.reduce((sum, g) => sum + (g.place === "pump" ? 0 : g.count), 0);
+/** What nobody said is drawn lit, as an example, unless this PC has no lights. */
+const isLit = (g) => meta.config.lights !== "off" && (g.said ? g.lights : true);

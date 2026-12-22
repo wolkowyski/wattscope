@@ -53,9 +53,13 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `tray` | Ícono, menú e inicio con Windows |
 | `firewall` | Si el firewall de Windows deja entrar a los celulares, y pedir ese permiso |
 | `win` | Ayudas comunes para llamar a Windows |
-| `web/index.html` | Toda la interfaz, incluida en el ejecutable |
+| `web/index.html`, `web/style.css` | El contenido de la página y su aspecto, incluidos en el ejecutable |
+| `web/boot.js` | Tema e idioma, antes de que se dibuje nada |
+| `web/base.js`, `web/live.js` | Lo que usan todos los demás, y la conexión con el recolector |
+| `web/diagram.js`, `web/energy.js`, `web/chart.js`, `web/parts.js`, `web/scene.js`, `web/settings.js` | Una sección de la página cada uno |
+| `web/motion.js` | El reloj de las animaciones y el relieve del fondo |
 | `web/pc.js` | La PC en 3D: dónde va cada pieza y cómo se dibuja |
-| `web/pair.html` | Lo que ve un celular hasta que muestra su clave |
+| `web/pair.html`, `web/pair.js` | Lo que ve un celular hasta que muestra su clave |
 
 ## 4. Decisiones
 
@@ -107,7 +111,7 @@ El historial acumula lo medido: el enchufe si responde, y si no la suma de senso
 
 - **Proceso del usuario, no servicio.** Las fuentes no necesitan administrador, así que un servicio solo agregaría instalación privilegiada.
 - **Página en el navegador, no ventana propia.** Tauri o Electron agregan peso y un paso de compilación para mostrar lo mismo.
-- **HTML, CSS y JavaScript sin framework.** Es una sola pantalla. Se incluye en el ejecutable y no carga nada de internet.
+- **HTML, CSS y JavaScript sin framework.** Se incluye en el ejecutable y no carga nada de internet. Cada tema tiene su archivo, pero los scripts viajan unidos en uno: comparten lo que definen sin un paso de compilación, y nada puede pasar en la página cuando llegó solo una parte.
 - **Server-Sent Events y no WebSocket.** Los datos van en un solo sentido y el navegador reconecta solo.
 - **Una instancia.** Al abrirlo de nuevo se reconoce al que ya está corriendo y se abre su página. Usa el primer puerto libre entre 8787 y 8796. Si el que corre es de una versión anterior, le pide que guarde y se cierre, y toma su lugar: si no, abrir una descarga nueva mostraría la página vieja.
 - **Inicio con Windows:** apagado por defecto; escribe un valor en `HKCU\...\Run` solo cuando el usuario lo elige.
@@ -156,7 +160,7 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 ### 4.9 Seguridad
 
 - Sin el acceso desde el celular, solo escucha en `127.0.0.1`. Rechaza pedidos con un `Host` u `Origin` ajeno, porque cualquier página abierta en el navegador puede llamar a esa dirección.
-- Content-Security-Policy sin recursos externos; los nombres de dispositivos se insertan como texto, nunca como HTML.
+- Content-Security-Policy sin recursos externos ni scripts escritos dentro del HTML; los nombres de dispositivos se insertan como texto, nunca como HTML.
 - La IP del enchufe tiene que ser de la red local.
 - `nvml.dll` se carga solo desde `System32`, y las demás DLL también, para que un archivo plantado junto al ejecutable no se cargue.
 

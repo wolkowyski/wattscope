@@ -2,7 +2,7 @@
 name = "wattscope"
 version = "0.6.0"
 edition = "2024"
-description = "Consumo eléctrico de la PC en tiempo real: solo lo que mide un sensor."
+description = "Consumo eléctrico de la PC en tiempo real, parte por parte: lo que miden los sensores y, aparte, lo que se puede estimar."
 license = "MIT"
 repository = "https://github.com/wolkowyski/wattscope"
 publish = false
