@@ -8,6 +8,7 @@ let trend = null, hoverX = null;
 const canvas = $("canvas"), ctx = canvas.getContext("2d");
 const stackOf = (series) => Object.values(series).reduce((sum, w) => sum + (w ?? 0), 0);
 async function loadTrend() {
+  loadFronts();
   if (span === LIVE_S) return;
   const asked = span;
   let points = [], step = 10, failed = false;
@@ -82,14 +83,16 @@ function unroll() {
 function drawChart() {
   const { step, points, loading, failed } = charted(), live = span === LIVE_S, latest = samples.at(-1), warm = WARM.map((_, k) => points.some((p) => p.heat?.[k] != null));
   chartBox.classList.toggle("warm", warm.includes(true));
+  chartBox.classList.toggle("named", fronts.spans.length > 0);
   const { w: W, h: H } = rectOf(canvas), style = getComputedStyle(canvas), tone = (name) => style.getPropertyValue(name).trim();
   const dpr = (window.devicePixelRatio || 1) * U;
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const pad = { l: 60, r: 72, t: 8, b: 26 };
+  const band = fronts.spans.length ? 22 : 0, base = H - pad.b - (band && band + 8); // the strip of the programs goes below everything
   const low = warm.includes(true) ? Math.round(H * 0.26) : 0, gap = low && 26; // the strip of the temperatures
-  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b - low - gap;
+  const pw = W - pad.l - pad.r, ph = base - pad.t - low - gap;
   ctx.clearRect(0, 0, W, H);
 
   const now = live && latest ? latest.t : Date.now();
@@ -115,7 +118,7 @@ function drawChart() {
   for (const [t, label] of marks) {
     const at = x(t), half = ctx.measureText(label).width / 2;
     ctx.strokeStyle = tone("--chart-grid");
-    for (const [top, bottom] of [[pad.t, pad.t + ph], ...(low ? [[H - pad.b - low, H - pad.b]] : [])]) {
+    for (const [top, bottom] of [[pad.t, pad.t + ph], ...(low ? [[base - low, base]] : [])]) {
       ctx.beginPath(); ctx.moveTo(Math.round(at) + 0.5, top); ctx.lineTo(Math.round(at) + 0.5, bottom); ctx.stroke();
     }
     ctx.textAlign = "center";
@@ -152,7 +155,13 @@ function drawChart() {
 
   // Stacked areas, bottom to top. The 2px gap between layers is vertical: a line of paper along the
   // edge would hide whole peaks where many readings share a few pixels. Thin layers get a smaller one.
-  if (low) drawHeat({ W, top: H - pad.b - low, height: low, pad, x, stretches, warm, tone, fresh: now - vis.at(-1).t < 3 * step * 1000 });
+  if (band) {
+    ctx.fillStyle = tone("--ink-2");
+    ctx.textAlign = "right";
+    ctx.fillText(L("En uso", "In use"), pad.l - 8, base + 8 + band / 2 + 0.5);
+    drawFronts({ top: base + 8, height: band, from: t0, to: now, x, tone, font });
+  }
+  if (low) drawHeat({ W, top: base - low, height: low, pad, x, stretches, warm, tone, fresh: now - vis.at(-1).t < 3 * step * 1000 });
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, pad.l + pw * unrolled, H);
@@ -208,6 +217,7 @@ function drawChart() {
   const tip = $("tip"), at = timeAt(hoverX);
   const p = hoverX == null || hoverX < pad.l - 6 || hoverX > W - pad.r + 6 ? null : vis.reduce((a, b) => Math.abs(b.t - at) < Math.abs(a.t - at) ? b : a);
   if (!p || Math.abs(p.t - at) > Math.max(3 * step * 1000, (span * 1000 * 8) / pw)) { tip.style.display = "none"; return; }
+  const [inFront] = fronts.spans.length ? namesBetween(p.t - Math.max(step * 500, 500), p.t + Math.max(step * 500, 500)) : [];
   const xx = Math.round(x(p.t)) + 0.5, ago = Math.round((now - p.t) / 1000);
   ctx.strokeStyle = tone("--ink");
   ctx.lineWidth = 1;
@@ -219,6 +229,7 @@ function drawChart() {
     ...bands.toReversed().map((ser) => row([swatch(ser), ser.name], [fmtW(p.series[ser.key]), p.heat?.[WARM.indexOf(ser)] != null && celsius(p.heat[WARM.indexOf(ser)])].filter(Boolean).join(", "))),
     row(latest?.plug == null && p.series.others ? L("Total sin la fuente", "Total without the supply") : L("Total", "Total"), `${about}${fmtW(p.stack)}`, "total"),
     ...(live ? [] : [row(L("Pico", "Peak"), `${about}${fmtW(p.hi)}`)]),
+    ...(inFront ? [row(L("En uso", "In use"), inFront[0])] : []),
   );
   tip.style.display = "block";
   const tw = tip.offsetWidth / U;
@@ -300,7 +311,8 @@ function chooseStretch(from, to) {
   setText($("stretch-when"), L(`De ${at(found.from)} a ${at(found.to)}, ${duration(ms)}`, `From ${at(found.from)} to ${at(found.to)}, ${duration(ms)}`));
   const rest = !all.estimated && samples.at(-1)?.plug == null ? row[7] : 0;
   const say = [[energy, cost].filter(Boolean).join(", "), all.estimated ? L(" en el enchufe.", " at the outlet.") : L(" medidos", " measured"), rest >= 0.05 ? L(`, más ≈ ${fmtWh(rest)} del resto sin contar la fuente.`, `, plus ≈ ${fmtWh(rest)} of the rest, without the supply.`) : all.estimated ? "" : ".",
-    L(` Promedio medido de ${averageOf(all, ms)}: `, ` Measured average of ${averageOf(all, ms)}: `), SERIES.slice(0, 3).map(({ name }, k) => row[4 + k] >= 0.05 && `${name} ${fmtWh(row[4 + k])}`).filter(Boolean).join(", ") || "—", "."];
+    L(` Promedio medido de ${averageOf(all, ms)}: `, ` Measured average of ${averageOf(all, ms)}: `), SERIES.slice(0, 3).map(({ name }, k) => row[4 + k] >= 0.05 && `${name} ${fmtWh(row[4 + k])}`).filter(Boolean).join(", ") || "—", ".",
+    fronts.spans.length ? namesBetween(found.from, found.to).slice(0, 3).map(([name, time]) => `${name} ${duration(time)}`).join(", ").replace(/^(?=.)/, L(" En uso: ", " In use: ")).replace(/(?<=.)$/, ".") : ""];
   setText($("stretch-say"), say.join(""));
 }
 const placeOnChart = (e) => e.clientX / U - rectOf(chartBox).l;

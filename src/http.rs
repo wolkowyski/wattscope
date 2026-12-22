@@ -30,11 +30,13 @@ const APP_JS: &str = concat!(
     include_str!("../web/energy.js"),
     include_str!("../web/sessions.js"),
     include_str!("../web/history.js"),
+    include_str!("../web/programs.js"),
     include_str!("../web/chart.js"),
     include_str!("../web/parts.js"),
     include_str!("../web/scene.js"),
     include_str!("../web/settings.js"),
     include_str!("../web/data.js"),
+    include_str!("../web/alerts.js"),
     include_str!("../web/live.js"),
 );
 /// Path, type and content of what the page is made of.
@@ -56,6 +58,7 @@ const MAX_BACKUP: u64 = 256 * 1024 * 1024;
 pub const NAME: &str = "wattscope ";
 const COOKIE: &str = "wattscope";
 const RESTORE: &str = "/restore";
+const PROGRAMS: &str = "/programs?";
 /// Connections from outside at the same time: plenty for a family, and not enough to do harm.
 const MAX_PHONES: usize = 24;
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -190,6 +193,21 @@ impl Request {
     }
 }
 
+/// `/programs?from-to` in Unix time, `/programs?front-seconds` or `/programs?used`. Only this PC
+/// knows them: the phones never see this.
+fn programs_json(hub: &Hub, path: &str) -> Option<String> {
+    let what = path.strip_prefix(PROGRAMS)?;
+    if what == "used" {
+        return Some(hub.used_programs_json());
+    }
+    let (from, to) = what.split_once('-')?;
+    let to = to.parse().ok()?;
+    if from == "front" {
+        return Some(hub.fronts_json(u64::min(to, DAY)));
+    }
+    Some(hub.programs_json(from.parse().ok()?, to))
+}
+
 /// Nothing, or why it could not be done.
 fn answer(stream: &mut TcpStream, done: Result<(), String>) -> std::io::Result<()> {
     match done {
@@ -261,6 +279,15 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
         },
         ("GET", "/psus") => respond(&mut stream, "200 OK", TEXT, psu::LIST),
         ("GET", "/diagnose") => respond(&mut stream, "200 OK", TEXT, &diagnose::report()),
+        ("POST", "/notice") => {
+            hub.try_notice();
+            respond(&mut stream, "200 OK", TEXT, "")
+        }
+        ("POST", "/programs/forget") => answer(&mut stream, hub.forget_programs()),
+        ("GET", path) if path.starts_with(PROGRAMS) => {
+            let json = programs_json(hub, path);
+            respond(&mut stream, "200 OK", JSON, &json.unwrap_or("null".into()))
+        }
         ("GET", "/backup") => respond(&mut stream, "200 OK", TEXT, &hub.backup()),
         ("POST", "/config") => answer(&mut stream, hub.save_config(&request.body)),
         ("POST", RESTORE) => answer(&mut stream, hub.restore(&request.body)),

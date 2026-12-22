@@ -1,8 +1,9 @@
 //! Energy that survives restarts: one short line appended every few minutes, added up per hour in
 //! memory. Days and months are grouped by the page, which knows the calendar and the prices.
 //!
-//! A line is `time,watt-hours,seconds,cpu,gpu,ram,rest,known,least,most,alone,wasted,cpu_c,gpu_c`:
-//! - The four parts are average watts and the last two are average degrees.
+//! A line is `time,watt-hours,seconds,cpu,gpu,ram,rest,known,least,most,alone,wasted,cpu_c,gpu_c,
+//! cpu_top,gpu_top`:
+//! - The four parts are average watts. The last four are the average and the highest degrees.
 //! - `known`, `least` and `most` are watt-hours: what was measured while there was also an estimate
 //!   of the outlet, and that estimate.
 //! - `alone` are the seconds that the PC was on with nobody using it, and `wasted` the watt-hours
@@ -92,6 +93,41 @@ impl Energy {
     }
 }
 
+/// How hot a part was.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Warmth {
+    /// Degrees by the seconds that they lasted, and those seconds.
+    sum: f64,
+    seconds: f64,
+    highest: f64,
+}
+
+impl Warmth {
+    fn of(celsius: Option<f64>, seconds: f64) -> Self {
+        celsius.map_or(Self::default(), |c| Self {
+            sum: c * seconds,
+            seconds,
+            highest: c,
+        })
+    }
+
+    fn average(&self) -> Option<f64> {
+        (self.seconds > 0.0).then(|| self.sum / self.seconds)
+    }
+
+    fn highest(&self) -> Option<f64> {
+        (self.seconds > 0.0).then_some(self.highest)
+    }
+}
+
+impl AddAssign for Warmth {
+    fn add_assign(&mut self, other: Self) {
+        self.sum += other.sum;
+        self.seconds += other.seconds;
+        self.highest = self.highest.max(other.highest);
+    }
+}
+
 /// What an hour adds to its energy, or a while that is still being added up.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Hour {
@@ -101,6 +137,8 @@ struct Hour {
     /// Of those, the ones with nobody using it, and the watt-hours measured meanwhile.
     alone: f64,
     wasted: f64,
+    /// The processor and the hottest video card.
+    warmth: [Warmth; 2],
 }
 
 impl AddAssign for Hour {
@@ -109,6 +147,9 @@ impl AddAssign for Hour {
         self.on += other.on;
         self.alone += other.alone;
         self.wasted += other.wasted;
+        for (all, more) in self.warmth.iter_mut().zip(other.warmth) {
+            *all += more;
+        }
     }
 }
 
@@ -125,7 +166,7 @@ pub struct History {
     /// Where the hours of this time zone begin: in some they are half an hour apart from the rest.
     skew: u64,
     pending: Hour,
-    /// The watts and the degrees of what is pending.
+    /// The watts of what is pending.
     slice: Slice,
     trend: Trend,
     last_flush: u64,
@@ -152,7 +193,8 @@ impl History {
             history.count(line.time, line.hour);
             if line.time + DAY >= now && line.time <= now {
                 let from = line.time - line.hour.on as u64;
-                history.trend.fill(from, line.time, &line.watts, &line.heat);
+                let heat = line.hour.warmth.map(|w| w.average());
+                history.trend.fill(from, line.time, &line.watts, &heat);
             }
         }
         history
@@ -192,6 +234,7 @@ impl History {
             on: seconds,
             alone: if alone { seconds } else { 0.0 },
             wasted: if alone { energy.measured } else { 0.0 },
+            warmth: heat.map(|celsius| Warmth::of(celsius, seconds)),
         };
         self.count(now, hour);
         self.pending += hour;
@@ -217,7 +260,6 @@ impl History {
             time: now,
             hour: self.pending,
             watts: slice.average(),
-            heat: slice.heat(),
         };
         let saved = self
             .path
@@ -241,12 +283,60 @@ impl History {
         self.total
     }
 
-    /// `[hour, measured, known, least, most, cpu, gpu, ram, rest, on, alone, wasted]`: `on` and
-    /// `alone` are seconds, and the others watt-hours.
+    /// `[hour, measured, known, least, most, cpu, gpu, ram, rest, on, alone, wasted]`, and then the
+    /// average degrees, for how many seconds they were known and the highest ones, of the CPU and
+    /// of the video card. `on` and `alone` are seconds too, and the others watt-hours.
     fn row(t: u64, hour: &Hour) -> String {
         let Hour { on, alone, .. } = hour;
         let energy = hour.energy.text(2);
-        format!("[{t},{energy},{on:.0},{alone:.0},{:.2}]", hour.wasted)
+        let warmth = hour.warmth.map(|w| {
+            let (average, highest) = (json::number(w.average(), 1), json::number(w.highest(), 0));
+            format!("{average},{:.0},{highest}", w.seconds)
+        });
+        let [cpu, gpu] = warmth;
+        let wasted = hour.wasted;
+        format!("[{t},{energy},{on:.0},{alone:.0},{wasted:.2},{cpu},{gpu}]")
+    }
+
+    /// The hours of the last month that say something about how this PC usually is.
+    fn recent(&self, now: u64) -> impl Iterator<Item = (&u64, &Hour)> {
+        self.hours.range(now.saturating_sub(30 * DAY)..)
+    }
+
+    /// The least that the processor and the video cards have used, in watts, during an hour of the
+    /// last month. An hour that began a while ago is enough on the first day.
+    pub fn quietest(&self, now: u64) -> [Option<f64>; 2] {
+        const ENOUGH: f64 = 900.0;
+        std::array::from_fn(|i| {
+            let hours = self.recent(now).filter(|(_, hour)| hour.on >= ENOUGH);
+            let watts = hours.map(|(_, hour)| hour.energy.groups[i] / hour.on * HOUR as f64);
+            watts.filter(|w| *w > 0.0).reduce(f64::min)
+        })
+    }
+
+    /// The watts that are normal with nobody using the PC: the middle of the ones of the last month,
+    /// when there are a few to compare. The latest hours are the ones to judge, so they do not count.
+    pub fn usual_alone(&self, now: u64) -> Option<f64> {
+        const ENOUGH: f64 = 600.0;
+        const FEW: usize = 5;
+        let hours = self.recent(now).filter(|(t, _)| **t + DAY / 2 < now);
+        let hours = hours.filter(|(_, hour)| hour.alone >= ENOUGH);
+        let watts = hours.map(|(_, hour)| hour.wasted / hour.alone * HOUR as f64);
+        let mut watts: Vec<f64> = watts.collect();
+        watts.sort_by(f64::total_cmp);
+        (watts.len() >= FEW).then(|| watts[watts.len() / 2])
+    }
+
+    /// What everything since a moment has cost, at the price of each time: `prices` tells until when
+    /// each one was valid. Where the outlet is an estimate, its middle counts.
+    pub fn cost(&self, since: u64, prices: &[(u64, f64)]) -> f64 {
+        let hours = self.hours.range(since..);
+        let costs = hours.map(|(t, Hour { energy, .. })| {
+            let used = energy.measured - energy.known + energy.outlet.middle();
+            let price = prices.iter().find(|(until, _)| t < until);
+            used / 1000.0 * price.map_or(0.0, |(_, price)| *price)
+        });
+        costs.sum()
     }
 
     /// The hours from the one of `since` on.
@@ -270,7 +360,6 @@ struct Line {
     time: u64,
     hour: Hour,
     watts: Watts,
-    heat: Heat,
 }
 
 impl Line {
@@ -288,7 +377,8 @@ impl Line {
         fields.extend([energy.known, lo, hi].map(|wh| number(known(wh), 2)));
         fields.push(number(alone(self.hour.alone), 0));
         fields.push(number(alone(self.hour.wasted), 2));
-        fields.extend(self.heat.map(|c| number(c, 0)));
+        fields.extend(self.hour.warmth.map(|w| number(w.average(), 0)));
+        fields.extend(self.hour.warmth.map(|w| number(w.highest(), 0)));
         fields.join(",").trim_end_matches(',').into()
     }
 
@@ -306,18 +396,19 @@ impl Line {
             (energy.known, energy.outlet) = (known.min(measured), Range::new(lo, hi));
         }
         let [alone, wasted] = std::array::from_fn(|_| next().unwrap_or(0.0));
+        let average: Heat = std::array::from_fn(|_| next());
+        let mut warmth = average.map(|celsius| Warmth::of(celsius, on));
+        for each in &mut warmth {
+            each.highest = next().unwrap_or(0.0).max(each.highest);
+        }
         let hour = Hour {
             energy,
             on,
             alone: alone.min(on),
             wasted: wasted.min(measured),
+            warmth,
         };
-        Some(Self {
-            time,
-            hour,
-            watts,
-            heat: std::array::from_fn(|_| next()),
-        })
+        Some(Self { time, hour, watts })
     }
 }
 
@@ -350,8 +441,8 @@ mod tests {
             "1800000000,12.5000,300,48.0,120.0,,24.0",
             "1800000000,12.5000,300,48.0,120.0,,24.0,12.50,15.00,18.25",
             "1800000000,12.5000,300,48.0,120.0,,24.0,,,,120,5.00",
-            "1800000000,12.5000,300,48.0,120.0,,24.0,,,,,,61",
-            "1800000000,12.5000,300,48.0,120.0,,24.0,12.50,15.00,18.25,300,12.50,61,55",
+            "1800000000,12.5000,300,48.0,120.0,,24.0,,,,,,61,,70",
+            "1800000000,12.5000,300,48.0,120.0,,24.0,12.50,15.00,18.25,300,12.50,61,55,70,58",
         ] {
             assert_eq!(Line::parse(text).unwrap().text(), text);
         }
@@ -359,6 +450,11 @@ mod tests {
             .unwrap()
             .hour;
         assert_eq!((hour.alone, hour.wasted), (300.0, 12.5)); // never more than the whole
+        // The first days only the average was kept.
+        let hour = Line::parse("1800000000,12.5,300,,,,,,,,,,61,55")
+            .unwrap()
+            .hour;
+        assert_eq!(hour.warmth.map(|w| w.highest()), [Some(61.0), Some(55.0)]);
     }
 
     #[test]
@@ -391,7 +487,9 @@ mod tests {
         assert_eq!((total.measured, total.known), (5.25, 2.0));
         assert_eq!(total.outlet, Range::new(3.0, 4.0));
         let next = START + 3600;
-        let latest = format!("[{next},1.25,0.00,0.00,0.00,0.22,0.00,0.01,0.11,20,10,1.00]");
+        let latest = format!(
+            "[{next},1.25,0.00,0.00,0.00,0.22,0.00,0.01,0.11,20,10,1.00,60.0,20,60,null,0,null]"
+        );
         assert_eq!(h.latest_json(), latest);
         assert_eq!(h.json(next + 60), format!("[{latest}]"));
         assert!(
@@ -405,6 +503,48 @@ mod tests {
             "{trend}"
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_month_tells_what_is_usual() {
+        let mut h = History::load(PathBuf::new(), START, 0);
+        let now = START + 40 * HOUR;
+        assert_eq!((h.quietest(now), h.usual_alone(now)), ([None; 2], None));
+        for i in 0..20u64 {
+            let cpu = 40.0 + i as f64;
+            let groups = [Some(cpu), None, None, Some(20.0)];
+            let hour = Hour {
+                energy: Energy::of(
+                    3600.0,
+                    cpu,
+                    Some(Range::new(cpu + 20.0, cpu + 40.0)),
+                    &groups,
+                ),
+                on: 3600.0,
+                alone: if i % 2 == 0 { 1800.0 } else { 0.0 },
+                wasted: if i % 2 == 0 { cpu / 2.0 } else { 0.0 },
+                ..Hour::default()
+            };
+            h.count(START + i * HOUR, hour);
+        }
+        // A moment that was on is not an hour.
+        let moment = Hour {
+            energy: Energy::of(60.0, 1.0, None, &[Some(1.0); 4]),
+            on: 60.0,
+            ..Hour::default()
+        };
+        h.count(START + 21 * HOUR, moment);
+        assert_eq!(h.quietest(now), [Some(40.0), None]);
+        assert_eq!(h.usual_alone(now), Some(50.0)); // 40, 42... 58
+        assert_eq!(h.usual_alone(START + 20 * HOUR), None); // only four of them are far enough
+        // The two first hours, 70 and 71 Wh, at another price.
+        let prices = [(START + 2 * HOUR, 100.0), (u64::MAX, 1000.0)];
+        let mut some = History::load(PathBuf::new(), START, 0);
+        for (t, hour) in h.hours.range(..START + 3 * HOUR) {
+            some.count(*t, *hour);
+        }
+        assert!((some.cost(START, &prices) - (7.0 + 7.1 + 72.0)).abs() < 1e-9);
+        assert!((some.cost(START + HOUR, &prices) - (7.1 + 72.0)).abs() < 1e-9);
     }
 
     #[test]

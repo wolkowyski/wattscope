@@ -6,12 +6,15 @@ use std::path::{Path, PathBuf};
 use crate::history::Energy;
 use crate::json;
 use crate::peaks::Peaks;
+use crate::running::Program;
 
 /// The one that is running, to go on with it if the program is closed meanwhile.
 const RUNNING: &str = "session.txt";
 /// One line per finished session: when it began, its name and the rest, separated by tabs.
 pub const FINISHED: &str = "sessions.txt";
 const MAX_NAME: usize = 60;
+/// One that a program began and lasts less than this, in milliseconds, was only a false start.
+const TOO_SHORT: u128 = 60_000;
 
 /// When, in Unix milliseconds, and the energy accumulated until then.
 type Mark = (u128, Energy);
@@ -20,11 +23,22 @@ pub struct Sessions {
     dir: PathBuf,
     /// Records since the program started.
     peaks: Peaks,
-    /// With its own records.
-    running: Option<(Mark, Peaks)>,
+    running: Option<Running>,
+    /// When the program was closed, if it left one running and that is not settled yet.
+    left_at: Option<u128>,
+    /// The programs whose session the user finished: it does not begin again until they close.
+    refused: Vec<String>,
     finished: Vec<Finished>,
     /// Grows with every change of the finished ones, so that a page knows when to ask for them.
     edition: u32,
+}
+
+struct Running {
+    start: Mark,
+    /// Its own records.
+    peaks: Peaks,
+    /// The file and the name of the program that began it, if it was not the user.
+    program: Option<(String, String)>,
 }
 
 struct Finished {
@@ -78,10 +92,14 @@ impl Sessions {
     pub fn load(dir: &Path, now: u128) -> Self {
         let read = |name| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
         let finished = read(FINISHED).lines().filter_map(Finished::parse).collect();
+        let running = Running::parse(&read(RUNNING));
+        let (running, left_at) = running.map_or((None, None), |(r, at)| (Some(r), at));
         Self {
             dir: dir.into(),
             peaks: Peaks::starting(now),
-            running: Self::parse_running(&read(RUNNING)),
+            running,
+            left_at,
+            refused: Vec::new(),
             finished,
             edition: 0,
         }
@@ -98,16 +116,6 @@ impl Sessions {
         self.running.is_some()
     }
 
-    /// The mark of the start in the first line and the records in the second one.
-    fn parse_running(text: &str) -> Option<(Mark, Peaks)> {
-        let mut lines = text.lines();
-        let mut fields = lines.next()?.split(',');
-        let start = fields.next()?.parse().ok()?;
-        let before = Energy::parse(fields)?;
-        let peaks = Peaks::parse(start, lines.next().unwrap_or_default());
-        Some(((start, before), peaks))
-    }
-
     pub fn update(
         &mut self,
         part: &str,
@@ -118,28 +126,70 @@ impl Sessions {
         // Both have to see it, whether or not the first one has news.
         let news = self.peaks.update(part, watts, celsius, at);
         let own = self.running.as_mut();
-        own.is_some_and(|(_, peaks)| peaks.update(part, watts, celsius, at)) || news
+        own.is_some_and(|own| own.peaks.update(part, watts, celsius, at)) || news
     }
 
     pub fn start(&mut self, at: Mark) {
-        self.running = Some((at, Peaks::starting(at.0)));
-        self.save_running();
+        self.begin(at, None);
+    }
+
+    fn begin(&mut self, at: Mark, program: Option<(String, String)>) {
+        self.running = Some(Running {
+            start: at,
+            peaks: Peaks::starting(at.0),
+            program,
+        });
+        self.save_running(at.0);
     }
 
     pub fn finish(&mut self, at: Mark) {
-        if let Some((start, peaks)) = self.running.take() {
-            self.finished.push(Finished::new(start, at, &peaks));
+        let Some(running) = self.running.take() else {
+            return;
+        };
+        let mut finished = Finished::new(running.start, at, &running.peaks);
+        let mut worth = true;
+        if let Some((exe, name)) = running.program {
+            worth = at.0.saturating_sub(running.start.0) >= TOO_SHORT;
+            finished.name = one_line(&name);
+            self.refused.push(exe);
+        }
+        if worth {
+            self.finished.push(finished);
             self.save_finished();
-            let _ = std::fs::remove_file(self.dir.join(RUNNING));
+        }
+        let _ = std::fs::remove_file(self.dir.join(RUNNING));
+    }
+
+    /// The programs that begin a session by themselves and are `open` now: it ends when they close.
+    /// Tells whether something changed.
+    pub fn follow(&mut self, open: &[&Program], now: Mark) -> bool {
+        let is_open = |exe: &String| open.iter().any(|p| p.exe == *exe);
+        self.refused.retain(is_open);
+        let left_at = self.left_at.take();
+        match &self.running {
+            Some(Running {
+                program: Some((exe, _)),
+                ..
+            }) if !is_open(exe) => {
+                // It may have closed with the PC, like in a power cut.
+                self.finish((left_at.unwrap_or(now.0), now.1));
+                true
+            }
+            Some(_) => false,
+            None => {
+                let new = open.iter().find(|p| !self.refused.contains(&p.exe));
+                if let Some(p) = new {
+                    self.begin(now, Some((p.exe.clone(), p.name())));
+                }
+                new.is_some()
+            }
         }
     }
 
     /// Changes the name of a finished session.
     pub fn rename(&mut self, start: u128, name: &str) {
-        let name = name.chars().map(|c| if c.is_control() { ' ' } else { c });
-        let name: String = name.take(MAX_NAME).collect();
         if let Some(session) = self.finished.iter_mut().find(|s| s.start == start) {
-            session.name = name.trim().into();
+            session.name = one_line(name);
             self.save_finished();
         }
     }
@@ -157,18 +207,21 @@ impl Sessions {
     }
 
     /// Keeps the records so far too. There is nothing to keep without a session.
-    pub fn save_running(&self) {
-        if let Some(((start, before), peaks)) = &self.running {
-            let text = format!("{start},{}\n{}\n", before.text(4), peaks.text());
-            let _ = std::fs::write(self.dir.join(RUNNING), text);
+    pub fn save_running(&self, now: u128) {
+        if let Some(running) = &self.running {
+            let _ = std::fs::write(self.dir.join(RUNNING), running.text(now));
         }
     }
 
-    /// `{"since", "parts", "running": {"start", "before", "parts"}, "edition"}`
+    /// `{"since", "parts", "running": {"start", "before", "auto", "parts"}, "edition"}`, where
+    /// `auto` is the name of the program that began it.
     pub fn json(&self) -> String {
-        let running = self.running.as_ref().map(|((start, before), peaks)| {
-            let (before, parts) = (before.text(4), peaks.parts_json());
-            format!(r#"{{"start":{start},"before":[{before}],"parts":{parts}}}"#)
+        let running = self.running.as_ref().map(|running| {
+            let ((start, before), parts) = (running.start, running.peaks.parts_json());
+            let before = before.text(4);
+            let program = running.program.as_ref();
+            let auto = json::text_or_null(program.map(|(_, name)| name.as_str()));
+            format!(r#"{{"start":{start},"before":[{before}],"auto":{auto},"parts":{parts}}}"#)
         });
         format!(
             r#"{{"since":{},"parts":{},"running":{},"edition":{}}}"#,
@@ -182,6 +235,47 @@ impl Sessions {
     pub fn finished_json(&self) -> String {
         json::list(self.finished.iter().map(Finished::json))
     }
+}
+
+impl Running {
+    /// The start in the first line and the records in the second one. One that a program began has
+    /// a third line: its file, its name and `now`, when it was still open.
+    fn text(&self, now: u128) -> String {
+        let (start, before) = self.start;
+        let program = self.program.as_ref().map_or(String::new(), |(exe, name)| {
+            format!("{exe}\t{}\t{now}\n", one_line(name))
+        });
+        let (before, peaks) = (before.text(4), self.peaks.text());
+        format!("{start},{before}\n{peaks}\n{program}")
+    }
+
+    /// And when it was saved, if a program began it.
+    fn parse(text: &str) -> Option<(Self, Option<u128>)> {
+        let mut lines = text.lines();
+        let mut fields = lines.next()?.split(',');
+        let start = fields.next()?.parse().ok()?;
+        let before = Energy::parse(fields)?;
+        let peaks = Peaks::parse(start, lines.next().unwrap_or_default());
+        let program = lines.next().and_then(|line| {
+            let mut fields = line.split('\t').map(String::from);
+            let program = (fields.next()?, fields.next()?);
+            Some((program, fields.next()?.parse().ok()?))
+        });
+        let (program, saved_at) = program.unzip();
+        let running = Self {
+            start: (start, before),
+            peaks,
+            program,
+        };
+        Some((running, saved_at))
+    }
+}
+
+/// A name as it is kept: short, and without what separates the fields.
+fn one_line(name: &str) -> String {
+    let name = name.chars().map(|c| if c.is_control() { ' ' } else { c });
+    let name: String = name.take(MAX_NAME).collect();
+    name.trim().into()
 }
 
 #[cfg(test)]
@@ -205,10 +299,10 @@ mod tests {
         s.start((10, energy(100.0)));
         s.update("cpu", Some(40.0), Some(61.0), 11);
         s.update("ram", Some(3.0), None, 12);
-        s.save_running();
+        s.save_running(13);
 
         let mut s = Sessions::load(&dir, 20);
-        let running = r#""running":{"start":10,"before":[100.0000,100.0000,100.0000,100.0000,0.0000,0.0000,0.0000,0.0000],"parts":{"cpu":[40.0,11,61,11],"ram":[3.0,12,null,null]}}"#;
+        let running = r#""running":{"start":10,"before":[100.0000,100.0000,100.0000,100.0000,0.0000,0.0000,0.0000,0.0000],"auto":null,"parts":{"cpu":[40.0,11,61,11],"ram":[3.0,12,null,null]}}"#;
         assert!(s.json().contains(running), "{}", s.json());
         assert!(s.json().starts_with(r#"{"since":20,"parts":{}"#));
         s.finish((30, energy(150.5)));
@@ -222,6 +316,48 @@ mod tests {
         s.delete(10);
         assert!(s.json().ends_with(r#""edition":1}"#));
         assert_eq!(Sessions::load(&dir, 50).finished_json(), "[]");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_chosen_program_begins_and_ends_its_session() {
+        let dir = std::env::temp_dir().join(format!("wattscope-auto-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (game, other) = (Program::named("Game.exe"), Program::named("other.exe"));
+        let at = |minutes: u128| (minutes * 60_000, energy(minutes as f64));
+        let mut s = Sessions::load(&dir, 0);
+        assert!(!s.follow(&[], at(1)));
+        assert!(s.follow(&[&game], at(2)) && s.is_running());
+        assert!(s.json().contains(r#""auto":"Game""#));
+        assert!(!s.follow(&[&game, &other], at(3))); // one at a time
+        assert!(s.follow(&[&other], at(10)) && !s.is_running());
+        assert!(
+            s.finished_json()
+                .contains(r#""name":"Game","start":120000,"end":600000"#)
+        );
+
+        // The user finishes it, and it does not come back until the program opens again.
+        assert!(s.follow(&[&other], at(11)));
+        s.finish(at(20));
+        assert!(!s.follow(&[&other], at(21)) && !s.follow(&[], at(22)));
+        assert!(s.follow(&[&other], at(23)));
+        assert!(s.follow(&[], (at(23).0 + 9000, energy(23.0)))); // a false start
+        assert_eq!(s.finished.len(), 2);
+
+        // One of the user goes on whatever opens or closes.
+        s.start(at(30));
+        assert!(!s.follow(&[&game], at(31)) && !s.follow(&[], at(32)));
+        s.finish(at(33));
+
+        // With a power cut in the middle, it ends when it was last seen.
+        assert!(s.follow(&[&game], at(40)));
+        s.save_running(at(55).0);
+        let mut s = Sessions::load(&dir, at(90).0);
+        assert!(s.follow(&[], at(91)));
+        assert!(
+            s.finished_json()
+                .contains(r#""start":2400000,"end":3300000"#)
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

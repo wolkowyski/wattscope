@@ -28,6 +28,8 @@ use crate::win::{registry_string, wide};
 const WM_TRAY: u32 = WM_APP + 1;
 const NIN_SELECT: u32 = WM_USER;
 const NIN_KEYSELECT: u32 = WM_USER + 1;
+/// Someone clicked on a notice.
+const NIN_BALLOONUSERCLICK: u32 = WM_USER + 5;
 /// Resource number in assets/wattscope.rc.
 const ICON: usize = 1;
 const OPEN: usize = 1;
@@ -81,19 +83,12 @@ pub fn run(hub: &'static Hub, url: String, welcome: bool) {
         );
         add_icon(window);
         if welcome {
-            let mut data = icon_data(window, NIF_INFO);
-            copy(
-                &mut data.szInfoTitle,
-                &say!("wattscope está midiendo", "wattscope is measuring"),
+            let title = say!("wattscope está midiendo", "wattscope is measuring");
+            let text = say!(
+                "Queda al lado del reloj. Desde ahí lo abrís o lo cerrás.",
+                "It stays next to the clock. Open it or close it from there."
             );
-            copy(
-                &mut data.szInfo,
-                &say!(
-                    "Queda al lado del reloj. Desde ahí lo abrís o lo cerrás.",
-                    "It stays next to the clock. Open it or close it from there."
-                ),
-            );
-            Shell_NotifyIconW(NIM_MODIFY, &data);
+            tell(window, &title, &text);
         }
         SetTimer(window, 1, 2000, None);
 
@@ -146,6 +141,14 @@ fn icon_data(window: HWND, flags: u32) -> NOTIFYICONDATAW {
     data
 }
 
+/// A notice of Windows, over the clock.
+fn tell(window: HWND, title: &str, text: &str) {
+    let mut data = icon_data(window, NIF_INFO);
+    copy(&mut data.szInfoTitle, title);
+    copy(&mut data.szInfo, text);
+    unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) };
+}
+
 fn add_icon(window: HWND) {
     let mut data = icon_data(window, NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP);
     data.uCallbackMessage = WM_TRAY;
@@ -164,7 +167,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
     };
     match message {
         WM_TRAY => match l as u32 & 0xFFFF {
-            NIN_SELECT | NIN_KEYSELECT => open(&tray.url),
+            NIN_SELECT | NIN_KEYSELECT | NIN_BALLOONUSERCLICK => open(&tray.url),
             WM_CONTEXTMENU => show_menu(window),
             _ => {}
         },
@@ -194,6 +197,10 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
                 );
             }
             unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) };
+            if let Some(notice) = tray.hub.next_notice() {
+                let [title, text] = notice.text();
+                tell(window, title, text);
+            }
         }
         WM_ENDSESSION if w != 0 => tray.hub.flush(),
         WM_DESTROY => {

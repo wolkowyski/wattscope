@@ -12,12 +12,14 @@ function render() {
   } else if (page === "history") {
     renderHistory();
     renderLog();
+    renderAuto();
     if (s) { renderSession(s); renderRecords(s); }
   } else {
     renderPlate(s);
     renderPhone();
     renderData();
     if (s && !remote) renderEvery(s);
+    if (!remote) renderUsual();
   }
   if (aim) aim.scrollIntoView({ behavior: "instant" });
   aim = null;
@@ -58,14 +60,18 @@ function connect() {
       localStorage.setItem("wattscope.lang", fresh.lang);
       return location.reload();
     }
+    const switched = meta?.config.programs !== fresh.config.programs;
     meta = fresh;
     setText($("version"), meta.version);
     takeRates();
     renderForm();
+    renderOptions();
+    if (switched) { known = null; programs.key = ""; loadFronts(); drawHistoryAgain(); }
     if (!remote && meta.config.phone) askDoor();
-    if (replaced) forgetHours();
+    if (replaced) { programs.key = ""; forgetHours(); }
   });
   events.addEventListener("sessions", (e) => takeSessions(JSON.parse(e.data)));
+  events.addEventListener("alerts", (e) => takeAlerts(JSON.parse(e.data)));
   events.addEventListener("detail", (e) => { detail = JSON.parse(e.data); }); // drawn with its sample
   events.onmessage = (e) => {
     const s = JSON.parse(e.data);
@@ -79,6 +85,10 @@ function connect() {
     s.stack = s.plug ?? (s.total ? (s.total[0] + s.total[1]) / 2 : s.sum);
     s.measured = watts = s.plug ?? s.sum; // energy and cost leave out what is estimated, like the history
     if (s.hour) Ledger.put(hours, s.hour);
+    if (s.front !== frontsSeen && programsOn()) {
+      frontsSeen = s.front;
+      if (span === LIVE_S) loadFronts(); // the longer ones wait for their next averages
+    }
     samples.push(s);
     const cutoff = s.t - LIVE_S * 1000;
     while (samples.length && samples[0].t < cutoff) samples.shift();

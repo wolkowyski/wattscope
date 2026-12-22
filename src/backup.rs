@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::config::{self, Config};
 use crate::history::{self, History};
+use crate::programs::{self, Programs};
 use crate::say;
 use crate::session;
 
@@ -15,10 +16,12 @@ const MARK: &str = "## ";
 const REPLACED: &str = "bak";
 
 type IsWhole = fn(&str) -> bool;
-/// The history and the finished sessions, and what tells whether one of their lines is whole.
-const MEASURED: [(&str, IsWhole); 2] = [
+/// The history, the finished sessions and the programs, and what tells whether one of their lines
+/// is whole.
+const MEASURED: [(&str, IsWhole); 3] = [
     (history::FILE, History::is_line),
     (session::FINISHED, session::is_line),
+    (programs::FILE, Programs::is_line),
 ];
 
 pub fn make(dir: &Path, config: &Config) -> String {
@@ -81,18 +84,21 @@ pub fn restore(dir: &Path, text: &str) -> Result<Config, String> {
 
 /// Deletes what was measured, and what a backup had replaced. The settings stay.
 pub fn forget(dir: &Path) -> Result<(), String> {
-    for (name, _) in MEASURED {
-        let path = dir.join(name);
-        for path in [path.with_extension(REPLACED), path] {
-            match std::fs::remove_file(path) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(say!(
-                        "No se pudo borrar: {e}",
-                        "It could not be deleted: {e}"
-                    ));
-                }
-                _ => {}
+    MEASURED.iter().try_for_each(|(name, _)| delete(dir, name))
+}
+
+/// Deletes one of the files, and the one that a backup had replaced.
+pub fn delete(dir: &Path, name: &str) -> Result<(), String> {
+    let path = dir.join(name);
+    for path in [path.with_extension(REPLACED), path] {
+        match std::fs::remove_file(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(say!(
+                    "No se pudo borrar: {e}",
+                    "It could not be deleted: {e}"
+                ));
             }
+            _ => {}
         }
     }
     Ok(())
@@ -110,9 +116,11 @@ mod tests {
         let line = "5\tUna ## partida\t\"start\":5,\"end\":9,\"energy\":[1.00],\"parts\":{}";
         std::fs::write(dir.join(history::FILE), old).unwrap();
         std::fs::write(dir.join(session::FINISHED), format!("{line}\n")).unwrap();
+        let program = "1800000300\tcs2.exe\tCounter-Strike 2\t300\t3\t3\t3\t4\t60\t0\t2";
+        std::fs::write(dir.join(programs::FILE), format!("\n{program}")).unwrap();
         let config = Config::parse("tariff=297\nphone=abcdefgh23456789").unwrap();
         let text = make(&dir, &config);
-        assert!(!text.contains("abcdefgh23456789"));
+        assert!(!text.contains("abcdefgh23456789") && text.contains(program));
 
         forget(&dir).unwrap();
         assert!(!dir.join(history::FILE).exists());

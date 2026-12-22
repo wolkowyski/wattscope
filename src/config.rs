@@ -5,10 +5,11 @@ use std::net::Ipv4Addr;
 use std::path::Path;
 use std::time::Duration;
 
+use crate::alerts::Limits;
 use crate::lang::Lang;
 use crate::psu::Psu;
 use crate::say;
-use crate::win::random;
+use crate::win::{random, start_of_day};
 
 pub const FILE: &str = "config.txt";
 
@@ -128,6 +129,9 @@ fn is_day(text: &str) -> bool {
         })
 }
 
+/// Of the settings that are only a yes.
+const ON: &str = "on";
+
 /// What the page asks for instead of a key, to get a new one.
 const NEW_KEY: &str = "new";
 const KEY_LENGTH: usize = 16;
@@ -168,6 +172,11 @@ pub struct Config {
     /// The former prices, each one with the first day when it was no longer valid.
     old_tariffs: Vec<(String, f64)>,
     currency: Option<String>,
+    /// The user wants to know what each program uses.
+    pub programs: bool,
+    /// The files of the ones that begin a session by themselves, in lower case.
+    pub auto: Vec<String>,
+    pub limits: Limits,
     /// The key that lets phones in. Without it, nothing outside this PC can connect.
     pub phone: Option<String>,
 }
@@ -242,6 +251,23 @@ impl Config {
                     let valid = value.len() == 3 && value.bytes().all(|b| b.is_ascii_uppercase());
                     config.currency = Some(valid.then(|| value.into()).ok_or_else(unknown)?);
                 }
+                "programs" => config.programs = value == ON,
+                "auto" => config.auto = value.split('|').map(str::to_lowercase).collect(),
+                "hot_cpu" | "hot_gpu" => {
+                    let name = say!("Temperatura para avisar", "Temperature of the warning");
+                    let limit = Some(number(name, 40.0, 120.0)?);
+                    config.limits.hot[usize::from(key == "hot_gpu")] = limit;
+                }
+                "warn_alone" => {
+                    let name = say!("Minutos sin usar", "Minutes not in use");
+                    config.limits.alone = Some(number(name, 10.0, 1440.0)?);
+                }
+                "warn_resting" => config.limits.resting = value == ON,
+                "budget" => {
+                    let name = say!("Presupuesto del mes", "Budget of the month");
+                    let budget = Some(number(name, 0.0, 1e9)?);
+                    config.limits.budget = budget.filter(|b| *b > 0.0);
+                }
                 "phone" if value == NEW_KEY => config.phone = Some(new_key()),
                 "phone" => {
                     let valid = value.len() == KEY_LENGTH
@@ -284,6 +310,22 @@ impl Config {
         Duration::from_secs(self.every.unwrap_or(1).into())
     }
 
+    /// What a kWh costs until each moment, in Unix time, from the oldest price to the current one.
+    pub fn prices(&self) -> Option<Vec<(u64, f64)>> {
+        let current = self.tariff?;
+        let mut old: Vec<&(String, f64)> = self.old_tariffs.iter().collect();
+        old.sort_by_key(|(day, _)| day);
+        let number = |text: &str| text.parse().ok();
+        let until = old.into_iter().filter_map(|(day, price)| {
+            let day = [&day[..4], &day[5..7], &day[8..]].map(number);
+            let [Some(y), Some(m), Some(d)] = day else {
+                return None;
+            };
+            Some((start_of_day([y, m, d])?, *price))
+        });
+        Some(until.chain([(u64::MAX, current)]).collect())
+    }
+
     pub fn without_key(&self) -> Self {
         Self {
             phone: None,
@@ -291,10 +333,11 @@ impl Config {
         }
     }
 
-    /// Without what a phone has no use for: the key and the devices of the network.
+    /// Without what a phone has no use for: the key, the devices of the network and the programs.
     pub fn for_phones(&self) -> Self {
         Self {
             plug: None,
+            auto: Vec::new(),
             ..self.without_key()
         }
     }
@@ -303,6 +346,7 @@ impl Config {
         let number = |v: Option<f64>| v.map_or(String::new(), |v| v.to_string());
         let fans: Vec<String> = self.fans.iter().map(FanGroup::text).collect();
         let looks = LOOKS.iter().map(|(name, _)| *name).zip(self.looks.clone());
+        let on = |yes: bool| if yes { ON } else { "" }.to_string();
         let old_tariffs = self.old_tariffs.iter().map(|(day, p)| format!("{day}|{p}"));
         let rest = [
             (
@@ -328,6 +372,13 @@ impl Config {
             ("tariff", number(self.tariff)),
             ("old_tariffs", old_tariffs.collect::<Vec<_>>().join(";")),
             ("currency", self.currency.clone().unwrap_or_default()),
+            ("programs", on(self.programs)),
+            ("auto", self.auto.join("|")),
+            ("hot_cpu", number(self.limits.hot[0])),
+            ("hot_gpu", number(self.limits.hot[1])),
+            ("warn_alone", number(self.limits.alone)),
+            ("warn_resting", on(self.limits.resting)),
+            ("budget", number(self.limits.budget)),
             ("phone", self.phone.clone().unwrap_or_default()),
         ];
         rest.into_iter().chain(looks).collect()
@@ -377,7 +428,9 @@ mod tests {
     fn what_is_saved_reads_back_the_same() {
         let text = "psu=platinum\npsu_w=850\ngpu_w=\nplug=tasmota\nplug_ip=192.168.0.50\n\
                     cooler=water\nfans=System 1|3|top|1;System 1|2|rear|1;|6|side|0\n\
-                    every=5\nlang=en\ntariff=112.5\nold_tariffs=2026-10-01|80;2026-12-01|98.5\ncurrency=ARS\nphone=abcdefgh23456789\n\
+                    every=5\nlang=en\ntariff=112.5\nold_tariffs=2026-10-01|80;2026-12-01|98.5\ncurrency=ARS\n\
+                    programs=on\nauto=cs2.exe|game two.exe\nhot_cpu=90\nhot_gpu=84.5\nwarn_alone=60\nwarn_resting=on\nbudget=12000\n\
+                    phone=abcdefgh23456789\n\
                     radiator=side\ncase=dual\nboard=matx\nskin=white\nlights=#2fa8ff\n";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.text(), text);
@@ -388,7 +441,8 @@ mod tests {
         assert_eq!(
             Config::default().text(),
             "psu=\npsu_w=\ngpu_w=\nplug=\nplug_ip=\n\
-             cooler=\nfans=\nevery=1\nlang=\ntariff=\nold_tariffs=\ncurrency=\nphone=\n\
+             cooler=\nfans=\nevery=1\nlang=\ntariff=\nold_tariffs=\ncurrency=\n\
+             programs=\nauto=\nhot_cpu=\nhot_gpu=\nwarn_alone=\nwarn_resting=\nbudget=\nphone=\n\
              radiator=\ncase=\nboard=\nskin=\nlights=\n"
         );
     }
@@ -426,6 +480,18 @@ mod tests {
         Config::default().save(&dir).unwrap();
         assert_eq!(Config::load(&dir).lang, None);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn each_price_lasts_until_its_day() {
+        let config = Config::parse("tariff=120\nold_tariffs=2026-12-01|100;2026-10-01|80");
+        let prices = config.unwrap().prices().unwrap();
+        let days = [[2026, 10, 1], [2026, 12, 1]].map(|day| start_of_day(day).unwrap());
+        assert_eq!(
+            prices,
+            [(days[0], 80.0), (days[1], 100.0), (u64::MAX, 120.0)]
+        );
+        assert_eq!(Config::default().prices(), None);
     }
 
     #[test]
@@ -476,6 +542,9 @@ cooler=water"
             "old_tariffs=2026-12-1|80",
             "old_tariffs=2026-12-01|-80",
             "currency=pesos",
+            "hot_cpu=900",
+            "warn_alone=1",
+            "budget=-5",
             "phone=short",
             "phone=ABCDEFGH23456789",
             "nonsense",

@@ -77,6 +77,10 @@
     <p id="hwinfo-text"></p>
     <button type="button" id="hwinfo-close" data-en="Got it">Entendido</button>
   </div>
+  <div class="alert" id="told" role="alert" hidden>
+    <ul id="told-list"></ul>
+    <button type="button" id="told-close" data-en="Got it">Entendido</button>
+  </div>
 
   <div class="page" data-page="now">
     <section id="flow" class="sheet" aria-labelledby="flow-title">
@@ -159,6 +163,7 @@
         <p class="amount" id="month-main"></p>
         <p id="month-second"></p>
         <p class="note" id="month-note"></p>
+        <div class="budget" id="budget" hidden><i></i><p id="budget-say"></p></div>
       </div>
       <div>
         <h2 data-en="Session">Sesión</h2>
@@ -243,22 +248,22 @@
   </div>
 
   <div class="page" data-page="history" hidden>
-    <section id="period" aria-labelledby="period-title">
-      <div class="title">
-        <h2 id="period-title" data-en="History">Historial</h2>
-        <div class="when">
-          <button type="button" id="earlier" aria-label="Anterior" data-en-aria-label="Previous">‹</button>
-          <b id="when" aria-live="polite"></b>
-          <button type="button" id="later" aria-label="Siguiente" data-en-aria-label="Next">›</button>
-        </div>
-        <fieldset class="choice" id="kind">
-          <legend class="sr" data-en="Period">Período</legend>
-          <label><input type="radio" name="kind" value="day"><span data-en="Day">Día</span></label>
-          <label><input type="radio" name="kind" value="week"><span data-en="Week">Semana</span></label>
-          <label><input type="radio" name="kind" value="month"><span data-en="Month">Mes</span></label>
-          <label><input type="radio" name="kind" value="year"><span data-en="Year">Año</span></label>
-        </fieldset>
+    <div class="title period-bar">
+      <h2 id="period-title" data-en="History">Historial</h2>
+      <div class="when">
+        <button type="button" id="earlier" aria-label="Anterior" data-en-aria-label="Previous">‹</button>
+        <b id="when" aria-live="polite"></b>
+        <button type="button" id="later" aria-label="Siguiente" data-en-aria-label="Next">›</button>
       </div>
+      <fieldset class="choice" id="kind">
+        <legend class="sr" data-en="Period">Período</legend>
+        <label><input type="radio" name="kind" value="day"><span data-en="Day">Día</span></label>
+        <label><input type="radio" name="kind" value="week"><span data-en="Week">Semana</span></label>
+        <label><input type="radio" name="kind" value="month"><span data-en="Month">Mes</span></label>
+        <label><input type="radio" name="kind" value="year"><span data-en="Year">Año</span></label>
+      </fieldset>
+    </div>
+    <section id="period" aria-label="Consumo" data-en-aria-label="Consumption">
       <div class="period">
         <div>
           <div class="plot" id="plot">
@@ -295,18 +300,27 @@
       </div>
     </section>
 
-    <div class="two">
-      <section id="habits" aria-labelledby="habits-title">
-        <div class="title"><h2 id="habits-title" data-en="When you use it">Cuándo la usás</h2></div>
-        <div class="week" id="week" role="img"></div>
-        <div class="week-foot"><p class="note" id="week-note"></p><p class="week-scale" id="week-scale" hidden><span>0 W</span><i></i><span></span></p></div>
-      </section>
-      <section id="equals" aria-labelledby="equals-title">
-        <div class="title"><h2 id="equals-title" data-en="What it is equal to">A qué equivale</h2></div>
-        <ul class="equals" id="equals-list"></ul>
-        <p class="note" id="equals-note"></p>
-      </section>
-    </div>
+    <section id="programs" class="only-pc" aria-labelledby="programs-title">
+      <div class="title">
+        <h2 id="programs-title" data-en="Programs">Programas</h2>
+        <fieldset class="choice" id="programs-by" hidden>
+          <legend class="sr" data-en="What to count">Qué contar</legend>
+          <label><input type="radio" name="programs-by" value="front"><span data-en="While you used it">Mientras lo usabas</span></label>
+          <label><input type="radio" name="programs-by" value="own"><span data-en="Of its own, ≈">Lo de cada uno, ≈</span></label>
+        </fieldset>
+      </div>
+      <div class="card" id="programs-off" hidden>
+        <p data-en="Find out what the PC uses with each game or program: hours, average, highest and cost.">Enterate de cuánto gasta la PC con cada juego o programa: horas, promedio, máximo y costo.</p>
+        <button type="button" class="primary" id="programs-on" data-en="Turn on">Activar</button>
+        <p class="note" data-en="Only the name of the program is kept, never the title of its window or what you do in it. It stays on this PC, and you can turn it off and delete it in <a href='#watching'>Your PC</a>.">Se guarda solo el nombre del programa, nunca el título de su ventana ni lo que hacés adentro. Queda en esta PC, y lo apagás o lo borrás en <a href="#watching">Tu PC</a>.</p>
+      </div>
+      <p class="plain" id="programs-say" role="status"></p>
+      <div class="slides" id="programs-box" hidden>
+        <table class="programs"><thead><tr id="programs-head"></tr></thead><tbody id="programs-rows"></tbody></table>
+      </div>
+      <p class="save"><button type="button" id="programs-all" hidden></button></p>
+      <p class="note" id="programs-note"></p>
+    </section>
 
     <section id="sessions" aria-labelledby="sessions-title">
       <div class="title"><h2 id="sessions-title" data-en="Sessions">Sesiones</h2></div>
@@ -324,14 +338,48 @@
           <thead><tr><td></td><th scope="col" data-en="Highest power">Máximo consumo</th><th scope="col" data-en="Highest temperature">Máxima temperatura</th></tr></thead>
           <tbody id="records-body"></tbody>
         </table>
+        <div class="session-auto only-pc" id="auto">
+          <p id="auto-say"></p>
+          <ul id="auto-list" hidden></ul>
+          <label id="auto-new" hidden><span class="sr" data-en="Program that begins a session">Programa que empieza una sesión</span><select id="auto-add"></select></label>
+        </div>
       </div>
 
       <div id="log-box" hidden>
-        <h3 class="log-title" data-en="Saved sessions">Sesiones guardadas</h3>
+        <div class="log-title">
+          <h3 data-en="Saved sessions">Sesiones guardadas</h3>
+          <fieldset class="choice" id="log-which">
+            <legend class="sr" data-en="Which sessions">Qué sesiones</legend>
+            <label><input type="radio" name="log-which" value="period" checked><span id="log-period"></span></label>
+            <label><input type="radio" name="log-which" value="all"><span data-en="All of them">Todas</span></label>
+          </fieldset>
+        </div>
         <ol class="log" id="log"></ol>
+        <p class="note" id="log-say"></p>
         <button type="button" id="log-all" hidden></button>
+        <div class="compare" id="versus" hidden>
+          <h3 data-en="Side by side">Una al lado de la otra</h3>
+          <div class="slides"><table>
+            <thead><tr><td></td><th scope="col" id="versus-a"></th><th scope="col" id="versus-b"></th><th scope="col" data-en="Difference">Diferencia</th></tr></thead>
+            <tbody id="versus-rows"></tbody>
+          </table></div>
+          <p class="note" id="versus-note"></p>
+        </div>
       </div>
     </section>
+
+    <div class="two">
+      <section id="habits" aria-labelledby="habits-title">
+        <div class="title"><h2 id="habits-title" data-en="When you use it">Cuándo la usás</h2></div>
+        <div class="week" id="week" role="img"></div>
+        <div class="week-foot"><p class="note" id="week-note"></p><p class="week-scale" id="week-scale" hidden><span>0 W</span><i></i><span></span></p></div>
+      </section>
+      <section id="equals" aria-labelledby="equals-title">
+        <div class="title"><h2 id="equals-title" data-en="What it is equal to">A qué equivale</h2></div>
+        <ul class="equals" id="equals-list"></ul>
+        <p class="note" id="equals-note"></p>
+      </section>
+    </div>
   </div>
 
   <div class="page pc-grid" data-page="pc" hidden>
@@ -339,6 +387,10 @@
       <a href="#plate" data-en="Its parts">Sus partes</a>
       <a href="#price" class="only-pc" data-en="Price of electricity">Precio de la luz</a>
       <a href="#setup" class="only-pc" data-en="Settings">Configuración</a>
+      <a href="#cooling-field" class="only-pc sub" data-en="Case and fans">Gabinete y ventiladores</a>
+      <a href="#plug-field" class="only-pc sub" data-en="Smart plug">Enchufe inteligente</a>
+      <a href="#watching" class="only-pc" data-en="Programs">Programas</a>
+      <a href="#warnings" class="only-pc" data-en="Warnings">Avisos</a>
       <a href="#phone" class="only-pc" data-en="On your phone">En tu celular</a>
       <a href="#data" class="only-pc" data-en="Your data">Tus datos</a>
       <a href="#help" data-en="Help">Ayuda</a>
@@ -439,6 +491,49 @@
           <p id="save-status" role="status"></p>
         </div>
       </form>
+      </section>
+
+      <section id="watching" class="only-pc" aria-labelledby="watching-title">
+        <div class="title"><h2 id="watching-title" data-en="Programs">Programas</h2></div>
+        <div class="card">
+          <label class="check"><input type="checkbox" data-set="programs"><span data-en="Keep which programs I use">Guardar qué programas uso</span></label>
+          <p data-en="It tells what the PC uses with each one, shows on the chart which one was open, and lets a session begin by itself with a game.">Sirve para saber cuánto gasta la PC con cada uno, ver en el gráfico cuál estaba abierto y que una sesión empiece sola con un juego.</p>
+          <p class="note" data-en="Only the name of the program is kept, never the title of its window or what you do in it. It stays on this PC and phones do not see it, except for the name of the sessions that begin by themselves.">Se guarda solo el nombre del programa, nunca el título de su ventana ni lo que hacés adentro. Queda en esta PC y el celular no lo ve, salvo el nombre de las sesiones que empiezan solas.</p>
+          <p class="save"><button type="button" id="programs-forget" class="danger" data-en="Delete what is known of the programs">Borrar lo guardado de los programas</button></p>
+          <p class="set-status" id="programs-status" role="status"></p>
+        </div>
+      </section>
+
+      <section id="warnings" class="only-pc" aria-labelledby="warnings-title">
+        <div class="title"><h2 id="warnings-title" data-en="Warnings">Avisos</h2></div>
+        <div class="card">
+          <p data-en="Windows shows them even with this page closed, and so does every page that is open, also on your phone. Leave blank the ones you do not want.">Los muestra Windows aunque esta página esté cerrada, y también cada página abierta, incluso en tu celular. Dejá en blanco los que no quieras.</p>
+          <fieldset class="group">
+            <legend data-en="Temperature">Temperatura</legend>
+            <div class="fields">
+              <label class="field"><span data-en="Processor, from (°C)">Procesador, desde (°C)</span><input type="number" data-set="hot_cpu" min="40" max="120" step="1" inputmode="numeric" placeholder="90"></label>
+              <label class="field"><span data-en="Video card, from (°C)">Placa de video, desde (°C)</span><input type="number" data-set="hot_gpu" min="40" max="120" step="1" inputmode="numeric" placeholder="85"></label>
+            </div>
+            <p class="note" id="heat-note" data-en="It counts when it lasts 20 seconds. The one of the processor comes from HWiNFO, so it needs it open.">Cuenta cuando dura 20 segundos. La del procesador viene de HWiNFO, así que lo necesita abierto.</p>
+          </fieldset>
+          <fieldset class="group">
+            <legend data-en="With nobody using it">Sin nadie usándola</legend>
+            <div class="fields">
+              <label class="field"><span data-en="If it is left on for">Si queda prendida por</span><select data-set="warn_alone" id="warn-alone"></select></label>
+            </div>
+            <label class="check"><input type="checkbox" data-set="warn_resting"><span data-en="If at rest it uses more than what is usual in this PC">Si en reposo gasta más de lo habitual en esta PC</span></label>
+            <p class="note" id="resting-note"></p>
+          </fieldset>
+          <fieldset class="group">
+            <legend data-en="Budget of the month">Presupuesto del mes</legend>
+            <div class="fields">
+              <label class="field"><span id="budget-label"></span><input type="number" data-set="budget" id="budget-input" min="0" step="any" inputmode="decimal"></label>
+            </div>
+            <p class="note" id="budget-note"></p>
+          </fieldset>
+          <p class="save"><button type="button" id="notice-try" data-en="Try one">Probar un aviso</button></p>
+          <p class="set-status" id="warnings-status" role="status"></p>
+        </div>
       </section>
 
       <section id="phone" class="only-pc" aria-labelledby="phone-title">

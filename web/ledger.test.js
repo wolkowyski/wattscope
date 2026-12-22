@@ -6,7 +6,7 @@ const { join } = require("node:path");
 
 process.env.TZ = "America/New_York"; // the clocks change there, so days of 23 and 25 hours show up
 const Ledger = new Function(`${readFileSync(join(__dirname, "ledger.js"), "utf8")}; return Ledger;`)();
-const { DAY, startOf, pricing, reprice, within, put, sum, marks, move, project, habits } = Ledger;
+const { DAY, startOf, pricing, reprice, within, put, sum, byProgram, marks, move, project, habits } = Ledger;
 const FREE = { price: 0, old: [] };
 /** An hour with only what the sensors measured, all of it from the CPU. */
 const hour = (t, wh) => [t, wh, 0, 0, 0, wh, 0, 0, 0, 3600, 0, 0];
@@ -54,6 +54,24 @@ test("each hour is shared out whole, whoever measured it", () => {
   assert.equal(sum([plug], FREE).exact, true);
   // The first versions only knew the total.
   assert.deepEqual(shares([0, 92, 0, 0, 0, 0, 0, 0, 0]), [0, 0, 0, 0, 92]);
+});
+
+test("the degrees of a period weigh by how long they were known", () => {
+  const warm = (t, ...degrees) => [...hour(t, 10), ...degrees];
+  const { heat } = sum([warm(0, 40, 3600, 55, null, 0, null), warm(3600, 70, 1800, 81, null, 0, null), hour(7200, 10)], FREE);
+  assert.deepEqual(heat, [{ average: 50, highest: 81 }, null]);
+});
+
+test("each program adds up its hours, at the price of each one", () => {
+  const rates = { price: 200, old: [["2026-12-02", 100]] }, before = startOf("2026-12-01"), after = startOf("2026-12-02");
+  const all = byProgram([
+    [before, 1, 3600, 400, 400, 460, 500, 480, 50, 250], [after, 1, 1800, 200, 200, 230, 250, 450, 25, 125],
+    [after, 2, 0, 0, 0, 0, 0, 0, 5, 0], [after, 0, 0, 0, 0, 0, 0, 0, 30, 20],
+  ], rates);
+  const game = all.get(1);
+  assert.deepEqual([game.front, game.top, game.own, game.ownCost], [5400, 480, [75, 375], 60]);
+  assert.deepEqual([game.all.measured, game.all.least, game.all.most, game.all.on], [600, 690, 750, 5400]);
+  assert.deepEqual([game.all.cost.measured, all.get(2).front, all.get(2).ownCost], [80, 0, 1]);
 });
 
 test("the hours stay in order and each period takes its own", () => {

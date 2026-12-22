@@ -3,6 +3,7 @@
 use std::ffi::c_void;
 use std::time::Duration;
 
+use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
 use windows_sys::Win32::Globalization::GetUserDefaultGeoName;
 use windows_sys::Win32::Security::Cryptography::{
     BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
@@ -16,8 +17,11 @@ use windows_sys::Win32::System::Power::{CallNtPowerInformation, SystemExecutionS
 use windows_sys::Win32::System::Registry::{
     HKEY, KEY_READ, REG_SZ, RRF_RT_REG_SZ, RegCloseKey, RegEnumValueW, RegGetValueW, RegOpenKeyExW,
 };
-use windows_sys::Win32::System::SystemInformation::GetTickCount;
-use windows_sys::Win32::System::Time::{GetTimeZoneInformation, TIME_ZONE_INFORMATION};
+use windows_sys::Win32::System::SystemInformation::{GetLocalTime, GetTickCount};
+use windows_sys::Win32::System::Time::{
+    GetTimeZoneInformation, SystemTimeToFileTime, TIME_ZONE_INFORMATION,
+    TzSpecificLocalTimeToSystemTime,
+};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 
 pub fn wide(s: &str) -> Vec<u16> {
@@ -62,6 +66,30 @@ pub fn clock_skew() -> u64 {
     };
     // The bias is what has to be added to the local time to get the one of Greenwich, in minutes.
     u64::from((-(zone.Bias + season)).rem_euclid(60).unsigned_abs()) * 60
+}
+
+/// Unix time of the first moment of a day, as year, month and day, in this time zone.
+pub fn start_of_day([year, month, day]: [u16; 3]) -> Option<u64> {
+    const FROM_1601_TO_1970: u64 = 11_644_473_600;
+    let local = SYSTEMTIME {
+        wYear: year,
+        wMonth: month,
+        wDay: day,
+        ..Default::default()
+    };
+    let (mut utc, mut file) = (SYSTEMTIME::default(), FILETIME::default());
+    let ok = unsafe {
+        TzSpecificLocalTimeToSystemTime(std::ptr::null(), &local, &mut utc) != 0
+            && SystemTimeToFileTime(&utc, &mut file) != 0
+    };
+    let ticks = u64::from(file.dwHighDateTime) << 32 | u64::from(file.dwLowDateTime);
+    ok.then(|| (ticks / 10_000_000).checked_sub(FROM_1601_TO_1970))?
+}
+
+pub fn start_of_month() -> Option<u64> {
+    let mut now = SYSTEMTIME::default();
+    unsafe { GetLocalTime(&mut now) };
+    start_of_day([now.wYear, now.wMonth, 1])
 }
 
 /// The country chosen in Windows, like "AR".

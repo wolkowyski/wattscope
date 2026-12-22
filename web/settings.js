@@ -250,6 +250,8 @@ async function saveConfig(values) {
   const body = Object.entries(values).map(([key, value]) => `${key}=${value}`).join("\n");
   const res = await fetch("/config", { method: "POST", body });
   if (!res.ok) throw new Error(await res.text());
+  // The next reading brings them back, but something else can be saved before.
+  if (meta) for (const [key, value] of Object.entries(values)) if (key !== "phone") meta.config[key] = String(value);
 }
 /** Why saving failed: the collector explains it, unless nobody answered. */
 const reasonOf = (err) => err instanceof TypeError ? NO_ANSWER : err.message;

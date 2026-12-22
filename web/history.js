@@ -36,6 +36,9 @@ function barName(t, i, each) {
   return [dateText(t, { month: "short" }).replace(".", ""), upper(dateText(t, { month: "long", year: "numeric" }))];
 }
 
+/** Where the bars of the period in sight begin, and where the last one ends. */
+const sightMarks = () => Ledger.marks(kind, sight ?? new Date());
+
 /* The bars. */
 function buildBars(marks, W, H) {
   const box = $("bars"), each = (W - MARGIN.l - MARGIN.r) / (marks.length - 1), width = Math.min(each * 0.72, 46), opens = INSIDE[kind], every = kind === "month" && each < 22 ? 5 : 1;
@@ -103,6 +106,7 @@ function pointBar(bar) {
   tip.replaceChildren(el("div", {}, bar.name), ...(!all.measured ? [row(L("Sin datos", "No data"), "")] : [
     ...GROUPS.map((group, k) => all.parts[k] >= 0.05 && row([swatchOf(k, all), group.name], fmtWh(all.parts[k]))).filter(Boolean).toReversed(),
     row(all.estimated ? L("En el enchufe", "At the outlet") : L("Medido", "Measured"), energy, "total"), ...(cost ? [row(L("Costo", "Cost"), cost)] : []),
+    ...(programsOn() ? frontBetween(bar.t, bar.to).slice(0, 1).map(([[, name], seconds]) => row(L(`Más en uso: ${name}`, `Most in use: ${name}`), duration(seconds * 1000))) : []),
   ]));
   const room = $("plot").clientWidth, wide = tip.offsetWidth, x = bar.x * U;
   tip.style.left = `${x + 16 + wide > room ? Math.max(x - 16 - wide, 0) : x + 16}px`;
@@ -131,6 +135,8 @@ function fillBill(all, marks, current) {
     all.estimated && !all.exact && [L("Medido por los sensores", "Measured by the sensors"), [fmtWh(all.measured), rates.price && fmtCost(all.cost.measured)].filter(Boolean).join(", ")],
     all.on >= 60 && [L("Prendida", "On"), duration(all.on * 1000)],
     all.alone >= 60 && [L("Prendida sin usar", "On, but not in use"), [duration(all.alone * 1000), rates.price && L(`${fmtCost(all.cost.wasted, true)} o más`, `${fmtCost(all.cost.wasted, true)} or more`)].filter(Boolean).join(", ")],
+    ...all.heat.map((heat, i) => heat && [`${GROUPS[i].name}, ${L("temperatura", "temperature")}`, L(`${celsius(heat.average)}, hasta ${celsius(heat.highest)}`, `${celsius(heat.average)}, up to ${celsius(heat.highest)}`)]),
+    kind === "month" && budgetShare(all) != null && [L("De tu presupuesto", "Of your budget"), `${nf0.format(budgetShare(all) * 100)} %`],
     end && [L("A este paso, el mes cierra en", "At this pace, the month will end at"), amountOf(end)[1] || amountOf(end)[0]],
   ].filter(Boolean);
   const list = $("bill-facts"), versus = empty ? "" : against(kind, new Date(marks[0] * 1000 + 3.6e6), (current ? than : before)[kind]);
@@ -180,8 +186,9 @@ $("as-table").addEventListener("toggle", fillRows);
 function renderHistory() {
   const size = rectOf($("plot"));
   if (!size.w || !money) return;
-  const date = sight ?? new Date(), marks = Ledger.marks(kind, date), now = Date.now() / 1000, current = now < marks.at(-1);
+  const marks = sightMarks(), now = Date.now() / 1000, current = now < marks.at(-1);
   const key = [kind, marks[0], Math.round(size.w), Math.round(size.h)].join(), fresh = key !== drawn.key;
+  takePrograms(marks[0], marks.at(-1), current);
   if (!fresh && performance.now() - drawn.at < 5000 && drawn.at) return;
   if (fresh) {
     pointBar(null);
@@ -203,6 +210,8 @@ function renderHistory() {
     INSIDE[kind] && L(`Tocá una barra para ver ese ${kind === "year" ? "mes" : "día"}.`, `Click a bar to see that ${kind === "year" ? "month" : "day"}.`),
   ].filter(Boolean).join(" "));
   fillBill(all, marks, current);
+  renderPrograms();
+  showPicked();
   fillEquals(all);
   if ($("as-table").open) fillRows();
   renderHabits();
@@ -214,6 +223,7 @@ function look(next, date) {
   $("kind").querySelector(`[value="${kind}"]`).checked = true;
   sight = date && date.getTime() / 1000 < Ledger.marks(kind, new Date())[0] ? date : null; // the current one goes on with the clock
   renderHistory();
+  renderLog(true);
 }
 $("kind").addEventListener("change", (e) => look(e.target.value, sight));
 $("earlier").addEventListener("click", () => look(kind, Ledger.move(kind, sight ?? new Date(), -1)));

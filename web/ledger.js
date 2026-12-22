@@ -6,6 +6,8 @@
  * - `least` and `most` are the outlet, estimated during the share of `measured` that `known` tells.
  * - `on` are the seconds that the PC was on, `alone` the ones with nobody using it, and `wasted`
  *   what was measured meanwhile. The others are watt-hours.
+ * - After them come the average degrees of the processor, the seconds that they were known and the
+ *   highest ones, and the same for the video card.
  */
 const Ledger = (() => {
   const HOUR = 3600, DAY = 24 * HOUR;
@@ -61,9 +63,10 @@ const Ledger = (() => {
   function sum(hours, rates) {
     const all = { measured: 0, least: 0, most: 0, parts: [0, 0, 0, 0, 0], on: 0, alone: 0, wasted: 0 };
     const cost = { measured: 0, least: 0, most: 0, parts: [0, 0, 0, 0, 0], wasted: 0 }, priceAt = pricing(rates);
+    const warmth = [0, 1].map(() => ({ sum: 0, seconds: 0, highest: 0 }));
     let known = 0;
     for (const hour of hours) {
-      const [t, measured, share, least, most, , , , , on = 0, alone = 0, wasted = 0] = hour, price = priceAt(t) / 1000;
+      const [t, measured, share, least, most, , , , , on = 0, alone = 0, wasted = 0, ...degrees] = hour, price = priceAt(t) / 1000;
       // The outlet gives at least what the sensors see.
       const figures = { measured, least: least + Math.max(measured - share, 0), most, wasted };
       for (const [name, wh] of Object.entries(figures)) { all[name] += wh; cost[name] += wh * price; }
@@ -71,9 +74,38 @@ const Ledger = (() => {
       all.on += on;
       all.alone += alone;
       known += share;
+      warmth.forEach((all, i) => {
+        const [average, seconds, highest] = degrees.slice(3 * i, 3 * i + 3);
+        if (!seconds) return;
+        all.sum += average * seconds;
+        all.seconds += seconds;
+        all.highest = Math.max(all.highest, highest);
+      });
     }
     if (all.measured - known > all.measured * 0.01) all.most = cost.most = null;
-    return { ...all, cost, total: all.parts.reduce((a, b) => a + b, 0), estimated: known > 0, exact: known > 0 && all.most != null && all.most - all.measured < 0.01 };
+    const heat = warmth.map(({ sum, seconds, highest }) => seconds ? { average: sum / seconds, highest } : null);
+    return { ...all, cost, heat, total: all.parts.reduce((a, b) => a + b, 0), estimated: known > 0, exact: known > 0 && all.most != null && all.most - all.measured < 0.01 };
+  }
+
+  /**
+   * What each program adds up to, by its place among the names. A row is `[hour, place, seconds in
+   * front, measured, known, least, most, highest watts, cpu, gpu]`: the last two are the watt-hours
+   * estimated as its own, and from `measured` to `most`, the whole PC while it was in front.
+   */
+  function byProgram(rows, rates) {
+    const found = new Map(), priceAt = pricing(rates);
+    for (const [t, place, front, measured, known, least, most, top, cpu, gpu] of rows) {
+      if (!found.has(place)) found.set(place, { hours: [], front: 0, top: 0, own: [0, 0], ownCost: 0 });
+      const one = found.get(place);
+      if (front) one.hours.push([t, measured, known, least, most, 0, 0, 0, 0, front]);
+      one.front += front;
+      one.top = Math.max(one.top, top);
+      one.own[0] += cpu;
+      one.own[1] += gpu;
+      one.ownCost += (cpu + gpu) * priceAt(t) / 1000;
+    }
+    for (const one of found.values()) one.all = sum(one.hours, rates);
+    return found;
   }
 
   /* Periods. */
@@ -116,5 +148,5 @@ const Ledger = (() => {
     return week.map((day) => day.map(({ wh, times }) => times ? wh / times : null));
   }
 
-  return { DAY, startOf, dayOf, pricing, reprice, within, put, sum, marks, move, project, habits };
+  return { DAY, startOf, dayOf, pricing, reprice, within, put, sum, byProgram, marks, move, project, habits };
 })();

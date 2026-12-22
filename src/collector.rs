@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::alerts::{self, Alerts, Moment, Notice};
 use crate::backup;
 use crate::config::{Config, PlugKind};
 use crate::detail::Detail;
@@ -18,14 +19,16 @@ use crate::inventory::{Adapter, Disk, Smbios, cpu_name, dedicated_gpus, disks, s
 use crate::json;
 use crate::lang;
 use crate::plug;
+use crate::programs::{self, Programs};
 use crate::psu::{Psu, Source, TIERS, loss_of_unknown};
+use crate::running::{Program, Running};
 use crate::say;
 use crate::session::Sessions;
 use crate::sources::{
     CpuEnergyMeter, CpuReading, DiskActivity, Hwinfo, HwinfoReading, HwinfoState, Nvml,
 };
 use crate::trend::Watts;
-use crate::win::{clock_skew, country, is_alone};
+use crate::win::{clock_skew, country, is_alone, start_of_month};
 
 const SAMPLES: usize = 300;
 /// The shortest time between two readings: rates mean nothing over less.
@@ -35,6 +38,8 @@ const TICK: Duration = Duration::from_secs(1);
 const MAX_GAP: Duration = Duration::from_secs(10);
 /// Without a key or the mouse for this long, and nothing playing or working, nobody uses the PC.
 const LEFT_ALONE: Duration = Duration::from_secs(600);
+/// How often to look at what the programs did. Their counters only grow, so nothing is missed.
+const LOOK: Duration = Duration::from_secs(5);
 
 // ---------- readings ----------
 
@@ -439,11 +444,38 @@ struct State {
     history_edition: u32,
     /// The sessions and the records, with the `seq` of their latest news.
     sessions: (u64, Sessions),
+    programs: Programs,
+    /// What the history says about how this PC usually is, for the programs and the warnings.
+    usual: Usual,
+    /// The same as in the sessions.
+    alerts: (u64, Alerts),
+    /// Waiting for the tray icon to show them.
+    notices: VecDeque<Notice>,
     /// Latest smart plug reading and when it arrived.
     outlet: Option<(f64, Instant)>,
     plug_error: Option<String>,
     /// Best measured total of the latest sample.
     watts: f64,
+}
+
+/// Worked out every few minutes: it is a month of hours.
+#[derive(Default)]
+struct Usual {
+    quietest: [Option<f64>; 2],
+    alone: Option<f64>,
+    /// What this month has cost, if there is a price.
+    spent: Option<f64>,
+}
+
+impl Usual {
+    fn of(history: &History, config: &Config, now: u64) -> Self {
+        let prices = config.prices().zip(start_of_month());
+        Self {
+            quietest: history.quietest(now),
+            alone: history.usual_alone(now),
+            spent: prices.map(|(prices, since)| history.cost(since, &prices)),
+        }
+    }
 }
 
 pub fn unix_time() -> Duration {
@@ -456,11 +488,17 @@ fn load_history(dir: &Path) -> History {
     History::load(dir.into(), unix_time().as_secs(), clock_skew())
 }
 
+fn load_programs(dir: &Path) -> Programs {
+    Programs::load(dir, unix_time().as_secs(), clock_skew())
+}
+
 /// Loads what was saved and starts reading. The hub lives as long as the process.
 pub fn start(data_dir: PathBuf) -> &'static Hub {
     static HUB: OnceLock<Hub> = OnceLock::new();
     let config = Config::load(&data_dir);
     lang::choose(config.lang);
+    let history = load_history(&data_dir);
+    let usual = Usual::of(&history, &config, unix_time().as_secs());
     let hub = HUB.get_or_init(|| Hub {
         state: Mutex::new(State {
             config,
@@ -471,9 +509,13 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
             samples: VecDeque::new(),
             detail: (0, String::new()),
             seq: 0,
-            history: load_history(&data_dir),
+            history,
             history_edition: 0,
             sessions: (1, Sessions::load(&data_dir, unix_time().as_millis())),
+            programs: load_programs(&data_dir),
+            usual,
+            alerts: (0, Alerts::default()),
+            notices: VecDeque::new(),
             outlet: None,
             plug_error: None,
             watts: 0.0,
@@ -505,8 +547,43 @@ impl Hub {
     /// Saves the last minutes before the program closes.
     pub fn flush(&self) {
         let mut s = self.state.lock().unwrap();
-        s.history.flush(unix_time().as_secs());
-        s.sessions.1.save_running();
+        let now = unix_time();
+        s.history.flush(now.as_secs());
+        s.programs.flush(now.as_secs());
+        s.sessions.1.save_running(now.as_millis());
+    }
+
+    /// The next notice that Windows has not shown yet.
+    pub fn next_notice(&self) -> Option<Notice> {
+        self.state.lock().unwrap().notices.pop_front()
+    }
+
+    /// Shows one only to see how it looks.
+    pub fn try_notice(&self) {
+        let mut s = self.state.lock().unwrap();
+        s.notices.push_back(alerts::sample());
+    }
+
+    pub fn programs_json(&self, from: u64, to: u64) -> String {
+        let s = self.state.lock().unwrap();
+        s.programs.json(from, to, s.usual.quietest)
+    }
+
+    pub fn used_programs_json(&self) -> String {
+        self.state.lock().unwrap().programs.used_json()
+    }
+
+    pub fn fronts_json(&self, span: u64) -> String {
+        let s = self.state.lock().unwrap();
+        s.programs.fronts_json(unix_time().as_secs(), span)
+    }
+
+    /// Deletes what is known of the programs and nothing else.
+    pub fn forget_programs(&self) -> Result<(), String> {
+        let mut s = self.state.lock().unwrap();
+        backup::delete(&self.data_dir, programs::FILE)?;
+        s.programs = load_programs(&self.data_dir);
+        Ok(())
     }
 
     pub fn history_json(&self, since: u64) -> String {
@@ -525,7 +602,10 @@ impl Hub {
     /// `change` also gets this moment and the energy accumulated until now.
     pub fn change_sessions(&self, change: impl FnOnce(&mut Sessions, (u128, Energy))) {
         let mut s = self.state.lock().unwrap();
-        let now = (unix_time().as_millis(), s.history.total());
+        let now = unix_time();
+        // What is not on disk would be missing from the session after a power cut.
+        s.history.flush(now.as_secs());
+        let now = (now.as_millis(), s.history.total());
         change(&mut s.sessions.1, now);
         // It counts as news of the next reading, which comes right away.
         s.sessions.0 = s.seq + 1;
@@ -536,7 +616,9 @@ impl Hub {
 
     pub fn backup(&self) -> String {
         let mut s = self.state.lock().unwrap();
-        s.history.flush(unix_time().as_secs());
+        let now = unix_time().as_secs();
+        s.history.flush(now);
+        s.programs.flush(now);
         backup::make(&self.data_dir, &s.config)
     }
 
@@ -567,9 +649,11 @@ impl Hub {
             ));
         }
         s.history.flush(unix_time().as_secs());
+        s.programs.flush(unix_time().as_secs());
         let config = change(&s.config);
         // Even if it failed, the files are what counts from now on.
         s.history = load_history(&self.data_dir);
+        s.programs = load_programs(&self.data_dir);
         s.history_edition += 1;
         s.sessions
             .1
@@ -605,6 +689,7 @@ impl Hub {
         if s.config.plug != config.plug {
             (s.outlet, s.plug_error) = (None, None);
         }
+        s.usual = Usual::of(&s.history, &config, unix_time().as_secs());
         s.config = config;
         s.config_version += 1;
         drop(s);
@@ -631,6 +716,9 @@ impl Hub {
         if s.sessions.0 > sent {
             events += &format!("event: sessions\ndata: {}\n\n", s.sessions.1.json());
         }
+        if s.alerts.0 > sent {
+            events += &format!("event: alerts\ndata: {}\n\n", s.alerts.1.json());
+        }
         if s.detail.0 > sent {
             events += &format!("event: detail\ndata: {}\n\n", s.detail.1);
         }
@@ -645,6 +733,7 @@ fn sampler(hub: &Hub) {
     let mut detail: Option<Detail> = None;
     let mut seen_version = None;
     let mut last_tick: Option<Instant> = None;
+    let mut running: Option<(Running, Option<Instant>)> = None;
     std::thread::sleep(TICK); // the first rate needs one interval
     loop {
         let tick = Instant::now();
@@ -684,24 +773,75 @@ fn sampler(hub: &Hub) {
         };
         let heat = [warmest("cpu"), warmest("gpu")];
 
+        // The programs, only while the user wants to know about them.
+        if !config.programs {
+            running = None;
+        } else if running.is_none() {
+            running = Some((Running::open(), None));
+        }
+        let mut open = None;
+        let mut front = None;
+        if let Some((running, looked)) = &mut running {
+            front = running.front();
+            if looked.is_none_or(|at| at.elapsed() >= LOOK) {
+                *looked = Some(Instant::now());
+                open = Some(running.look(&sensors.adapters));
+            }
+        }
+
         let elapsed = last_tick.map(|t| tick.duration_since(t));
         last_tick = Some(tick);
         let known = elapsed.filter(|e| *e <= MAX_GAP.max(3 * config.every()));
 
         let now = unix_time();
-        let mut s = hub.state.lock().unwrap();
+        let alone = is_alone(LEFT_ALONE);
+        let mut guard = hub.state.lock().unwrap();
+        let s = &mut *guard;
         if let Some(seconds) = known.map(|e| e.as_secs_f64()) {
             let groups = reading.groups(total, plug);
             let energy = reading.energy(seconds, &groups, &balance, plug);
-            let alone = is_alone(LEFT_ALONE);
-            let now = now.as_secs();
-            if s.history.add(now, seconds, energy, &groups, &heat, alone) {
-                s.sessions.1.save_running();
+            if config.programs {
+                let front = front.as_ref().filter(|_| !alone);
+                let (at, used) = (now.as_secs(), (&energy, best));
+                s.programs.add(at, seconds, used, front, s.usual.quietest);
+            }
+            let at = now.as_secs();
+            if s.history.add(at, seconds, energy, &groups, &heat, alone) {
+                s.programs.flush(at);
+                s.sessions.1.save_running(now.as_millis());
+                s.usual = Usual::of(&s.history, &config, at);
             }
         }
         s.watts = best;
         s.seq += 1;
         let seq = s.seq;
+        if let Some(open) = &open {
+            s.programs.share(open);
+        }
+        if open.is_some() || !config.programs {
+            let open = open.iter().flatten().map(|(program, _)| program);
+            let chosen: Vec<&Program> = open.filter(|p| config.auto.contains(&p.exe)).collect();
+            let mark = (now.as_millis(), s.history.total());
+            if s.sessions.1.follow(&chosen, mark) {
+                s.history.flush(now.as_secs()); // the same as when the user begins it
+                s.sessions.0 = seq;
+            }
+        }
+        let moment = Moment {
+            now: now.as_secs(),
+            heat,
+            watts: best,
+            alone: alone.then_some(LEFT_ALONE),
+            usual: s.usual.alone,
+            spent: s.usual.spent,
+        };
+        let news = s.alerts.1.check(&config.limits, &moment);
+        if news > 0 {
+            s.alerts.0 = seq;
+            let latest = &s.alerts.1.latest;
+            s.notices
+                .extend(latest[latest.len() - news..].iter().cloned());
+        }
         for (part, watts, celsius) in records {
             let sessions = &mut s.sessions.1;
             if sessions.update(&part, watts, celsius, now.as_millis()) {
@@ -722,8 +862,9 @@ fn sampler(hub: &Hub) {
             |r: Option<Range>| r.map_or("null".into(), |r| format!("[{:.2},{:.2}]", r.lo, r.hi));
         let fans = reading.hwinfo.fans.iter();
         let sample = format!(
-            r#"{{"t":{},"cpu":{},"cores":{},"gpus":{},"ram":{},"disks":{},"fans":{},"board":{},"busy":{},"rpm":{},"heat":{},"hwinfo":{},"hwinfo_ms":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"rest":{},"used":[{}],"hour":{},"plug_error":{},"phones":{}}}"#,
+            r#"{{"t":{},"front":{},"cpu":{},"cores":{},"gpus":{},"ram":{},"disks":{},"fans":{},"board":{},"busy":{},"rpm":{},"heat":{},"hwinfo":{},"hwinfo_ms":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"rest":{},"used":[{}],"hour":{},"plug_error":{},"phones":{}}}"#,
             now.as_millis(),
+            s.programs.changes(),
             reading.cpu.json(),
             json::list(reading.cores.iter().map(|w| format!("{w:.2}"))),
             json::list(reading.gpus.iter().map(|g| g.json())),
@@ -759,7 +900,7 @@ fn sampler(hub: &Hub) {
         // Until the next reading, or until the settings change.
         let wait = config.every().saturating_sub(tick.elapsed());
         let same = |s: &mut State| s.config_version == version;
-        drop(hub.saved.wait_timeout_while(s, wait, same).unwrap());
+        drop(hub.saved.wait_timeout_while(guard, wait, same).unwrap());
         std::thread::sleep(TICK.saturating_sub(tick.elapsed()));
     }
 }

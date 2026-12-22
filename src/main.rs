@@ -7,6 +7,7 @@
 
 #![windows_subsystem = "windows"]
 
+mod alerts;
 mod backup;
 mod collector;
 mod config;
@@ -21,7 +22,9 @@ mod json;
 mod lang;
 mod peaks;
 mod plug;
+mod programs;
 mod psu;
+mod running;
 mod session;
 mod sources;
 mod tray;
