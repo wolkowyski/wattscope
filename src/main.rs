@@ -33,6 +33,7 @@ mod sources;
 mod tray;
 mod trend;
 mod trial;
+mod update;
 mod win;
 
 use std::net::{SocketAddr, TcpListener};
@@ -42,6 +43,7 @@ use std::time::Duration;
 use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 
 use crate::config::Config;
+use crate::update::is_older;
 
 /// The first one is the usual address; the rest are for when another program took it.
 const PORTS: std::ops::Range<u16> = 8787..8797;
@@ -64,19 +66,10 @@ fn running_version(port: u16) -> Option<String> {
     Some(body.strip_prefix(http::NAME)?.trim().into())
 }
 
-fn is_older(version: &str, than: &str) -> bool {
-    let numbers = |v: &str| {
-        v.split('.')
-            .map(|n| n.parse().unwrap_or(0))
-            .collect::<Vec<u32>>()
-    };
-    numbers(version) < numbers(than)
-}
-
 /// Takes the place of an older version that is still running: otherwise, opening a new download
 /// would only show the page of the old one.
 fn replace_older(port: u16) -> Option<TcpListener> {
-    if !is_older(&running_version(port)?, env!("CARGO_PKG_VERSION")) {
+    if !is_older(&running_version(port)?, update::CURRENT) {
         return None;
     }
     tray::close_running();
@@ -136,14 +129,6 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::is_older;
-
-    #[test]
-    fn versions_compare_by_number() {
-        assert!(is_older("0.3.0", "0.10.0") && is_older("0.9.9", "1.0.0"));
-        assert!(!is_older("0.4.0", "0.4.0") && !is_older("0.4.1", "0.4.0"));
-    }
-
     #[test]
     fn the_exe_properties_show_the_current_version() {
         let version: Vec<u8> = env!("CARGO_PKG_VERSION")

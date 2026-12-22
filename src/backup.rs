@@ -139,13 +139,9 @@ mod tests {
         );
         assert_eq!(make(&dir, &config).replace('\r', ""), text);
 
-        // Something else, or half of a backup, changes nothing.
-        for bad in [
-            "",
-            "hola",
-            &text[..text.len() / 2],
-            &text.replace("12.5", "x"),
-        ] {
+        // Something else, or a backup cut short, changes nothing.
+        let (cut, _) = text.split_once("\n## config.txt").unwrap();
+        for bad in ["", "hola", cut, &text.replace("12.5", "x")] {
             assert!(restore(&dir, bad).is_err(), "{bad}");
         }
         assert_eq!(make(&dir, &config).replace('\r', ""), text);

@@ -215,7 +215,7 @@ impl Alerts {
     }
 }
 
-fn notice(at: u64, title: [&str; 2], es: String, en: String) -> Notice {
+pub fn notice(at: u64, title: [&str; 2], es: String, en: String) -> Notice {
     Notice {
         at,
         es: [title[0].into(), es],

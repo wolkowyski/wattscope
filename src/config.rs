@@ -169,6 +169,7 @@ const ON: &str = "on";
 
 const WINDOWS: [(&str, bool); 2] = [("own", true), ("tab", false)];
 const PLAIN_ICON: &str = "icon";
+const WELCOMED: &str = "done";
 
 /// What the page asks for instead of a key, to get a new one.
 const NEW_KEY: &str = "new";
@@ -219,6 +220,10 @@ pub struct Config {
     pub window: Option<bool>,
     /// The icon next to the clock is the one of the program, and not the watts.
     pub plain_icon: bool,
+    /// Asks GitHub once a day whether there is a newer version.
+    pub updates: bool,
+    /// The page already took the user through the first settings.
+    welcomed: bool,
     /// The key that lets phones in. Without it, nothing outside this PC can connect.
     pub phone: Option<String>,
 }
@@ -257,7 +262,7 @@ impl Config {
                 }
                 "plug" => plug_kind = Some(pick(&PlugKind::ALL, value).ok_or_else(unknown)?),
                 "plug_ip" => {
-                    // Only the local network: the collector must never call the internet.
+                    // Only the local network: nothing here calls the internet but `update`.
                     let ip: Option<Ipv4Addr> = value.parse().ok();
                     plug_ip = Some(ip.filter(|ip| ip.is_private()).ok_or_else(|| {
                         say!(
@@ -312,6 +317,8 @@ impl Config {
                 }
                 "window" => config.window = Some(pick(&WINDOWS, value).ok_or_else(unknown)?),
                 "tray" => config.plain_icon = value == PLAIN_ICON,
+                "updates" => config.updates = value == ON,
+                "welcome" => config.welcomed = value == WELCOMED,
                 "phone" if value == NEW_KEY => config.phone = Some(new_key()),
                 "phone" => {
                     let valid = value.len() == KEY_LENGTH
@@ -454,6 +461,8 @@ impl Config {
                 self.window.map_or("", |own| id_of(&WINDOWS, own)).into(),
             ),
             ("tray", if self.plain_icon { PLAIN_ICON } else { "" }.into()),
+            ("updates", on(self.updates)),
+            ("welcome", if self.welcomed { WELCOMED } else { "" }.into()),
             ("phone", self.phone.clone().unwrap_or_default()),
         ];
         rest.into_iter().chain(looks).collect()
@@ -471,6 +480,7 @@ impl Config {
         let text = std::fs::read_to_string(dir.join(FILE)).ok();
         let used = text.is_some() || dir.join(crate::history::FILE).exists();
         let chose = text.as_ref().is_some_and(|t| t.contains("lang="));
+        let greeted = text.as_ref().is_some_and(|t| t.contains("welcome="));
         let mut config = text
             .and_then(|text| Self::parse(&text).ok())
             .unwrap_or_default();
@@ -478,6 +488,8 @@ impl Config {
             // Up to version 0.3 there was only Spanish: whoever comes from there keeps it.
             config.lang = Some(Lang::Spanish);
         }
+        // Whoever comes from a version without the welcome knows the program already.
+        config.welcomed |= used && !greeted;
         config
     }
 
@@ -505,7 +517,7 @@ mod tests {
                     cooler=water\nfans=System 1|3|top|1;System 1|2|rear|#2fa8ff|in;|6|side|0|out\n\
                     every=5\nlang=en\ntariff=112.5\nold_tariffs=2026-10-01|80;2026-12-01|98.5\ncurrency=ARS\n\
                     programs=on\nauto=cs2.exe|game two.exe\nhot_cpu=90\nhot_gpu=84.5\nwarn_alone=60\nwarn_resting=on\nbudget=12000\n\
-                    window=own\ntray=icon\nphone=abcdefgh23456789\n\
+                    window=own\ntray=icon\nupdates=on\nwelcome=done\nphone=abcdefgh23456789\n\
                     radiator=side\ncase=dual\nboard=matx\nskin=white\nlights=#2fa8ff\nslots=4\ncard=upright\nstrips=on\n";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.text(), text);
@@ -517,7 +529,7 @@ mod tests {
             Config::default().text(),
             "psu=\npsu_w=\ngpu_w=\nplug=\nplug_ip=\n\
              cooler=\nfans=\nevery=1\nlang=\ntariff=\nold_tariffs=\ncurrency=\n\
-             programs=\nauto=\nhot_cpu=\nhot_gpu=\nwarn_alone=\nwarn_resting=\nbudget=\nwindow=\ntray=\nphone=\n\
+             programs=\nauto=\nhot_cpu=\nhot_gpu=\nwarn_alone=\nwarn_resting=\nbudget=\nwindow=\ntray=\nupdates=\nwelcome=\nphone=\n\
              radiator=\ncase=\nboard=\nskin=\nlights=\nslots=\ncard=\nstrips=\n"
         );
     }
@@ -548,14 +560,17 @@ mod tests {
 
         let dir = std::env::temp_dir().join(format!("wattscope-config-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(Config::load(&dir).lang, None);
+        let new = Config::load(&dir);
+        assert_eq!((new.lang, new.welcomed), (None, false));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(FILE), "gpu_w=300\n").unwrap();
         let old = Config::load(&dir);
         assert_eq!((old.lang, old.gpu_w), (Some(Lang::Spanish), Some(300.0)));
+        assert!(old.welcomed, "it is not somebody new");
         // Once saved by this version, a blank means that nobody chose yet.
         Config::default().save(&dir).unwrap();
-        assert_eq!(Config::load(&dir).lang, None);
+        let saved = Config::load(&dir);
+        assert_eq!((saved.lang, saved.welcomed), (None, false));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

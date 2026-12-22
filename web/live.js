@@ -23,6 +23,7 @@ function render() {
     if (!remote) renderUsual();
     renderScreens();
   }
+  renderGuide();
   aim?.scrollIntoView({ behavior: "instant" });
   if (performance.now() > aimUntil) aim = null;
 }
@@ -68,6 +69,7 @@ function connect() {
     takeRates();
     renderForm();
     renderOptions();
+    renderUpdate();
     if (switched) { known = null; programs.key = ""; loadFronts(); drawHistoryAgain(); }
     if (!remote && meta.config.phone) askDoor();
     if (replaced) { programs.key = ""; forgetHours(); }

@@ -84,6 +84,10 @@
     <button type="button" id="told-close" data-en="Got it">Entendido</button>
   </div>
 
+  <div class="alert" id="update-alert" role="status" hidden>
+    <p><span id="update-text"></span> <a href="https://github.com/wolkowyski/wattscope/releases/latest" target="_blank" rel="noopener noreferrer" data-en="See what it brings">Ver qué trae</a></p>
+    <button type="button" id="update-close" data-en="Got it">Entendido</button>
+  </div>
   <div class="alert" id="trial-alert" role="status" hidden>
     <p id="trial-alert-text"></p>
     <button type="button" class="danger only-pc" data-trial-stop data-en="Stop">Parar</button>
@@ -600,6 +604,12 @@
             </div>
             <p class="note" id="budget-note"></p>
           </fieldset>
+          <fieldset class="group">
+            <legend data-en="New versions of wattscope">Versiones nuevas de wattscope</legend>
+            <label class="check"><input type="checkbox" data-set="updates"><span data-en="Tell me when there is one">Avisarme cuando haya una</span></label>
+            <p class="note" data-en="It is the only thing that goes out to the internet, and only if you turn it on: once a day it asks GitHub which one is the latest. GitHub sees the address of your connection, like any page that you visit, and nothing about your PC. It neither downloads nor installs anything.">Es lo único que sale a internet, y solo si lo activás: una vez por día le pregunta a GitHub cuál es la última. GitHub ve la dirección de tu conexión, como cualquier página que visitás, y nada de tu PC. No descarga ni instala nada.</p>
+            <p class="save"><button type="button" id="update-now" data-en="Look now">Buscar ahora</button> <span class="set-status" id="update-say" role="status"></span></p>
+          </fieldset>
           <p class="save"><button type="button" id="notice-try" data-en="Try one">Probar un aviso</button></p>
           <p class="set-status" id="warnings-status" role="status"></p>
         </div>
@@ -717,6 +727,7 @@
 
       <section id="help" aria-labelledby="help-title">
         <div class="title"><h2 id="help-title" data-en="How to read these numbers">Cómo leer estos números</h2></div>
+        <p class="save only-pc again"><button type="button" id="guide-again" data-en="Go through the first settings again">Repasar los primeros ajustes</button></p>
         <div class="help">
           <details>
             <summary data-en="What is measured and what is estimated?">¿Qué es medido y qué es estimado?</summary>
@@ -750,6 +761,14 @@
   <!-- The whole window for a few big figures, on another monitor or on a stream. -->
   <div class="page" id="screen" data-page="screen" hidden><button type="button" id="screen-out" data-en="Exit">Salir</button></div>
   <div class="page" id="obs" data-page="obs" hidden></div>
+  <aside class="guide" id="guide" aria-labelledby="guide-title" hidden>
+    <div>
+      <h2 id="guide-title" tabindex="-1"></h2>
+      <p id="guide-text"></p>
+    </div>
+    <ol id="guide-steps" hidden></ol>
+    <div class="guide-do"><button type="button" id="guide-later"></button><button type="button" id="guide-next" class="primary"></button></div>
+  </aside>
   <dialog id="card" class="wide" aria-labelledby="card-head">
     <h2 id="card-head" data-en="The card of your PC">La tarjeta de tu PC</h2>
     <canvas id="card-paper" width="1600" height="1000" role="img"></canvas>

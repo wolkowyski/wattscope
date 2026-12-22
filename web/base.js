@@ -88,7 +88,7 @@ function recolour(origin) {
   const button = origin.getBoundingClientRect();
   document.documentElement.style.setProperty("--x", `${button.left + button.width / 2}px`);
   document.documentElement.style.setProperty("--y", `${button.top + button.height / 2}px`);
-  if (document.startViewTransition) document.startViewTransition(change);
+  if (document.startViewTransition) document.startViewTransition(change).ready.catch(() => {}); // another change came before it ended
   else change();
 }
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => recolour());

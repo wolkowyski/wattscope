@@ -31,6 +31,7 @@ use crate::sources::{
 };
 use crate::trend::{Heat, Watts};
 use crate::trial::{Seen, Trials};
+use crate::update::{self, Newest};
 use crate::win::{clock_skew, country, is_alone, on_battery, start_of_month, start_of_today};
 
 const SAMPLES: usize = 300;
@@ -41,6 +42,9 @@ const TICK: Duration = Duration::from_secs(1);
 const MAX_GAP: Duration = Duration::from_secs(10);
 /// Without a key or the mouse for this long, and nothing playing or working, nobody uses the PC.
 const LEFT_ALONE: Duration = Duration::from_secs(600);
+/// How often to ask for a newer version, and when to try again if nobody answered.
+const ASK: Duration = Duration::from_secs(24 * 3600);
+const ASK_AGAIN: Duration = Duration::from_secs(3600);
 /// How often to look at what the programs did. Their counters only grow, so nothing is missed.
 const LOOK: Duration = Duration::from_secs(5);
 
@@ -351,7 +355,7 @@ impl Sensors {
     }
 
     /// `edition` is the one of the history.
-    fn meta(&self, config: &Config, edition: u32) -> String {
+    fn meta(&self, config: &Config, edition: u32, newest: &Newest) -> String {
         let ram = self.smbios.modules.iter().map(|m| {
             format!(
                 r#"{{"kind":{},"gb":{},"speed":{},"part":{},"slot":{}}}"#,
@@ -400,8 +404,8 @@ impl Sensors {
             .map(|(k, v)| format!("{}:{}", json::text(k), json::text(v)))
             .collect();
         format!(
-            r#"{{"version":{},"history":{edition},"lang":{},"cpu":{},"gpus":{},"gpu_needs_limit":{},"board":{},"portable":{},"country":{},"ram":{},"disks":{},"tiers":{},"psu":{psu},"window":{window},"config":{{{}}}}}"#,
-            json::text(env!("CARGO_PKG_VERSION")),
+            r#"{{"version":{},"history":{edition},"lang":{},"cpu":{},"gpus":{},"gpu_needs_limit":{},"board":{},"portable":{},"country":{},"ram":{},"disks":{},"tiers":{},"psu":{psu},"window":{window},"update":{},"config":{{{}}}}}"#,
+            json::text(update::CURRENT),
             json::text(lang::current().id()),
             json::text_or_null(cpu_name().as_deref()),
             json::list(self.gpu_names().iter().map(|n| json::text(n))),
@@ -412,6 +416,7 @@ impl Sensors {
             json::list(ram),
             json::list(disks),
             json::list(tiers),
+            newest.json(),
             config.join(",")
         )
     }
@@ -494,6 +499,7 @@ struct State {
     /// Latest smart plug reading and when it arrived.
     outlet: Option<(f64, Instant)>,
     plug_error: Option<String>,
+    newest: Newest,
 }
 
 /// What the icon next to the clock can say.
@@ -573,6 +579,7 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
             brief: String::new(),
             outlet: None,
             plug_error: None,
+            newest: Newest::default(),
         }),
         updated: Condvar::new(),
         saved: Condvar::new(),
@@ -580,7 +587,7 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
         watchers: AtomicUsize::new(0),
         phones: AtomicUsize::new(0),
     });
-    for worker in [sampler, plug_reader] {
+    for worker in [sampler, plug_reader, updater] {
         std::thread::spawn(move || worker(hub));
     }
     hub
@@ -675,6 +682,20 @@ impl Hub {
     pub fn try_notice(&self) {
         let mut s = self.state.lock().unwrap();
         s.notices.push_back(alerts::sample());
+    }
+
+    /// Asks GitHub for the latest version, now. The page gets the answer with its settings.
+    pub fn look_for_update(&self) -> Result<(), String> {
+        let answer = update::latest();
+        let mut s = self.state.lock().unwrap();
+        let s = &mut *s;
+        let news = s
+            .newest
+            .check(answer.clone(), unix_time().as_secs(), &self.data_dir);
+        s.notices.extend(news);
+        s.config_version += 1;
+        self.saved.notify_all();
+        answer.map(|_| ())
     }
 
     /// `start` with its values in the next lines, or `stop`.
@@ -1009,8 +1030,8 @@ fn sampler(hub: &Hub) {
         if seen_version != Some(version) || disks_changed {
             seen_version = Some(version);
             let edition = s.history_edition;
-            s.meta = sensors.meta(&config, edition);
-            s.phone_meta = sensors.meta(&config.for_phones(), edition);
+            s.meta = sensors.meta(&config, edition, &s.newest);
+            s.phone_meta = sensors.meta(&config.for_phones(), edition, &s.newest);
             s.meta_seq = seq;
         }
         if let Some(details) = details {
@@ -1075,6 +1096,26 @@ fn sampler(hub: &Hub) {
         let same = |s: &mut State| s.config_version == version;
         drop(hub.saved.wait_timeout_while(guard, wait, same).unwrap());
         std::thread::sleep(TICK.saturating_sub(tick.elapsed()));
+    }
+}
+
+/// Once a day, only while the user wants it.
+fn updater(hub: &Hub) {
+    let wait = |long: Duration, wanted: bool| {
+        let s = hub.state.lock().unwrap();
+        let same = |s: &mut State| s.config.updates == wanted;
+        drop(hub.saved.wait_timeout_while(s, long, same).unwrap());
+    };
+    loop {
+        if !hub.state.lock().unwrap().config.updates {
+            wait(ASK, false);
+            continue;
+        }
+        let pause = match hub.look_for_update() {
+            Ok(()) => ASK,
+            Err(_) => ASK_AGAIN,
+        };
+        wait(pause, true);
     }
 }
 
