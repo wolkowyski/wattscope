@@ -237,7 +237,8 @@ const PANELS = {
       temps.forEach(([name, t], i) => points[i].set((t - 20) / 80, celsius(t), name));
       setText(empty, temps.length ? L("Temperaturas, en una escala de 20 a 100 °C", "Temperatures, on a scale from 20 to 100 °C") : L("Con HWiNFO abierto se ven sus temperaturas.", "With HWiNFO open you can see its temperatures."));
       return { title: meta.board, facts: [], note: [part.kind === "none" ? part.note
-        : L("Ninguna placa informa lo que usa. El rango sale de mediciones publicadas de placas de escritorio (red, sonido, luces y chipset), más lo que pierde al alimentar al procesador.", "No motherboard reports what it uses. The range comes from published measurements of desktop boards (network, sound, lights and chipset), plus what it loses while feeding the processor.")] };
+        : L("Ninguna placa informa lo que usa. El rango sale de mediciones publicadas de placas de escritorio (red, sonido, luces y chipset), más lo que pierde al alimentar al procesador.", "No motherboard reports what it uses. The range comes from published measurements of desktop boards (network, sound, lights and chipset), plus what it loses while feeding the processor."),
+        meta.config.strips === "on" && meta.config.lights !== "off" && L("Suma las tiras de luces que pusiste, según lo que declaran las de 5 V por metro.", "It adds the light strips that you put, by what 5 V ones declare for each metre.")] };
     };
   },
 
@@ -302,6 +303,12 @@ function openPanel(key, show = false) {
   render();
   if (show) $("panel").scrollIntoView({ block: "nearest" });
 }
+/** From the drawing or its names: the camera goes there too, and choosing it again goes back. */
+function choosePart(key) {
+  const again = scene.focus === key;
+  if (!again) openPanel(key, !pc3d); // without the drawing, the panel is the only answer
+  approach(again ? null : key);
+}
 function renderParts(s) {
   if (!s) return;
   const loss = s.loss, sides = [...$("tabs").children];
@@ -318,7 +325,7 @@ function renderParts(s) {
       t.node.setAttribute("role", "tab");
       t.node.setAttribute("aria-controls", "panel");
       t.node.style.setProperty("--c", `var(${p.color})`);
-      t.node.addEventListener("click", () => openPanel(p.key, true));
+      t.node.addEventListener("click", () => choosePart(p.key));
       for (const [type, key] of [["pointerenter", p.key], ["pointerleave", null], ["focus", p.key], ["blur", null]]) t.node.addEventListener(type, () => point(key));
       tabs.set(p.key, t);
     }
@@ -388,8 +395,8 @@ function guessPlace(header, i) {
   return ["front", "rear", "front", "top", "bottom"][i % 5];
 }
 const readFans = (text) => (text || "").split(";").filter(Boolean).map((group) => {
-  const [header, count, place, lights] = group.split("|");
-  return { header, count: Number(count), place, lights: lights === "1", said: true };
+  const [header, count, place, lights, flow] = group.split("|");
+  return { header, count: Number(count), place, lights: lights !== "0", colour: lights[0] === "#" ? lights : "", flow, said: true };
 });
 /** The headers that HWiNFO sees, with what the user said of each one, and the fans that only the user knows. A chain that goes through several walls of the case is several groups with the same header. */
 function fanGroups(s) {

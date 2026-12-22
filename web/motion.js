@@ -88,11 +88,12 @@ function reliefMap(canvas, { tones, amount, hills }) {
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); gl = null; }); // the driver restarted
   canvas.addEventListener("webglcontextrestored", () => { start(); paint(0); });
   const heights = new Float32Array(24);
-  function paint(seconds) {
+  /** `bigger`: how many times the usual detail, for a photo. */
+  function paint(seconds, bigger = 0) {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!gl || !w || !h) return;
     time += seconds * (0.4 + Math.min(watts / 250, 2)); // the more the PC uses, the faster it flows
-    const scale = Math.min(devicePixelRatio, hills ? 1.25 : 1), W = Math.round(w * scale), H = Math.round(h * scale);
+    const scale = bigger || Math.min(devicePixelRatio, hills ? 1.25 : 1), W = Math.round(w * scale), H = Math.round(h * scale);
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
     gl.viewport(0, 0, W, H);
     gl.uniform2f(at.size, W, H);

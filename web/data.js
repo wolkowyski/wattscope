@@ -11,11 +11,14 @@ function ask(title, text, yes) {
   box.showModal();
   return new Promise((resolve) => box.addEventListener("close", () => resolve(box.returnValue === "yes"), { once: true }));
 }
-function download(name, text) {
-  const link = el("a", { href: URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" })), download: name });
+function saveFile(name, blob) {
+  const link = el("a", { href: URL.createObjectURL(blob), download: name });
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
+const download = (name, text) => saveFile(name, new Blob([text], { type: "text/csv;charset=utf-8" }));
+/** Puts an image, or the promise of one, where it can be pasted. */
+const copyImage = (image) => navigator.clipboard?.write([new ClipboardItem({ "image/png": image })]).then(() => true, () => false) ?? false;
 /** As the spreadsheets of each language expect them: with the comma for decimals in Spanish, the columns go apart with a semicolon. */
 function sheetOf(rows) {
   const [apart, point] = L([";", ","], [",", "."]), names = L(["Fecha", "Hora", "Medido (Wh)", "Enchufe mínimo (Wh)", "Enchufe máximo (Wh)", "CPU (Wh)", "GPU (Wh)", "RAM (Wh)", "Resto y fuente (Wh)", "Sin separar (Wh)", "Prendida (min)", "Sin usar (min)", "Costo de lo medido"],
@@ -62,8 +65,9 @@ function renderData() {
 }
 
 /* ---------- the plate of the PC ---------- */
+const plateTitle = () => [plainCpu(meta.cpu), ...meta.gpus.map(shortName)].filter(Boolean).join(L(" y ", " and ")) || L("Tu PC", "Your PC");
 function renderPlate(s) {
-  setText($("plate-title"), [plainCpu(meta.cpu), ...meta.gpus.map(shortName)].filter(Boolean).join(L(" y ", " and ")) || L("Tu PC", "Your PC"));
+  setText($("plate-title"), plateTitle());
   const total = sessions.parts.total, psu = psuTitle();
   const rows = [...parts(s).filter((p) => p.model).map((p) => [p.name, p.model]), [PART_NAMES.psu, psu ?? L("Sin elegir", "Not chosen")], total?.[0] && [L("Lo más alto", "The highest"), L(`${fmtW(total[0])} medidos, ${momentSince(total[1])}`, `${fmtW(total[0])} measured, ${momentSince(total[1])}`)]].filter(Boolean);
   const list = $("plate-parts"), text = JSON.stringify(rows);

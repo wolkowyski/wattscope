@@ -316,6 +316,7 @@ button.primary:disabled { background: var(--ink); color: var(--paper); }
 .leaders [data-kind="est"] path { stroke-dasharray: 6 4; }
 .leaders [data-kind="none"] path { stroke-dasharray: 1 4; stroke-linecap: round; }
 .leaders .hot path { stroke-width: 2.5; }
+.leaders .aside { opacity: .2; }
 .leaders .behind circle { fill: var(--paper); stroke: var(--c); } /* something covers the part */
 
 .tabs { position: absolute; inset: 2.5rem 2rem 1.75rem; display: flex; justify-content: space-between; pointer-events: none; }
@@ -339,12 +340,18 @@ button.primary:disabled { background: var(--ink); color: var(--paper); }
 
 /* Without WebGL there is no drawing: the parts themselves fill its place. */
 .flat { height: auto; } .flat :is(#plan, #leaders, .relief) { display: none; }
-.flat + .block :is(.paint, #plan-apart, .near, #plan-home) { display: none; }
+.flat + .block :is(.paint, #plan-apart, #plan-air, #plan-photo, .near, #plan-home) { display: none; }
 .flat .builder-box { position: static; width: auto; border: 0; } .flat.building .tabs { display: none; }
 .flat .tabs { position: static; padding: var(--s4); gap: var(--s4); } .flat .column { flex: 1; width: auto; gap: var(--s2); justify-content: start; }
 
+/* The photo: what is inside the frame is what is saved. */
+.photo-frame { position: absolute; pointer-events: none; outline: 1px solid var(--ink-2); box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--window) 72%, transparent); }
+.photo-frame p { position: absolute; left: 1rem; bottom: .75rem; font-size: var(--t-sm); white-space: pre-line; }
+.photo-frame[data-back="none"] { outline-style: dashed; } .photo:is([data-back="plain"], [data-back="none"]) .relief { visibility: hidden; }
+.photo-box { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s2) var(--s3); padding: .75rem var(--s3); }
+.photo-box .choice, .photo-box button { background: var(--paper); } .photo-box button:hover { background: var(--ink); } #photo-say { font-size: var(--t-sm); } #photo-say:empty { display: none; }
 /* What is chosen to build the PC, beside the drawing. */
-.building .tabs, .building .leaders { visibility: hidden; }
+:is(.building, .photo) :is(.tabs, .leaders) { visibility: hidden; }
 .builder-box { position: absolute; inset: 0 0 0 auto; width: 22rem; display: flex; flex-direction: column; background: color-mix(in srgb, var(--paper) 88%, transparent); border-left: 1px solid var(--rule); }
 .builder { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: var(--s3); padding: var(--s3) 1.25rem; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
 #builder-say { padding: .75rem 1.25rem; border-top: 1px solid var(--rule); font-size: var(--t-sm); color: var(--ink-2); }
@@ -352,9 +359,14 @@ button.primary:disabled { background: var(--ink); color: var(--paper); }
 .pick legend { padding: 0 0 .375rem; font-weight: 600; font-size: var(--t-sm); }
 .pick .choice label { flex: 1; } .pick .choice span { text-align: center; white-space: nowrap; }
 .step { display: grid; grid-template-columns: 1fr 2rem 2rem 2rem; align-items: center; text-align: center; font-size: var(--t-sm); }
-.step > span { text-align: left; line-height: 1.25; } .step small { display: block; font-size: var(--t-xs); color: var(--ink-2); }
+.step > span { text-align: left; line-height: 1.25; } .step small { font-size: var(--t-xs); color: var(--ink-2); }
 .step b { font-size: var(--t-base); font-weight: 400; }
+.step small { display: flex; align-items: center; gap: .5rem; min-height: 1.5rem; }
+.step .flow { height: auto; padding: 0 .5rem; font-size: var(--t-xs); line-height: 1.375rem; }
+.step .flow::before { content: "→ "; } .step .flow[data-way="out"]::before { content: "← "; }
+#builder .aside { margin: 0; font-size: var(--t-sm); color: var(--ink-2); }
 .step button { height: 2rem; padding: 0; font-size: var(--t-base); }
+.zoom { display: inline-flex; gap: inherit; }
 .check { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-sm); }
 .check input { width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--ink); } .check input[type="color"] { width: 2.5rem; height: 1.75rem; padding: 0; border: 1px solid var(--ink-2); background: none; }
 
@@ -367,8 +379,8 @@ button.primary:disabled { background: var(--ink); color: var(--paper); }
 .scale span:last-of-type { text-align: right; }
 .scale i { grid-column: 1 / -1; height: .5rem; margin-bottom: 2px; background: linear-gradient(90deg in oklab, var(--cold), var(--warm), var(--glow)); }
 .scale p { grid-column: 1 / -1; }
-.moves { display: flex; flex-wrap: wrap; gap: var(--s2); align-content: center; max-width: 15rem; }
-.moves button { padding: .375rem var(--s2); } .moves .near { width: 2.25rem; font-size: var(--t-base); line-height: 1; } .moves > :is(#plan-build, #plan-apart) { flex: 1 0 6rem; }
+.moves { display: flex; flex-wrap: wrap; gap: var(--s2); align-content: center; max-width: 21rem; }
+.moves button { padding: .375rem var(--s2); } .moves .near { width: 2.25rem; font-size: var(--t-base); line-height: 1; } .moves > :is(#plan-build, #plan-apart, #plan-air, #plan-photo) { flex: 1 0 auto; }
 .moves button:disabled { opacity: .4; }
 .block .note { align-self: center; max-width: 62ch; }
 
@@ -859,7 +871,8 @@ footer .icon { width: 1.25rem; height: 1.25rem; color: var(--ink-2); }
   /* No room for names around the drawing: they go below it, in a strip that slides. */
   .view { height: auto; display: flex; flex-direction: column; }
   #plan { position: relative; height: 24rem; }
-  .builder-box { position: relative; inset: auto; width: auto; border: 0; border-top: 1px solid var(--rule); } .building .tabs { display: none; }
+  .builder-box { position: relative; inset: auto; width: auto; border: 0; border-top: 1px solid var(--rule); } :is(.building, .photo) .tabs { display: none; }
+  .photo-box { position: relative; border-top: 1px solid var(--rule); background: var(--paper); }
   .tabs { position: relative; inset: auto; gap: 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; justify-content: start; pointer-events: auto; border-top: 1px solid var(--rule); }
   .column { display: contents; }
   .tabs button { flex: none; min-width: 7.75rem; border-bottom: 0; border-right: 1px solid var(--rule); }
@@ -868,7 +881,7 @@ footer .icon { width: 1.25rem; height: 1.25rem; color: var(--ink-2); }
   .block { grid-template-columns: 1fr; margin: 0; border-width: 1px 0; }
   .block > * + * { border-left: 0; }
   .block > :not(:first-child) { padding-top: 0; }
-  .moves { max-width: none; } .moves > :is(#plan-build, #plan-apart) { flex: none; }
+  .moves { max-width: none; } .moves > :is(#plan-build, #plan-apart, #plan-air, #plan-photo) { flex: none; }
   .panel { padding: var(--s3); }
   .split { grid-template-columns: 1fr; gap: var(--s4); }
   .drive { grid-template-columns: 4rem 1fr 3rem; }

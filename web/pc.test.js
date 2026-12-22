@@ -28,12 +28,14 @@ function clashes(pc) {
   return [...found];
 }
 
-for (const box of ["mid", "full", "dual"]) for (const board of ["atx", "matx", "itx"]) {
+for (const box of ["mid", "full", "dual", "mini"]) for (const board of box === "mini" ? ["itx"] : ["atx", "matx", "itx"]) {
   test(`${box} case, ${board} board: nothing goes through anything`, () => {
     const problems = [];
-    for (const radiator of [null, ...Pc3d.places(box)]) for (const gpus of [["A"], ["A", "B"]]) {
-      const pc = { ...PC, box, board, gpus, water: !!radiator, radiator: radiator ?? "top" };
-      for (const [name, one] of [["full", full(pc)], ["empty", pc]]) for (const clash of clashes(one)) problems.push(`${radiator ?? "air"}, ${gpus.length} cards, ${name}: ${clash}`);
+    // One card of each thickness, lying and upright, and two of them.
+    const cards = [...["2", "", "4"].flatMap((thick) => [false, true].map((upright) => ({ gpus: ["A"], thick, upright }))), { gpus: ["A", "B"], thick: "4" }, { gpus: ["A", "B"] }];
+    for (const radiator of [null, ...Pc3d.radiators(box)]) for (const card of cards) {
+      const pc = { ...PC, box, board, strips: true, ...card, water: !!radiator, radiator: radiator ?? "top" };
+      for (const [name, one] of [["full", full(pc)], ["empty", pc]]) for (const clash of clashes(one)) problems.push(`${radiator ?? "air"}, ${card.gpus.length} of ${card.thick || 3} slots${card.upright ? " upright" : ""}, ${name}: ${clash}`);
     }
     assert.deepEqual(problems, []);
   });

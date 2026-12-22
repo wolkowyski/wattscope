@@ -5,7 +5,7 @@ const plan = $("plan"), view = $("view"), planTip = $("plan-tip");
 const pc3d = Pc3d.start(plan);
 view.classList.toggle("flat", !pc3d); // without WebGL the names and their figures take its place
 const TILT = [-0.12, 1.35], ZOOM = [0.7, 2.6];
-const scene = { layout: null, leaders: new Map(), spots: new Map(), apart: reducedMotion.matches ? 0 : 1, yaw: 0, pitch: 0, zoom: 1, time: 0, made: "", moving: {}, hover: null, hot: null, building: false, header: null };
+const scene = { layout: null, leaders: new Map(), spots: new Map(), apart: reducedMotion.matches ? 0 : 1, near: 0, focus: null, air: localStorage.getItem("wattscope.air") === "on" ? 1 : 0, gone: new Float32Array(17), yaw: 0, pitch: 0, zoom: 1, time: 0, made: "", moving: {}, hover: null, hot: null, building: false, header: null };
 const svg = (tag, attributes = {}, ...children) => {
   const node = document.createElementNS(SVG, tag);
   for (const [k, v] of Object.entries(attributes)) node.setAttribute(k, v);
@@ -33,12 +33,12 @@ function ramSlots() {
 /** Lays the PC out again when something in it changed. */
 function buildScene(s) {
   const { config } = meta, groups = fanGroups(s), threads = detail?.cpu.threads.length ?? 0;
-  const fans = groups.map((g) => ({ place: g.place, count: g.place === "pump" ? 0 : g.count, lit: isLit(g) }));
+  const fans = groups.map((g) => ({ place: g.place, count: g.place === "pump" ? 0 : g.count, lit: isLit(g), colour: g.colour, flow: g.flow }));
   const sample = ["cooler", "front", "rear"].map((place) => ({ place, count: 1, lit: config.lights !== "off", unknown: true }));
   const pc = {
     portable: meta.portable, box: config.case || "mid", board: boardSize(), water: config.cooler === "water", radiator: config.radiator || "top", white: config.skin === "white",
     ram: ramSlots(), gpus: meta.gpus.map(shortName), disks: meta.disks.map((d) => d.kind), psu: meta.psu ? `${nf0.format(meta.psu.watts)} W` : "",
-    cores: Math.min(s.cores.length || threads, 64), fans: fans.length || meta.portable ? fans : sample, open: scene.building,
+    cores: Math.min(s.cores.length || threads, 64), fans: fans.length || meta.portable ? fans : sample, thick: config.slots, upright: config.card === "upright", strips: config.strips === "on", open: scene.building,
   };
   const made = JSON.stringify(pc);
   if (made === scene.made) return;
@@ -51,10 +51,11 @@ function buildScene(s) {
 /** The part of the drawing where the PC goes, free of names and choices, in fractions. */
 function areaOf({ w: W, h: H }) {
   if (scene.building) return narrow.matches ? [0.03, 0.05, 0.97, 0.95] : [0.02, 0.06, 1 - 372 / W, 0.95];
+  if (scene.photo) { const { l, t, r, b } = frameOfPhoto({ w: W, h: H }), x = (r - l) * 0.08, y = (b - t) * 0.08; return [(l + x) / W, (t + y) / H, (r - x) / W, (b - y) / H]; }
   return narrow.matches ? [0.04, 0.05, 0.96, 0.95] : [244 / W, 34 / H, 1 - 244 / W, 1 - 34 / H];
 }
 let quality = 1, slow = 0; // it goes down on a PC or a phone that cannot keep up
-function drawScene(seconds = 0) {
+function drawScene(seconds = 0, detail = quality) {
   const { layout } = scene, size = rectOf(plan);
   if (!pc3d || !layout || !size.w) return;
   scene.time += seconds;
@@ -66,13 +67,16 @@ function drawScene(seconds = 0) {
     p.heat = p.heat.map((v, i) => v + (p.goal[i] - v) * k);
     scene.heating ||= p.goal.some((v, i) => Math.abs(v - p.heat[i]) > 0.01);
   }
+  for (let i = 0; i < 17; i++) scene.gone[i] = (scene.gone[i] + airSpeed(scene.groups?.[i]) * seconds) % 1000;
   const { lights } = meta.config, groups = scene.groups ?? [], tone = scene.building ? "--ink" : COLORS[signOf(scene.hot ?? "")] ?? "--ink";
   pc3d.draw({
     yaw: scene.yaw, pitch: scene.pitch, zoom: scene.zoom, apart: scene.apart, area: areaOf(size), time: scene.time, open: scene.building,
+    focus: { key: scene.focus, near: scene.near }, air: scene.air > 0 && { alpha: scene.air, gone: scene.gone, heats: scene.warmth ?? [0, 0], tones: scaleTones().flat() },
     lights: lights === "off" || !isReal() ? 0 : lights ? 1 : 2, dye: lights?.[0] === "#" ? lights : "#ffffff", tint: toneOf(tone),
-    hot: (p) => scene.building ? p.key === "fans" && groups[p.i]?.header === scene.header : !!scene.hot && p.key === scene.hot,
-  }, quality);
-  const from = [scene.yaw, scene.pitch, scene.zoom, scene.apart, size.w, size.h, narrow.matches, tabs.layout].join();
+    hot: (p) => scene.building ? p.key === "fans" && groups[p.i]?.header === scene.header : !!scene.hot && !scene.photo && p.key === scene.hot,
+  }, detail);
+  if (scene.photo) return;
+  const from = [scene.yaw, scene.pitch, scene.zoom, scene.apart, scene.near, scene.focus, size.w, size.h, narrow.matches, tabs.layout].join();
   if (from !== scene.seenFrom) {
     scene.seenFrom = from;
     drawLeaders(size);
@@ -177,7 +181,7 @@ function planLeaders({ w: W, h: H }) {
     return { chosen, total };
   };
   let order = names.map((_, i) => i), best = choose(order);
-  const [yaw, pitch] = scene.layout.home, first = scene.yaw === yaw && scene.pitch === pitch && scene.zoom === 1 && scene.apart === 0;
+  const [yaw, pitch] = scene.layout.home, first = scene.yaw === yaw && scene.pitch === pitch && scene.zoom === 1 && scene.apart === 0 && scene.near === 0;
   // Two names change places while that makes it better.
   for (let better = first; better;) {
     better = false;
@@ -207,7 +211,7 @@ function planLeaders({ w: W, h: H }) {
 }
 /** From the line under each name to its part, solid, dashed or dotted like the cables. */
 function drawLeaders({ w: W, h: H }) {
-  const origin = rectOf(view), wide = !narrow.matches && !scene.building;
+  const origin = rectOf(view), wide = !narrow.matches && !scene.building && !scene.photo;
   $("leaders").setAttribute("viewBox", `0 0 ${origin.w} ${origin.h}`);
   for (const [key, tab] of tabs) {
     let leader = scene.leaders.get(key);
@@ -228,6 +232,7 @@ function drawLeaders({ w: W, h: H }) {
     leader.end.setAttribute("cx", x.toFixed(1));
     leader.end.setAttribute("cy", y.toFixed(1));
     leader.node.classList.toggle("behind", spot.hidden);
+    leader.node.classList.toggle("aside", scene.near > 0.5 && key !== scene.focus);
   }
   for (const [key, leader] of scene.leaders) if (!tabs.has(key)) { leader.node.remove(); scene.leaders.delete(key); }
   raiseHills();
@@ -278,10 +283,11 @@ let paint = localStorage.getItem("wattscope.paint") ?? "real";
 /** With its own colours and lights: they would spoil the ones of a scale. */
 const isReal = () => paint === "real" || scene.building;
 const UNPAINTED = [0, 0, 0, 0], NO_FIGURE = [0.05, 0.052, 0.054, 0.92];
+const scaleTones = () => scene.tones ??= ["--cold", "--warm", "--glow"].map((name) => Pc3d.linear(toneOf(name)));
 /** From cold to warm in the first half of the scale, and to hot in the second. */
 function heatOf(k) {
   if (k == null) return NO_FIGURE;
-  const [cold, warm, glow] = scene.tones ??= ["--cold", "--warm", "--glow"].map((name) => Pc3d.linear(toneOf(name)));
+  const [cold, warm, glow] = scaleTones();
   const t = Math.min(Math.max(k, 0) * 2, 1), u = Math.min(Math.max(k * 2 - 1, 0), 1);
   return [...cold.map((v, i) => (v + (warm[i] - v) * t) * (1 - u) + glow[i] * u), 0.88];
 }
@@ -293,6 +299,7 @@ function renderScene(s) {
   if (paint !== "real") $("scale").replaceChildren(el("i"), ...marks.map((m) => el("span", {}, m)), el("p", {}, L("En gris, lo que no tiene ese dato.", "In grey, what does not have that figure.")));
   scene.heat = new Map();
   scene.groups = fanGroups(s);
+  scene.warmth = [s.series.cpu, s.series.gpu].map((w) => Math.sqrt((w ?? 0) / 300)); // what the air takes away, as in the scale of watts
   const known = new Map();
   for (const p of scene.layout.pieces) {
     if (!READINGS[signOf(p.key ?? "")]) continue;
@@ -310,7 +317,7 @@ function renderScene(s) {
   }
   scene.fresh = false;
   const build = L("«Armar»", "“Build”");
-  setText($("plan-note"), !pc3d ? L("Este navegador no puede dibujar la PC en tres dimensiones. Los datos de cada parte están igual.", "This browser cannot draw the PC in three dimensions. The figures of each part are here all the same.")
+  setText($("plan-note"), scene.air && pc3d ? airNote() : !pc3d ? L("Este navegador no puede dibujar la PC en tres dimensiones. Los datos de cada parte están igual.", "This browser cannot draw the PC in three dimensions. The figures of each part are here all the same.")
     : `${L("Arrastrá para girarla y elegí una parte para ver su detalle.", "Drag to turn it and choose a part to see its details.")} ${meta.portable
     ? L("Las partes son las tuyas; dónde está cada una, de ejemplo.", "The parts are yours; where each one is, an example.")
     : remote ? L("El gabinete y los ventiladores se eligen en la PC.", "The case and the fans are chosen on the PC.")
@@ -349,7 +356,7 @@ function turn(yaw, pitch, zoom = scene.zoom) {
   scene.pitch = Math.min(Math.max(pitch, TILT[0]), TILT[1]);
   scene.zoom = Math.min(Math.max(zoom, ZOOM[0]), ZOOM[1]);
   const [y, p] = scene.layout.home;
-  $("plan-home").disabled = scene.yaw === y && scene.pitch === p && scene.zoom === 1;
+  $("plan-home").disabled = scene.yaw === y && scene.pitch === p && scene.zoom === 1 && !scene.focus;
   animate();
 }
 /** Moves the pieces (`apart`) or the point of view (`yaw`, `pitch`, `zoom`) little by little. */
@@ -363,10 +370,44 @@ function settle(goal, ms = 700) {
     for (const key of mine) { scene[key] = from[key] + (goal[key] - from[key]) * e; if (k === 1) delete scene.moving[key]; }
     scene.settling = Object.values(scene.moving).some(Boolean);
     turn(scene.yaw, scene.pitch, scene.zoom);
+    if (k === 1 && goal.near === 0 && scene.near === 0) scene.focus = null;
     if (mine.length && k < 1) requestAnimationFrame(step);
   };
   step();
 }
+/** The camera goes to a part and leaves the rest in the dark, or goes back with null. */
+function approach(key) {
+  if (!pc3d || !scene.layout || (!key && !scene.focus)) return;
+  if (key && scene.building) return;
+  if (key) scene.focus = key;
+  settle({ near: key ? 1 : 0 }, 800);
+}
+
+/* The air: which way each fan blows it, and what comes out of that. */
+/** Lines that pass in a second. Without a figure, an ordinary speed; the last place is for the grilles. */
+const airSpeed = (g) => (g ? g.rpm ?? 700 : 700) / 900;
+const flowOf = (g) => g.flow || Pc3d.usualFlow(wallOf(g));
+function airNote() {
+  const about = L("Es un dibujo de por dónde pasa el aire según el sentido y las RPM de cada ventilador, no una simulación. Se calienta al pasar junto al procesador y la placa de video, según lo que gastan ahora.", "It is a drawing of where the air goes by the direction and the RPM of each fan, not a simulation. It warms up beside the processor and the video card, by what they use right now.");
+  const blown = { in: 0, out: 0 }, inPlace = {};
+  for (const g of scene.groups ?? []) if (g.place !== "pump" && wallOf(g) !== "cooler") {
+    const wall = wallOf(g), way = flowOf(g), spots = Pc3d.spots(meta.config.case || "mid", wall) - (inPlace[wall] ?? 0), count = Math.min(g.count, spots); // the second fan of a radiator pushes the same air
+    inPlace[wall] = (inPlace[wall] ?? 0) + count;
+    blown[way] += count * (g.rpm ?? 700);
+  }
+  if (!blown.in && !blown.out) return about;
+  const share = blown.in / Math.max(blown.out, 1);
+  return `${share > 1.15 ? L("Entra más aire del que sale: el polvo entra casi solo por los filtros.", "More air comes in than goes out: dust comes in almost only through the filters.") : share < 0.87 ? L("Sale más aire del que entra: el resto entra por las rendijas, con polvo.", "More air goes out than comes in: the rest comes in through the gaps, with dust.") : L("Entra casi tanto aire como sale.", "Almost as much air comes in as goes out.")} ${about}`;
+}
+$("plan-air").setAttribute("aria-pressed", scene.air > 0);
+$("plan-air").addEventListener("click", () => {
+  const on = $("plan-air").getAttribute("aria-pressed") !== "true";
+  $("plan-air").setAttribute("aria-pressed", on);
+  localStorage.setItem("wattscope.air", on ? "on" : "");
+  settle({ air: on ? 1 : 0 }, 600);
+  if (on) takeApart(false);
+  if (samples.length) renderScene(samples.at(-1));
+});
 /** The hand takes over from any movement of the point of view. */
 const hold = () => { for (const key of ["yaw", "pitch", "zoom"]) delete scene.moving[key]; };
 
@@ -391,7 +432,7 @@ plan.addEventListener("pointermove", (e) => {
     if (e.pointerType !== "mouse") return;
     const origin = view.getBoundingClientRect(), was = scene.hover;
     scene.pointer = [e.clientX - origin.left, e.clientY - origin.top];
-    scene.hover = scene.building ? null : pieceAt(e);
+    scene.hover = scene.building || scene.photo ? null : pieceAt(e);
     if (scene.building) plan.style.cursor = pieceAt(e, builderSpots()) ? "pointer" : "";
     else plan.style.cursor = scene.hover ? "pointer" : "";
     point(scene.hover?.key ?? null);
@@ -419,7 +460,7 @@ const release = (e) => {
   if (e.pointerId !== drag?.id) return;
   if (e.type === "pointerup" && !drag.moved) {
     if (scene.building) toggleFan(pieceAt(e, builderSpots()));
-    else { const p = pieceAt(e); if (tabs.has(p?.key)) openPanel(p.key, true); }
+    else if (!scene.photo) { const p = pieceAt(e); if (tabs.has(p?.key)) choosePart(p.key); else approach(null); }
   }
   drag = null;
   view.classList.remove("turning");
@@ -435,6 +476,7 @@ plan.addEventListener("wheel", (e) => {
   turn(scene.yaw, scene.pitch, scene.zoom * Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.002)));
 }, { passive: false });
 plan.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") return approach(null);
   const [dx = 0, dy = 0, zoom = 1] = { ArrowLeft: [1], ArrowRight: [-1], ArrowUp: [0, -1], ArrowDown: [0, 1], "+": [0, 0, 1.15], "-": [0, 0, 1 / 1.15] }[e.key] ?? [];
   if ((!dx && !dy && zoom === 1) || !scene.layout) return;
   e.preventDefault();
@@ -445,11 +487,13 @@ for (const [id, factor] of [["plan-near", 1.3], ["plan-far", 1 / 1.3]]) $(id).ad
 $("plan-home").addEventListener("click", () => {
   const [yaw, pitch] = scene.layout.home, whole = 2 * Math.PI;
   scene.yaw -= Math.round((scene.yaw - yaw) / whole) * whole; // by the shortest way
+  approach(null);
   settle({ yaw, pitch, zoom: 1 });
   plan.focus({ preventScroll: true });
 });
 function takeApart(open) {
   $("plan-apart").setAttribute("aria-pressed", open);
+  if (open) approach(null);
   settle({ apart: open ? 1 : 0 }, 1000);
 }
 $("plan-apart").addEventListener("click", (e) => takeApart(e.currentTarget.getAttribute("aria-pressed") !== "true"));
@@ -468,6 +512,79 @@ const assemble = () => {
   settle({ apart: 0 }, 1500);
 };
 new IntersectionObserver(([entry]) => { scene.seen ||= entry.isIntersecting; assemble(); animate(); }, { threshold: 0.3 }).observe(view);
+
+/* ---------- a photo of it ---------- */
+// The same drawing with more detail, cut to a shape, on a background and with its name if wanted.
+const SHAPES = { wide: 16 / 9, square: 1, tall: 4 / 5 }, SHARP = 2400; // pixels of its long side
+let shot = { shape: "wide", back: "relief", named: true };
+/** Where the photo is cut from, in the units of the drawing. */
+function frameOfPhoto({ w, h }) {
+  const ratio = SHAPES[shot.shape], room = [w - 32, h - (narrow.matches ? 32 : 104)], wide = Math.min(room[0], room[1] * ratio), high = wide / ratio, l = (w - wide) / 2;
+  return { l, t: 16, r: l + wide, b: 16 + high };
+}
+function renderFrame() {
+  if (!scene.photo) return;
+  const { l, t, r, b } = frameOfPhoto(rectOf(plan)), style = $("frame").style;
+  Object.assign(style, { left: `${l / 16}rem`, top: `${t / 16}rem`, width: `${(r - l) / 16}rem`, height: `${(b - t) / 16}rem` });
+  $("frame").dataset.back = shot.back;
+  view.dataset.back = shot.back;
+  setText($("frame").firstElementChild, shot.named ? photoTitle().join("\n") : "");
+}
+const photoTitle = () => [plateTitle(), samples.length ? L(`${nf0.format(samples.at(-1).measured)} W medidos`, `${nf0.format(samples.at(-1).measured)} W measured`) : ""];
+function takePhoto() {
+  const size = rectOf(plan), { l, t, r, b } = frameOfPhoto(size), usual = Math.min(devicePixelRatio, 1.5), css = plan.clientWidth / size.w;
+  const scale = Math.min(SHARP / Math.max(r - l, b - t) / css, 4096 / plan.clientWidth), paper = el("canvas", { width: Math.round((r - l) * css * scale), height: Math.round((b - t) * css * scale) }), pen = paper.getContext("2d"), k = scale * css;
+  if (shot.back !== "none") { pen.fillStyle = toneOf("--paper"); pen.fillRect(0, 0, paper.width, paper.height); }
+  // Each one is copied right after it is drawn: the browser forgets it later.
+  if (shot.back === "relief") { relief.paint(0, scale); pen.drawImage($("relief"), -l * k, -t * k); relief.paint(0); }
+  drawScene(0, scale / usual);
+  pen.drawImage(plan, -l * k, -t * k);
+  drawScene();
+  if (shot.named) {
+    const [name, watts] = photoTitle(), unit = Math.min(paper.width, paper.height) / 26, font = getComputedStyle(view).fontFamily;
+    pen.fillStyle = shot.back === "none" ? "#8c979c" : toneOf("--ink"); // this grey reads on anything
+    pen.textBaseline = "alphabetic";
+    pen.font = `600 ${unit}px ${font}`;
+    pen.fillText(name, unit * 1.2, paper.height - unit * 2.4);
+    pen.font = `300 ${unit}px ${font}`;
+    pen.fillText(watts, unit * 1.2, paper.height - unit * 1.1);
+    pen.textAlign = "right";
+    pen.globalAlpha = 0.7;
+    pen.fillText("wattscope", paper.width - unit * 1.2, paper.height - unit * 1.1);
+  }
+  return new Promise((resolve) => paper.toBlob(resolve, "image/png"));
+}
+function openPhoto(open) {
+  if (!scene.layout || scene.building) return;
+  scene.photo = open;
+  approach(null);
+  point(null);
+  view.classList.toggle("photo", open);
+  $("photo-box").hidden = $("frame").hidden = !open;
+  $("plan-photo").setAttribute("aria-pressed", open);
+  delete view.dataset.back;
+  setText($("photo-say"), "");
+  renderFrame();
+  scene.seenFrom = "";
+  animate();
+}
+$("plan-photo").addEventListener("click", () => openPhoto(!scene.photo));
+$("photo-box").addEventListener("change", (e) => {
+  if (e.target.name === "shape") shot.shape = e.target.value;
+  else if (e.target.name === "back") shot.back = e.target.value;
+  else shot.named = e.target.checked;
+  renderFrame();
+  animate();
+});
+$("photo-save").addEventListener("click", async () => {
+  saveFile(`wattscope ${plateTitle()}.png`, await takePhoto());
+  setText($("photo-say"), L("Guardada en tus descargas.", "Saved in your downloads."));
+});
+$("photo-copy").addEventListener("click", async () => {
+  const done = await copyImage(takePhoto());
+  setText($("photo-say"), done ? L("Copiada: ya la podés pegar.", "Copied: you can paste it now.") : L("Este navegador no dejó copiarla. Guardala como archivo.", "This browser did not let it be copied. Save it as a file."));
+});
+new ResizeObserver(renderFrame).observe(view);
 
 /* ---------- building it ---------- */
 // What Windows cannot see is chosen on the drawing: it shows right away and is saved a moment later.
@@ -488,13 +605,13 @@ function choose(values) {
 /** Where a group hangs in the case that is chosen now. */
 function wallOf(g) {
   const { cooler, radiator } = meta.config, box = meta.config.case || "mid";
-  return g.place !== "cooler" ? Pc3d.placeIn(box, g.place) : cooler === "water" ? Pc3d.placeIn(box, radiator || "top") : "cooler";
+  return g.place !== "cooler" ? Pc3d.placeIn(box, g.place) : cooler === "water" ? Pc3d.radiatorIn(box, radiator || "top") : "cooler";
 }
 /** Changes the fans of a header, `change` gets its groups and returns the new ones. The ones that nobody touched stay as they were. */
 function setFans(header, change) {
   const all = fanGroups(samples.at(-1)), own = all.filter((g) => g.header === header).map((g) => ({ ...g, lights: isLit(g) }));
   const kept = all.filter((g) => g.header !== header && g.said);
-  choose({ fans: [...kept, ...change(own)].map((g) => `${g.header}|${g.count}|${g.place}|${g.lights ? 1 : 0}`).join(";") });
+  choose({ fans: [...kept, ...change(own)].map((g) => `${g.header}|${g.count}|${g.place}|${g.lights ? g.colour || 1 : 0}${g.flow ? `|${g.flow}` : ""}`).join(";") });
 }
 function addFan(header, place, step) {
   const s = samples.at(-1), all = fanGroups(s), own = all.filter((g) => g.header === header), here = own.find((g) => wallOf(g) === place);
@@ -508,7 +625,7 @@ function addFan(header, place, step) {
   setFans(header, (groups) => {
     const g = groups.find((x) => wallOf(x) === place);
     if (g) g.count = Math.min(g.count + step, 12);
-    else groups.push({ header, place, count: 1, lights: groups[0]?.lights ?? meta.config.lights !== "off" });
+    else groups.push({ header, place, count: 1, lights: groups[0]?.lights ?? meta.config.lights !== "off", colour: groups[0]?.colour });
     return groups.filter((x) => x.count > 0);
   });
 }
@@ -525,7 +642,7 @@ function renderBuilder(s) {
   const own = groups.filter((g) => g.header === scene.header), pump = own.some((g) => g.place === "pump"), count = countFans(own);
   const lights = config.lights === "off" ? "off" : config.lights ? "#" : "";
   // While a colour is being chosen nothing here changes, or its window would close.
-  const now = JSON.stringify([{ ...config, lights }, scene.header, headers, own.map((g) => g.count), room, builderSay]);
+  const now = JSON.stringify([{ ...config, lights, fans: config.fans?.replace(/#[\da-f]{6}/gi, "#") }, scene.header, headers, own.map((g) => g.count), room, builderSay]);
   if (now === builderDrawn) return;
   builderDrawn = now;
   const focused = document.activeElement?.closest?.("#builder") && document.activeElement.dataset.act, top = builder.scrollTop;
@@ -543,27 +660,45 @@ function renderBuilder(s) {
     return el("option", { value: header, selected: header === scene.header }, `${header || L("Sin conector", "No header")}${rpm ? `, ${nf0.format(rpm)} RPM` : ""}${g.some((x) => x.place === "pump") ? L(", la bomba", ", the pump") : n ? ` (${n})` : ""}`);
   })), "header");
   select.addEventListener("change", () => { scene.header = select.value; builderSay = ""; renderBuilder(samples.at(-1)); animate(); });
+  /** Which way the ones of a wall blow. */
+  const turnAround = (place, name) => {
+    const here = own.find((g) => wallOf(g) === place), out = flowOf(here) === "out", other = out ? "in" : "out";
+    const b = button(`flow-${place}`, `${name}: ${out ? L("saca aire. Darlo vuelta", "takes air out. Turn it around") : L("mete aire. Darlo vuelta", "brings air in. Turn it around")}`, out ? L("Saca aire", "Takes air out") : L("Mete aire", "Brings air in"), false,
+      () => setFans(scene.header, (list) => list.map((g) => wallOf(g) === place ? { ...g, flow: other === Pc3d.usualFlow(place) ? "" : other } : g)));
+    b.className = "flow";
+    b.dataset.way = out ? "out" : "in";
+    return b;
+  };
   const places = Object.keys(room).map((place) => {
     const mine = own.filter((g) => g.place !== "pump" && wallOf(g) === place).reduce((sum, g) => sum + g.count, 0), name = capital(WHERE[place]);
     const total = groups.reduce((sum, g) => sum + (g.place !== "pump" && wallOf(g) === place ? g.count : 0), 0);
-    return el("div", { className: "step" }, el("span", {}, name, el("small", {}, L(`${Math.min(total, room[place])} de ${room[place]}`, `${Math.min(total, room[place])} of ${room[place]}`))),
+    return el("div", { className: "step" }, el("span", {}, name, el("small", {}, L(`${Math.min(total, room[place])} de ${room[place]}`, `${Math.min(total, room[place])} of ${room[place]}`), ...(mine && place !== "cooler" ? [turnAround(place, name)] : []))),
       button(`less-${place}`, `${L("Quitar", "Remove")}, ${name}`, "−", !mine, () => addFan(scene.header, place, -1)), el("b", {}, String(mine)),
       button(`more-${place}`, `${L("Agregar", "Add")}, ${name}`, "+", total >= room[place], () => addFan(scene.header, place, 1)));
   });
   const colour = act(el("input", { type: "color", value: lights === "#" ? config.lights : "#2fa8ff", ariaLabel: L("Color de las luces", "Colour of the lights") }), "colour");
   colour.addEventListener("input", () => choose({ lights: colour.value }));
+  // The lights of this header: as the rest of the PC, or in a colour of their own.
+  const lit = own.some(isLit), tinted = own.find((g) => g.colour)?.colour, tint = act(el("input", { type: "color", value: tinted || "#2fa8ff", ariaLabel: L("Color de las luces de este conector", "Colour of the lights of this header") }), "own-colour");
+  const dye = (value) => setFans(scene.header, (list) => list.map((g) => ({ ...g, colour: value })));
+  tint.addEventListener("input", () => dye(tint.value));
+  const cards = meta.gpus.length;
   builder.replaceChildren(
-    pick("case", L("Gabinete", "Case"), [["", "Mid tower"], ["full", "Full tower"], ["dual", L("Pecera", "Fish tank")]], config.case),
-    pick("board", L("Placa madre", "Motherboard"), [["itx", "Mini-ITX"], ["matx", "Micro-ATX"], ["atx", "ATX"]], boardSize()),
+    pick("case", L("Gabinete", "Case"), [["", "Mid tower"], ["full", "Full tower"], ["dual", L("Pecera", "Fish tank")], ["mini", L("Chico", "Small")]], config.case),
+    ...(box === "mini" ? [el("p", { className: "aside" }, L("En el chico entra una placa madre Mini-ITX y una sola placa de video, acostada.", "In the small one there is room for a Mini-ITX motherboard and a single video card, lying down."))] : [pick("board", L("Placa madre", "Motherboard"), [["itx", "Mini-ITX"], ["matx", "Micro-ATX"], ["atx", "ATX"]], boardSize())]),
     pick("cooler", L("Cooler del procesador", "Processor cooler"), [["", L("De aire", "Air")], ["water", L("Líquida", "Liquid")]], config.cooler),
-    ...(water ? [pick("radiator", L("Su radiador", "Its radiator"), Pc3d.places(box).map((place) => [place, place === "side" ? L("Costado", "Side") : capital(WHERE[place])]), Pc3d.placeIn(box, config.radiator || "top"))] : []),
+    ...(water ? [pick("radiator", L("Su radiador", "Its radiator"), Pc3d.radiators(box).map((place) => [place, place === "side" ? L("Costado", "Side") : capital(WHERE[place])]), Pc3d.radiatorIn(box, config.radiator || "top"))] : []),
+    ...(cards ? [pick("slots", L("Grosor de la placa de video", "Thickness of the video card"), [["2", L("2 ranuras", "2 slots")], ["", "3"], ["4", "4"]], config.slots)] : []),
+    ...(scene.layout.stands ? [pick("card", L("Posición de la placa de video", "Position of the video card"), [["", L("Acostada", "Lying down")], ["upright", L("Parada, mirando al vidrio", "Upright, facing the glass")]], config.card)] : []),
     el("fieldset", { className: "pick" }, el("legend", {}, L("Ventiladores", "Fans")),
       el("label", { className: "field" }, el("span", {}, L("Conector de la placa madre", "Header of the motherboard")), select),
       ...(water || pump ? [check("pump", L("Ahí va la bomba, no ventiladores", "The pump is there, not fans"), pump, (on) => setFans(scene.header, () => [{ header: scene.header, count: 1, place: on ? "pump" : "front", lights: false }]))] : []),
-      ...(pump ? [] : places), ...(count ? [check("lit", L("Tienen luces", "They have lights"), own.some(isLit), (on) => setFans(scene.header, (list) => list.map((g) => ({ ...g, lights: on }))))] : [])),
+      ...(pump ? [] : places), ...(count ? [check("lit", L("Tienen luces", "They have lights"), lit, (on) => setFans(scene.header, (list) => list.map((g) => ({ ...g, lights: on })))),
+        ...(lit ? [el("div", { className: "check" }, check("own", L("De un color propio", "In a colour of their own"), !!tinted, (on) => dye(on ? tint.value : "")), ...(tinted ? [tint] : []))] : [])] : [])),
     pick("skin", L("Color del gabinete", "Colour of the case"), [["", L("Negro", "Black")], ["white", L("Blanco", "White")]], config.skin),
     pick("lights", L("Luces", "Lights"), [["", L("Arcoíris", "Rainbow")], ["#", L("Un color", "One colour")], ["off", L("Apagadas", "Off")]], lights),
     ...(lights === "#" ? [el("label", { className: "check" }, colour, L("Elegir el color", "Choose the colour"))] : []),
+    check("strips", L("Tiras de luces en los bordes del vidrio", "Light strips along the edges of the glass"), config.strips === "on", (on) => choose({ strips: on ? "on" : "" })),
   );
   const { missing } = scene.layout;
   setText($("builder-say"), builderSay || (missing ? L(`${missing} no entran en este gabinete: no se dibujan, pero se cuentan.`, `${missing} do not fit in this case: they are not drawn, but they count.`)
@@ -573,6 +708,7 @@ function renderBuilder(s) {
 }
 function openBuilder(open) {
   if (!scene.layout || !samples.length) return;
+  if (scene.photo) openPhoto(false);
   scene.building = open;
   builderSay = builderDrawn = "";
   view.classList.toggle("building", open);
@@ -581,7 +717,7 @@ function openBuilder(open) {
   $("plan-apart").disabled = open;
   $("builder-box").hidden = !open;
   point(null);
-  if (open) takeApart(false);
+  if (open) { approach(null); takeApart(false); }
   render();
 }
 $("plan-build").addEventListener("click", () => openBuilder(!scene.building));

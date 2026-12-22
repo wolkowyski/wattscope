@@ -197,6 +197,23 @@
             <div class="builder" id="builder"></div>
             <p id="builder-say" role="status"></p>
           </div>
+          <div class="photo-frame" id="frame" hidden><p></p></div>
+          <div class="photo-box" id="photo-box" role="group" aria-label="Foto de la PC" data-en-aria-label="Photo of the PC" hidden>
+            <fieldset class="choice"><legend class="sr" data-en="Shape">Forma</legend>
+              <label><input type="radio" name="shape" value="wide" checked><span data-en="Wide">Ancha</span></label>
+              <label><input type="radio" name="shape" value="square"><span data-en="Square">Cuadrada</span></label>
+              <label><input type="radio" name="shape" value="tall"><span data-en="Tall">Alta</span></label>
+            </fieldset>
+            <fieldset class="choice"><legend class="sr" data-en="Background">Fondo</legend>
+              <label><input type="radio" name="back" value="relief" checked><span data-en="Relief">Relieve</span></label>
+              <label><input type="radio" name="back" value="plain"><span data-en="Plain">Liso</span></label>
+              <label><input type="radio" name="back" value="none"><span data-en="None">Sin fondo</span></label>
+            </fieldset>
+            <label class="check"><input type="checkbox" name="named" checked><span data-en="With its name">Con su nombre</span></label>
+            <button type="button" id="photo-save" data-en="Save">Guardar</button>
+            <button type="button" id="photo-copy" data-en="Copy">Copiar</button>
+            <p id="photo-say" role="status"></p>
+          </div>
           <div class="tip" id="plan-tip"></div>
         </div>
         <div class="block">
@@ -213,8 +230,10 @@
           <div class="moves">
             <button type="button" id="plan-build" class="only-pc" aria-pressed="false" data-en="Build">Armar</button>
             <button type="button" id="plan-apart" aria-pressed="false" data-en="Take apart">Separar</button>
-            <button type="button" id="plan-near" class="near" aria-label="Acercar" data-en-aria-label="Closer" title="Acercar" data-en-title="Closer">+</button>
-            <button type="button" id="plan-far" class="near" aria-label="Alejar" data-en-aria-label="Farther" title="Alejar" data-en-title="Farther">−</button>
+            <button type="button" id="plan-air" aria-pressed="false" data-en="Air">Aire</button>
+            <button type="button" id="plan-photo" aria-pressed="false" data-en="Photo">Foto</button>
+            <span class="zoom"><button type="button" id="plan-near" class="near" aria-label="Acercar" data-en-aria-label="Closer" title="Acercar" data-en-title="Closer">+</button>
+              <button type="button" id="plan-far" class="near" aria-label="Alejar" data-en-aria-label="Farther" title="Alejar" data-en-title="Farther">−</button></span>
             <button type="button" id="plan-home" disabled data-en="First view">Vista inicial</button>
           </div>
           <p class="note" id="plan-note"></p>

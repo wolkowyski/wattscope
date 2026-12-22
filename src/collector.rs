@@ -277,7 +277,12 @@ impl Sensors {
             None => Part::Unknown,
         };
         let board = match cpu_part.range() {
-            Some(cpu) if desktop => Part::Estimated(estimate::motherboard(cpu.lo)),
+            Some(cpu) if desktop => {
+                let own = estimate::motherboard(cpu.lo);
+                // The strips hang from it.
+                let strips = config.has_strips().then_some(estimate::STRIPS);
+                Part::Estimated(strips.map_or(own, |s| own + s))
+            }
             _ => Part::Unknown,
         };
         let each_disk = self.disks.iter().zip(&busy);

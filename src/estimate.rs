@@ -98,6 +98,10 @@ const PUMP: Range = Range::new(1.0, 4.5);
 /// The lights of a fan: from a dim colour to its declared maximum, all in white.
 const LIGHTS: Range = Range::new(0.2, 2.5);
 
+/// Two light strips along the glass, 0.8 m in all: from a dim colour to the 12 W per metre that the
+/// ones with the most LEDs declare. One with 30 per metre was measured at 4.1 W, all in white.
+pub const STRIPS: Range = Range::new(0.3, 9.6);
+
 /// Fans and pump. `seen` has the name and RPM of each header of the motherboard that HWiNFO sees
 /// spinning; `groups` is what the user said about them, because several fans can hang from the
 /// same header. None if nobody knows anything about them.
@@ -187,6 +191,8 @@ mod tests {
             count,
             place,
             lights,
+            colour: None,
+            out: None,
         };
         let seen = [("CPU".to_string(), 1000.0), ("System 1".into(), 1000.0)];
         assert_eq!(cooling(&[], &[], false), None);

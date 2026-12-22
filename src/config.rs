@@ -65,29 +65,59 @@ pub struct FanGroup {
     pub count: u8,
     pub place: Place,
     pub lights: bool,
+    /// Their own colour, like #2fa8ff. Without it, the one of the whole PC. This and the next one
+    /// are only for the drawing.
+    pub colour: Option<String>,
+    /// Whether they blow the air out of the case. Without it, the usual one for that wall.
+    pub out: Option<bool>,
 }
 
 impl FanGroup {
     const MAX_COUNT: u8 = 12;
 
-    /// `header|count|place|lights`
+    const FLOWS: [(&'static str, bool); 2] = [("in", false), ("out", true)];
+
+    /// `header|count|place|lights|flow`, where the lights are 0, 1 or a colour, and the last one
+    /// may be missing.
     fn parse(text: &str) -> Option<Self> {
         let mut fields = text.split('|');
         let group = Self {
             header: fields.next()?.into(),
             count: fields.next()?.parse().ok()?,
             place: pick(&Place::ALL, fields.next()?)?,
-            lights: fields.next()? == "1",
+            ..Self::lit(fields.next()?)?
         };
+        let out = match fields.next() {
+            Some(flow) => Some(pick(&Self::FLOWS, flow)?),
+            None => None,
+        };
+        let group = Self { out, ..group };
         (1..=Self::MAX_COUNT)
             .contains(&group.count)
             .then_some(group)
     }
 
+    /// A group that only has its lights.
+    fn lit(lights: &str) -> Option<Self> {
+        let colour = is_colour(lights).then(|| lights.to_string());
+        let known = colour.is_some() || lights == "0" || lights == "1";
+        known.then(|| Self {
+            header: String::new(),
+            count: 0,
+            place: Place::Front,
+            lights: lights != "0",
+            colour,
+            out: None,
+        })
+    }
+
     fn text(&self) -> String {
         let place = id_of(&Place::ALL, self.place);
-        let lights = u8::from(self.lights);
-        format!("{}|{}|{place}|{lights}", self.header, self.count)
+        let plain = if self.lights { "1" } else { "0" };
+        let lights = self.colour.as_deref().unwrap_or(plain);
+        let out = self.out.map(|out| format!("|{}", id_of(&Self::FLOWS, out)));
+        let (header, count, out) = (&self.header, self.count, out.unwrap_or_default());
+        format!("{header}|{count}|{place}|{lights}{out}")
     }
 
     /// The separators of the settings file cannot be part of a name.
@@ -106,13 +136,17 @@ impl FanGroup {
 }
 
 /// What only the drawing of the PC uses, with the answers there are. Blank is the usual one: a mid
-/// tower, the motherboard that its name suggests, a black case and lights of every colour.
-const LOOKS: [(&str, &[&str]); 5] = [
+/// tower, the motherboard that its name suggests, a black case, lights of every colour only in the
+/// fans, and a video card of three slots lying down.
+const LOOKS: [(&str, &[&str]); 8] = [
     ("radiator", &["top", "side", "front", "bottom", "rear"]),
-    ("case", &["full", "dual"]),
+    ("case", &["full", "dual", "mini"]),
     ("board", &["atx", "matx", "itx"]),
     ("skin", &["white"]),
     ("lights", &[LIGHTS_OFF]), // or a colour, like #2fa8ff
+    ("slots", &["2", "4"]),    // that the video card takes; blank, 3
+    ("card", &["upright"]),
+    ("strips", &[ON]),
 ];
 const LIGHTS_OFF: &str = "off";
 
@@ -309,10 +343,23 @@ impl Config {
 
     /// The fans as they are now: with the lights of the PC off, none of them has any.
     pub fn lit_fans(&self) -> Vec<FanGroup> {
-        let off = self.looks.iter().any(|look| look == LIGHTS_OFF);
         let mut fans = self.fans.clone();
-        fans.iter_mut().for_each(|g| g.lights &= !off);
+        fans.iter_mut().for_each(|g| g.lights &= !self.is_dark());
         fans
+    }
+
+    /// There are light strips along the edges of the case, and they are on.
+    pub fn has_strips(&self) -> bool {
+        self.look("strips") == ON && !self.is_dark()
+    }
+
+    fn is_dark(&self) -> bool {
+        self.look("lights") == LIGHTS_OFF
+    }
+
+    fn look(&self, name: &str) -> &str {
+        let i = LOOKS.iter().position(|(known, _)| *known == name);
+        i.map_or("", |i| &self.looks[i])
     }
 
     /// Time between two readings.
@@ -455,11 +502,11 @@ mod tests {
     #[test]
     fn what_is_saved_reads_back_the_same() {
         let text = "psu=platinum\npsu_w=850\ngpu_w=\nplug=tasmota\nplug_ip=192.168.0.50\n\
-                    cooler=water\nfans=System 1|3|top|1;System 1|2|rear|1;|6|side|0\n\
+                    cooler=water\nfans=System 1|3|top|1;System 1|2|rear|#2fa8ff|in;|6|side|0|out\n\
                     every=5\nlang=en\ntariff=112.5\nold_tariffs=2026-10-01|80;2026-12-01|98.5\ncurrency=ARS\n\
                     programs=on\nauto=cs2.exe|game two.exe\nhot_cpu=90\nhot_gpu=84.5\nwarn_alone=60\nwarn_resting=on\nbudget=12000\n\
                     window=own\ntray=icon\nphone=abcdefgh23456789\n\
-                    radiator=side\ncase=dual\nboard=matx\nskin=white\nlights=#2fa8ff\n";
+                    radiator=side\ncase=dual\nboard=matx\nskin=white\nlights=#2fa8ff\nslots=4\ncard=upright\nstrips=on\n";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.text(), text);
         assert!(
@@ -471,7 +518,7 @@ mod tests {
             "psu=\npsu_w=\ngpu_w=\nplug=\nplug_ip=\n\
              cooler=\nfans=\nevery=1\nlang=\ntariff=\nold_tariffs=\ncurrency=\n\
              programs=\nauto=\nhot_cpu=\nhot_gpu=\nwarn_alone=\nwarn_resting=\nbudget=\nwindow=\ntray=\nphone=\n\
-             radiator=\ncase=\nboard=\nskin=\nlights=\n"
+             radiator=\ncase=\nboard=\nskin=\nlights=\nslots=\ncard=\nstrips=\n"
         );
     }
 
@@ -480,6 +527,8 @@ mod tests {
         let lit = |text: &str| Config::parse(text).unwrap().lit_fans()[0].lights;
         assert!(lit("fans=CPU|2|top|1") && lit("fans=CPU|2|top|1\nlights=#2fa8ff"));
         assert!(!lit("fans=CPU|2|top|1\nlights=off"));
+        let strips = |text: &str| Config::parse(text).unwrap().has_strips();
+        assert!(strips("strips=on") && !strips("strips=on\nlights=off") && !strips(""));
     }
 
     #[test]
@@ -562,8 +611,11 @@ cooler=water"
             "plug=shelly2\nplug_ip=8.8.8.8", // outside the local network
             "fans=CPU|0|top|0",
             "fans=CPU|2|attic|0",
+            "fans=CPU|2|top|blue",
+            "fans=CPU|2|top|1|up",
             "every=0",
             "case=attic",
+            "slots=9",
             "lights=blue",
             "lights=#12345",
             "tariff=-1",
