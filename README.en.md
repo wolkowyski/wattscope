@@ -6,11 +6,13 @@ Shows how much electricity your Windows PC uses right now: what each part draws,
 
 **[See the demo in your browser](https://wolkowyski.github.io/wattscope/)**, with recorded readings and nothing to install.
 
-![Live diagram: from the outlet to the power supply, and from there to each part, with the watts of each one](docs/img/flow.png)
+![Live diagram: from the outlet to the power supply, and from there to each part, with the measured watts](docs/img/en/flow.webp)
 
-![The PC in 3D over a relief map, with what each part uses](docs/img/parts.png)
+![The PC in 3D over a relief map, with what each part uses](docs/img/en/parts.webp)
 
-![The history of a month, with sample data: what each part used every day and what it cost](docs/img/history.png)
+![The history of a month, with sample data: what each part used every day and what it cost](docs/img/en/history.webp)
+
+![The card of the PC: its parts, what it measures at rest, on average and at its highest, and what it uses in a month](docs/img/en/card.webp)
 
 ## How to use it
 
@@ -21,7 +23,7 @@ It needs 64-bit Windows 11. It does not ask for administrator rights or install 
 3. The page opens and an icon with the current watts stays next to the clock. From there you can open it again, begin a session, choose whether it starts with Windows, and close it.
 4. The first time, a welcome tells where each figure comes from, teaches how to set up HWiNFO and takes you to what Windows does not know: the supply, the case, the price of electricity and the phone. All of it can be skipped.
 
-![The welcome: what the PC uses at that moment, beside the drawing that comes apart later](docs/img/welcome.png)
+![The welcome: what the PC uses at that moment, beside the drawing that comes apart later](docs/img/en/welcome.webp)
 
 To update, just open the new file: it closes the old one and carries on with your settings and your history.
 
@@ -43,31 +45,47 @@ To update, just open the new file: it closes the old one and carries on with you
 | Laptop | Unplugged, measured: what the battery delivers. Plugged in, estimated with what it learned from it | How much charge is left, how fast it charges and what the charger loses |
 | Total at the outlet | Measured with a smart plug; otherwise estimated | Cost, history, sessions and the highest reading of each part |
 
-The PC is shown in 3D: you can turn it, take it apart and colour it by power, temperature or usage. The **Real** view has studio lights, and the screen of the cooler shows the temperature of the processor. The relief behind it shows the same: the higher the hill, the more that part uses. The parts are yours. What Windows does not report is chosen with **Build**: the case (mid tower, full tower, fish tank or small), the size of the motherboard, the cooler, the thickness and position of the video card, the lights, and where each fan goes and which way it blows. If you type the model of the case, the drawing takes its shape. **Air** draws where it goes, **Desk** puts your monitors beside it and **Photo** saves the PC as an image. Laptops, mini PCs and all-in-ones have a drawing of their own.
+The PC is shown in 3D: you can turn it, take it apart and colour it by power, temperature or usage. The **Real** view has studio lights, and the screen of the cooler shows the temperature of the processor. The relief behind it shows the same: the higher the hill, the more that part uses. The parts are yours. What Windows does not report is chosen with **Build**: the case (mid tower, full tower, fish tank or small), the size of the motherboard, the cooler, the thickness and position of the video card, the lights, and where each fan goes and which way it blows. If you type the model of the case, the drawing takes its shape and, for 74 of the best known ones, the measurements that its maker gives. You can fill in the length of the video card too. **Air** draws where it goes, **Desk** puts your monitors beside it and **Photo** saves the PC as an image. Laptops, mini PCs and all-in-ones have a drawing of their own.
 
-![The air of the PC: it comes in at the side and the bottom, warms up and goes out at the top and the rear](docs/img/air.webp)
+![The air of the PC: it comes in at the sides and the bottom, warms up and goes out at the top and the rear](docs/img/air.webp)
 
-The page has three parts: **Now**, with the live consumption; **History**, with what each day, week, month and year used; and **Your PC**, with the settings in groups. The live chart goes from the last 5 minutes to the last 24 hours, with the temperatures below, and dragging over it tells what that while used.
+![Building the PC: the case, the cooler and the fans of each header, with the free places in sight](docs/img/en/build.webp)
 
-The history keeps what is measured apart from what is estimated at the outlet, and shows the cost of both. It also tells which part of the PC used it, at what hours you use it most, how long it was on with nobody using it, how the month will end and what all of that is equal to. Any period can be printed or downloaded for Excel. If the price of electricity changes, what came before keeps the one it had, and there can be hours with another price.
+When the power of a part jumps, a pulse runs along its cable and the part lights up.
 
-**What changed** compares each period with the one before: whether it was on for longer or it worked harder, and which part explains it. **When you use it** shows each day as a strip, with the times it slept and the power cuts, and beside it the hours of a usual week that use the most. The strips come from the log of Windows, so they include weeks before wattscope was installed. On a laptop that is plugged in, the total is estimated with what the battery taught while you used it unplugged: ten minutes are enough.
+The page has three parts: **Now**, with the live consumption; **History**, with what each day, week, month and year used; and **Your PC**, with the settings in groups.
+
+In **Measuring**, each figure tells what measures it or how it is estimated, its margin and what would make it better. What wattscope itself uses is there too. A search finds any setting.
+
+![Your PC: the search, the menu with how each group is and, in Measuring, how good each figure is](docs/img/en/settings.webp)
+
+The live chart goes from the last 5 minutes to the last 24 hours, with the temperatures below, and dragging over it tells what that while used. The sensors are read every 1 to 10 seconds, as you choose. The page and the icon are in Spanish and in English, and the cost is worked out in the currency you choose.
+
+The history keeps what is measured apart from what is estimated at the outlet, and shows the cost of both. It also tells which part of the PC used it, at what hours you use it most, how long it was on with nobody using it, how the month will end and what all of that is equal to. If the price of electricity changes, what came before keeps the one it had. Any period can be printed or downloaded for Excel.
+
+**What changed** compares each period with the one before: whether it was on for longer or it worked harder, and which part explains it. **When you use it** shows each day as a strip, with the times it slept and the power cuts, and beside it the hours of a usual week that use the most. The strips come from the log of Windows, so they include weeks before wattscope was installed.
+
+![What changed against the month before and when the PC was on, with sample data](docs/img/en/when.webp)
 
 **Before and after** tells whether a change was worth it. Write down “Changed the thermal paste”, and wattscope puts the days before it beside the ones after: consumption, cost, hours on and temperatures. These are compared **with the same work** too, only with the hours when the part used almost the same watts, so that playing more does not look like running hotter. The same figures put any two periods side by side.
 
-In **Your PC**, **Measuring** tells for each figure what measures it or how it is estimated, its margin and what would make it better, and also what wattscope itself uses. A search finds any setting.
+![Before and after changing the thermal paste, with sample data: the processor ran cooler with the same work](docs/img/en/before.webp)
+
+If your bill charges by the hour or in steps, so does the price here. On a laptop that is plugged in, the total is estimated with what the battery taught while you used it unplugged: ten minutes are enough.
 
 ### Which program used it
 
 If you turn it on, wattscope estimates how much each program made the CPU and the GPU use, in front or behind: how long it worked, average, highest, energy and cost. No sensor measures the watts of a program, so they always come with ≈. Apart from that it shows what the whole PC used while each one was the window in use, which is measured. **Now** tells who makes it work at that moment. It is off by default: it only keeps the name of the program, never the title of its window, and it does not leave your PC.
 
-![What each program used, with sample data](docs/img/programs.png)
+![What each program used, with sample data](docs/img/en/programs.webp)
 
 With it, a **session** can begin by itself when a game opens and end when it closes. You can also start them by hand, and two sessions are compared part by part: for example, the same game before and after changing its graphics settings.
 
 ### Guided test
 
 In **Your PC**, the test makes the PC work in stages and measures each one: at rest, the processor at full work, the video card at full work and both together. It tells its real highest, whether the supply has room to spare and whether the cooling copes. A button stops it, and it stops by itself at the temperature you choose, even if you close the page.
+
+![The result of the guided test on the PC where wattscope is made](docs/img/en/trial.webp)
 
 ### Tell me when it is done
 
@@ -78,13 +96,14 @@ For a render, a build or anything long that keeps the PC working. Turn it on in 
 - **Next to the clock:** the icon shows the watts, and what today adds up to when you point at it.
 - **Small window:** it stays over the others. It needs Chrome, Edge or Brave.
 - **Full screen:** for a second monitor or an old phone.
-- **OBS:** add a “Browser” source with `http://127.0.0.1:8787/#obs`, 900 × 90, with a transparent background.
+- **OBS:** add a “Browser” source with `http://127.0.0.1:8787/#obs`, 900 × 90. The background is transparent, and **Your PC** has what it shows.
 - **A window of its own:** with a browser based on Chromium it opens without tabs, like any program.
-- **A card of your PC:** an image with its parts, what it measures at rest, on average and at its highest, and what it uses in a month.
 
 ### As you like it
 
-Four inks (the usual one, blueprint, sepia and high contrast), light and dark; bigger letters; colours for colour blindness; more or less relief, still or moving, and which sections show and in which order.
+Four inks (the usual one, blueprint, sepia and high contrast), light and dark; bigger letters; colours for colour blindness; more or less relief, still or moving, and which sections show and in which order. Each browser keeps its own.
+
+![The same page as a blueprint, coloured by power](docs/img/en/blueprint.webp)
 
 ### Warnings
 
@@ -94,14 +113,76 @@ In **Your PC** you choose the ones you want: high temperature, PC left on with n
 
 In **Your PC**, *On your phone* turns on the access from a phone, which is off by default. Scan a code and you get a view made for the hand: first the watts, the cost and the temperatures, and the drawings when you open them. It uses around 1 MB per hour. From there you can only look, unless you let it handle the sessions or put the PC to sleep. They are two separate permissions, both off by default. If the PC turns off, goes to sleep or loses its power, the phone says so and when it was, instead of staying with the last figure.
 
-- **At home:** the phone has to be on the same wifi. The data is not encrypted: somebody who is already in your network could see it. The firewall of Windows blocks new programs, sometimes without a word: if that happens, the page says so and has a button to give it permission. It is the only thing that asks for administrator rights, once, and the permission is only for wattscope and for your network.
-- **Away from home:** with [Tailscale](https://tailscale.com/download) on the PC and the phone, signed in to the same account. It is a service of another company, free for personal use, that joins them in a private, encrypted network. No ports to open, and the PC is not published on the internet.
+![The page on a phone: the big figures first, and the PC in 3D when you open it](docs/img/en/phone.webp)
 
-**If you have several PCs**, you can see them all together: turn on the phone access in each one, copy its link, and paste it in **Your PC** → *Phone and screens*.
+- **At home:** the phone has to be on the same wifi. The data is not encrypted: somebody who is already in your network could see it. The firewall of Windows blocks new programs, sometimes without a word: if that happens, the page says so and has a button to give it permission. It is the only thing that asks for administrator rights, once, and the permission is only for wattscope and for your network.
+- **Away from home:** with [Tailscale](https://tailscale.com/download) on the PC and the phone, signed in to the same account. It is a service of another company, free for personal use, that joins them in a private, encrypted network. No ports to open, and the PC is not published on the internet. It also works at home, if you want it encrypted there.
+
+**Each device has a key of its own.** The code that you scan lets a single one in: then there is another code, and Windows tells you who came in. The page shows the ones that may come in, which ones are looking and whether they are encrypted. You can give each one a name, or remove it without touching the others.
+
+**If you have several PCs**, you can see them all together: turn on the phone access in each one, copy its link, which works once, and paste it in **Your PC** → *Phone and screens*. You get the watts, the temperatures and what each one used today, and the sum.
 
 ## Open data
 
-`http://127.0.0.1:8787/now.json` gives the latest reading to any program on the PC: `watts` measured, `outlet` from least to most, `cpu`, `gpu` and `ram` with their watts and degrees, and `today` and `month` in watt-hours with their cost. From another device of the house, like Home Assistant, it is at port 8797 with the header `Cookie: wattscope=KEY`, where the key is the one that *On your phone* shows, without the dashes. The [Spanish version](README.md#datos-abiertos) has examples.
+`http://127.0.0.1:8787/now.json` gives the latest reading to any program on the PC:
+
+```json
+{"time":1797976548,"watts":183.6,"outlet":[214.6,282.8],
+ "cpu":{"watts":58.8,"measured":true,"celsius":57},
+ "gpu":{"watts":121.2,"measured":true,"celsius":51},
+ "ram":{"watts":3.6,"measured":true,"celsius":49},
+ "today":{"wh":[1703.9,2063.1],"cost":[506.05,612.75]},
+ "month":{"wh":[1936.6,2295.9],"cost":[575.18,681.88]},"currency":"ARS"}
+```
+
+| Field | What it is |
+|---|---|
+| `time` | When it was read, in Unix seconds |
+| `watts` | What is measured: the smart plug if there is one, and otherwise the sum of the sensors |
+| `outlet` | The least and the most that comes from the outlet |
+| `cpu`, `gpu`, `ram` | Watts, whether they are measured or estimated (`measured`) and degrees. `null` means that it is not known |
+| `today`, `month` | The least and the most at the outlet, in watt-hours, and their cost. Without a price, `cost` is `null` |
+
+From PowerShell:
+
+```powershell
+(Invoke-RestMethod http://127.0.0.1:8787/now.json).watts
+```
+
+In **Rainmeter**, with WebParser:
+
+```ini
+[Watts]
+Measure=WebParser
+URL=http://127.0.0.1:8787/now.json
+RegExp=(?siU)"watts":([\d.]+),
+StringIndex=1
+UpdateRate=2
+```
+
+From another device of the house, like **Home Assistant**, it comes in through the door of the phones. Turn it on in **Your PC**, and change the code that it shows (without the dashes), only once, for a key of its own:
+
+```powershell
+curl.exe -si -d "THE_CODE" http://192.168.0.10:8797/pair
+```
+
+The key is what follows `wattscope=` in the answer. It does not expire, and it has to be kept like a password. The list in **Your PC** shows it as “Another device”: give it a name there, or remove it.
+
+```yaml
+rest:
+  - resource: http://192.168.0.10:8797/now.json
+    headers:
+      Cookie: wattscope=THE_KEY
+    scan_interval: 10
+    sensor:
+      - name: "PC"
+        value_template: "{{ value_json.watts }}"
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+```
+
+The ones of PowerShell have been tried; the ones of Rainmeter and Home Assistant follow their documentation and have not been tried in those programs yet.
 
 ## Optional improvements
 
@@ -114,13 +195,68 @@ In **Your PC**, *On your phone* turns on the access from a phone, which is off b
 ## Privacy
 
 - No accounts and no telemetry. The only thing that goes out to the internet is the notice of new versions, and only if you turn it on: once a day it asks GitHub which one is the latest, without sending anything about your PC. It neither downloads nor installs anything.
-- The page can only be opened from the same PC, unless you turn on the access from a phone; that one needs a key, which can be changed or turned off at any time.
+- The page can only be opened from the same PC, unless you turn on the access from a phone. Then each device has its key, and you can take it back at any time. Another program on your own PC could read those keys, which are in `phones.txt`: they do not go in the backups.
 - The names of the programs are only kept if you turn it on, and phones do not see them, except for the one of a session that began by itself.
-- The settings, the history, the sessions, the programs and the tests are text files in `%LOCALAPPDATA%\wattscope`. In **Your PC**, *Your data* backs them up, restores them or deletes them.
+- The settings, the history, the sessions, the programs and the tests are text files in `%LOCALAPPDATA%\wattscope`. In **Your PC**, *Your data* backs them up, restores them or deletes them. The variable `WATTSCOPE_DATA` lets it use another folder.
 - To remove everything: untick *Start with Windows*, close it, and delete that folder and the program. If you gave it permission in the firewall, the rule is called `wattscope`.
+
+## Where it works
+
+| | Tested | Should work, not tested |
+|---|---|---|
+| Processor | Desktop AMD Ryzen; Intel Core i9-13980HX, by the report of somebody who has it | Other Intel and AMD that report their energy to Windows 11; the rest, estimated |
+| Video card | NVIDIA (RTX 3090 and laptop RTX 4080) | Other NVIDIA; AMD, by its driver; Intel, with the limit filled in by hand |
+| PC | Desktop | The total of a laptop, a mini PC or an all-in-one |
+| Memory | DDR5 with HWiNFO | DDR4 and older, estimated |
+| Smart plug | Simulator | Real Shelly and Tasmota |
+| Phone | iPhone 14 with Safari, over wifi | Android; away from home, with Tailscale |
+
+If you try it on another PC, tell it in an [issue](https://github.com/wolkowyski/wattscope/issues): that is how this table grows with real data.
+
+## Reporting a problem
+
+In **Your PC** → *Help*, the button *Copy technical report* puts together what your PC exposes, without serial numbers or personal data. Paste it in an [issue](https://github.com/wolkowyski/wattscope/issues). It is also useful if everything works on a PC other than the ones in [the tests](docs/RESEARCH.md).
 
 ## Development
 
-With [Rust](https://rustup.rs) installed: `cargo run --release`, and `cargo test` and `node --test web/ledger.test.js web/pc.test.js web/page.test.js` for the tests. The [architecture](docs/ARCHITECTURE.md) and the [measurements and sources](docs/RESEARCH.md) are documented in Spanish.
+With [Rust](https://rustup.rs) installed:
+
+```powershell
+cargo run --release
+```
+
+```powershell
+cargo test
+```
+
+```powershell
+node --test web/ledger.test.js web/pc.test.js web/page.test.js
+```
+
+```powershell
+node --test web/browser.test.js
+```
+
+The ones of the page use Node, without packages. They check the sums of the history, that no part of the drawing goes through another one (in every case, board and cooling) and that everything is in both languages. The last one opens the demo in the Chrome or the Edge that you have, without a window, and checks that every page works without mistakes, fits from a phone to a big monitor and can be read with every ink.
+
+`node scripts/pictures.js` takes the pictures of this file again, in both languages.
+
+The list of supplies comes from the [official export of 80 PLUS](https://www.clearesult.com/80plus/certified-psus/all-certified-psus). To update it, download it and run `py scripts/psu_list.py <file>`.
+
+`node demo/build.mjs target/demo` puts together the same page with some minutes recorded on the PC where it is made and a sample history, with nothing behind it: any file server shows it. The *Demo* workflow publishes it on GitHub Pages.
+
+`packaging/winget.ps1 -Version 0.14.0` writes and validates the winget manifests of a version that is already published.
+
+When a `v*` tag is pushed, GitHub builds the program, checks that it starts and publishes the version with what `CHANGELOG.md` says about it.
+
+### Who decides and what gets signed
+
+The program is not signed yet. GitHub Actions builds it from the code of each tag, and the notes of each version have its SHA-256. [wolkowyski](https://github.com/wolkowyski), who maintains the project, reviews the changes and approves each version.
+
+- [CHANGELOG.md](CHANGELOG.md): what is new in each version.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it is made and why.
+- [docs/RESEARCH.md](docs/RESEARCH.md): sources that were evaluated, measurements and what is still to be validated.
+
+These three are in Spanish.
 
 [MIT](LICENSE) license.

@@ -6,13 +6,13 @@ Muestra cuánta electricidad usa tu PC con Windows ahora mismo: qué consume cad
 
 **[Ver la demo en el navegador](https://wolkowyski.github.io/wattscope/)**, con lecturas grabadas y sin instalar nada.
 
-![Diagrama en vivo: del enchufe a la fuente y de ahí a cada componente, con los watts medidos](docs/img/flow.png)
+![Diagrama en vivo: del enchufe a la fuente y de ahí a cada componente, con los watts medidos](docs/img/es/flow.webp)
 
-![La PC en 3D sobre un mapa de relieve, con el consumo de cada parte señalado](docs/img/parts.png)
+![La PC en 3D sobre un mapa de relieve, con el consumo de cada parte señalado](docs/img/es/parts.webp)
 
-![El historial de un mes, con datos de ejemplo: lo que se llevó cada parte por día y lo que costó](docs/img/history.png)
+![El historial de un mes, con datos de ejemplo: lo que se llevó cada parte por día y lo que costó](docs/img/es/history.webp)
 
-![La tarjeta de la PC: sus partes, lo que mide en reposo, de promedio y a fondo, y lo que gasta en un mes](docs/img/card.png)
+![La tarjeta de la PC: sus partes, lo que mide en reposo, de promedio y a fondo, y lo que gasta en un mes](docs/img/es/card.webp)
 
 ## Cómo usarlo
 
@@ -23,7 +23,7 @@ Hace falta Windows 11 de 64 bits. No pide permisos de administrador ni instala d
 3. Se abre la página y queda un ícono al lado del reloj con los watts de ahora. Desde ahí se vuelve a abrir, se empieza una sesión, se elige si arranca con Windows y se cierra.
 4. La primera vez, una bienvenida cuenta de dónde sale cada dato, enseña a poner HWiNFO y te lleva a lo que Windows no sabe: la fuente, el gabinete, el precio de la luz y el celular. Todo se puede saltar.
 
-![La bienvenida: lo que usa la PC en ese momento, junto al dibujo que después se desarma](docs/img/welcome.png)
+![La bienvenida: lo que usa la PC en ese momento, junto al dibujo que después se desarma](docs/img/es/welcome.webp)
 
 Para actualizar alcanza con abrir el ejecutable nuevo: cierra el anterior y sigue con tu configuración y tu historial.
 
@@ -45,11 +45,11 @@ Para actualizar alcanza con abrir el ejecutable nuevo: cierra el anterior y sigu
 | Notebook | Desenchufada, medido: lo que entrega la batería. Enchufada, estimado con lo que aprendió de ella | Cuánta carga queda, a cuánto carga y cuánto se pierde en el cargador |
 | Total en el enchufe | Medido con un enchufe inteligente; si no, estimado | Costo, historial, sesiones y máximos de cada parte |
 
-La PC se ve en 3D: se gira, se separan sus piezas y se pinta por consumo, temperatura o uso. La vista **Real** tiene luz de estudio, y la pantalla del cooler muestra la temperatura del procesador. El relieve de atrás muestra lo mismo: cuanto más alta la montaña, más consume esa parte. Las partes son las tuyas. Lo que Windows no informa se elige con **Armar**: el gabinete (mid tower, full tower, pecera o chico), el tamaño de la placa madre, el cooler, el grosor y la posición de la placa de video, las luces, y dónde va y para dónde sopla cada ventilador. Si escribís el modelo del gabinete, el dibujo toma su forma. **Aire** dibuja por dónde pasa, **Escritorio** pone tus monitores al lado y **Foto** guarda la PC como imagen. Las notebooks, las mini PC y las todo en uno tienen su propio dibujo.
+La PC se ve en 3D: se gira, se separan sus piezas y se pinta por consumo, temperatura o uso. La vista **Real** tiene luz de estudio, y la pantalla del cooler muestra la temperatura del procesador. El relieve de atrás muestra lo mismo: cuanto más alta la montaña, más consume esa parte. Las partes son las tuyas. Lo que Windows no informa se elige con **Armar**: el gabinete (mid tower, full tower, pecera o chico), el tamaño de la placa madre, el cooler, el grosor y la posición de la placa de video, las luces, y dónde va y para dónde sopla cada ventilador. Si escribís el modelo del gabinete, el dibujo toma su forma y, en 74 de los más conocidos, las medidas que da el fabricante. El largo de la placa de video también se puede cargar. **Aire** dibuja por dónde pasa, **Escritorio** pone tus monitores al lado y **Foto** guarda la PC como imagen. Las notebooks, las mini PC y las todo en uno tienen su propio dibujo.
 
 ![El aire de la PC: entra por los costados y por abajo, se calienta y sale por arriba y por atrás](docs/img/air.webp)
 
-![Armar la PC: el gabinete, el cooler y los ventiladores de cada conector, con los lugares libres a la vista](docs/img/build.png)
+![Armar la PC: el gabinete, el cooler y los ventiladores de cada conector, con los lugares libres a la vista](docs/img/es/build.webp)
 
 Cuando el consumo de una parte sube de golpe, un pulso recorre su cable y la parte se ilumina.
 
@@ -57,7 +57,7 @@ La página tiene tres partes: **Ahora**, con el consumo en vivo; **Historial**, 
 
 En **Medición** cada dato cuenta quién lo mide o cómo se estima, con qué margen y qué lo mejoraría. Ahí también está lo que usa el propio wattscope. Un buscador encuentra cualquier ajuste.
 
-![Tu PC: el buscador, el menú con cómo está cada grupo y, en Medición, qué tan bueno es cada dato](docs/img/settings.png)
+![Tu PC: el buscador, el menú con cómo está cada grupo y, en Medición, qué tan bueno es cada dato](docs/img/es/settings.webp)
 
 El gráfico en vivo va de los últimos 5 minutos a las últimas 24 horas, con las temperaturas abajo; arrastrando sobre él se ve cuánto gastó ese rato. Los sensores se leen cada 1 a 10 segundos, a elección. La página y el ícono están en español y en inglés, y el costo se calcula en la moneda que elijas.
 
@@ -65,11 +65,11 @@ El historial guarda por separado lo medido y lo que se estima en el enchufe, y m
 
 **Qué cambió** compara cada período con el anterior: si estuvo más tiempo prendida o si trabajó más, y qué parte lo explica. **Cuándo la usás** muestra cada día en una tira, con las suspensiones y los cortes de luz, y al lado las horas de más consumo de una semana típica. Las tiras salen del registro de Windows, así que incluyen semanas anteriores a instalar wattscope.
 
-![Qué cambió contra el mes anterior y cuándo estuvo prendida la PC, con datos de ejemplo](docs/img/when.png)
+![Qué cambió contra el mes anterior y cuándo estuvo prendida la PC, con datos de ejemplo](docs/img/es/when.webp)
 
 **Antes y después** dice si un cambio sirvió. Anotás «Cambié la pasta térmica», y wattscope pone los días de antes al lado de los de después: consumo, costo, horas prendida y temperaturas. Estas también se comparan **a igual trabajo**, solo con las horas en que la parte usó casi los mismos watts, para que jugar más no parezca calentar más. Los mismos números sirven para poner dos períodos cualquiera uno al lado del otro.
 
-![Antes y después de cambiar la pasta térmica, con datos de ejemplo: el procesador quedó más frío a igual trabajo](docs/img/before.png)
+![Antes y después de cambiar la pasta térmica, con datos de ejemplo: el procesador quedó más frío a igual trabajo](docs/img/es/before.webp)
 
 Si tu boleta cobra distinto según la hora o por escalones, el precio también. En una notebook enchufada, el total se estima con lo que la batería enseñó mientras la usabas desenchufada: con diez minutos alcanza.
 
@@ -77,7 +77,7 @@ Si tu boleta cobra distinto según la hora o por escalones, el precio también. 
 
 Si lo activás, wattscope estima cuánto hizo gastar cada programa a la CPU y a la GPU, esté adelante o detrás: cuánto trabajó, promedio, máximo, energía y costo. Ningún sensor mide los watts de un programa, así que siempre van con ≈. Aparte muestra lo que gastó toda la PC mientras cada uno era la ventana en uso, que sí es medido. En **Ahora** se ve quién la hace trabajar en ese momento. Viene apagado: guarda solo el nombre del programa, nunca el título de la ventana, y no sale de tu PC.
 
-![Lo que gastó cada programa, con datos de ejemplo](docs/img/programs.png)
+![Lo que gastó cada programa, con datos de ejemplo](docs/img/es/programs.webp)
 
 Con eso una **sesión** puede empezar sola al abrir un juego y terminar al cerrarlo. También se empiezan a mano, y dos sesiones se comparan parte por parte: por ejemplo, el mismo juego antes y después de cambiar la calidad gráfica.
 
@@ -85,7 +85,7 @@ Con eso una **sesión** puede empezar sola al abrir un juego y terminar al cerra
 
 En **Tu PC**, la prueba hace trabajar a la PC por etapas y mide cada una: en reposo, el procesador a fondo, la placa de video a fondo y las dos juntas. Dice cuál es su máximo real, si a la fuente le sobra y si la refrigeración alcanza. Se para con un botón y se corta sola al llegar a la temperatura que elijas, aunque cierres la página.
 
-![Resultado de la prueba guiada en la PC de desarrollo](docs/img/trial.png)
+![Resultado de la prueba guiada en la PC de desarrollo](docs/img/es/trial.webp)
 
 ### Avisame cuando termine
 
@@ -103,7 +103,7 @@ Para un render, una compilación o cualquier cosa larga que haga trabajar a la P
 
 Cuatro tintas (la de siempre, cianotipo, sepia y alto contraste), en claro y en oscuro; letra más grande; colores para daltonismo; más o menos relieve, quieto o en movimiento, y qué secciones se ven y en qué orden. Cada navegador guarda las suyas.
 
-![La misma página en cianotipo, con la vista de consumo](docs/img/blueprint.png)
+![La misma página en cianotipo, con la vista de consumo](docs/img/es/blueprint.webp)
 
 ### Avisos
 
@@ -113,14 +113,14 @@ En **Tu PC** elegís cuáles querés: temperatura alta, PC prendida sin que nadi
 
 En **Tu PC**, *En tu celular* activa el acceso desde el teléfono, que viene apagado. Se escanea un código y aparece una vista pensada para la mano: primero los watts, el costo y las temperaturas, y los dibujos cuando los tocás. Usa alrededor de 1 MB por hora. Desde ahí se mira y nada más, salvo que le permitas manejar las sesiones o suspender la PC. Son dos permisos separados, y los dos vienen apagados. Si la PC se apaga, se suspende o se corta la luz, el celular lo dice y muestra a qué hora fue, en vez de quedarse con el último número.
 
-![La página en un celular: las cifras grandes primero, y la PC en 3D al abrirla](docs/img/phone.png)
+![La página en un celular: las cifras grandes primero, y la PC en 3D al abrirla](docs/img/es/phone.webp)
 
 - **En casa:** el teléfono tiene que estar en el mismo wifi. Los datos van sin cifrar: quien ya esté dentro de tu red podría verlos. El firewall de Windows bloquea a los programas nuevos, a veces sin avisar: si pasa, la página lo dice y tiene un botón para darle permiso. Es lo único que pide permisos de administrador, una sola vez, y el permiso vale solo para wattscope y para tu red.
 - **Fuera de casa:** con [Tailscale](https://tailscale.com/download) en la PC y en el teléfono, con la misma cuenta. Es un servicio de otra empresa, gratis para uso personal, que los une en una red privada y cifrada. No hay que abrir puertos ni publicar la PC en internet, y en tu casa también sirve si querés que vaya cifrado.
 
-La página muestra qué equipos están mirando, desde cuándo y si van cifrados.
+**Cada equipo tiene su propia clave.** El código que se escanea deja entrar a uno solo: después aparece otro, y Windows avisa quién entró. La página muestra los que pueden entrar, cuáles están mirando y si van cifrados. A cada uno le podés poner un nombre, o sacarlo sin tocar a los demás.
 
-**Si tenés varias PC**, se ven todas juntas: en cada una se activa el celular y se copia el enlace, y en **Tu PC** → *Celular y pantallas* se pega. Aparecen los watts, las temperaturas y lo que gastó hoy cada una, y la suma.
+**Si tenés varias PC**, se ven todas juntas: en cada una se activa el celular y se copia el enlace, que sirve una sola vez, y en **Tu PC** → *Celular y pantallas* se pega. Aparecen los watts, las temperaturas y lo que gastó hoy cada una, y la suma.
 
 ## Datos abiertos
 
@@ -160,7 +160,13 @@ StringIndex=1
 UpdateRate=2
 ```
 
-Desde otro equipo de la casa, como **Home Assistant**, se entra por la puerta del celular: hay que activarla en **Tu PC**, usar la dirección y la clave que muestra (sin los guiones), y tratar a esa clave como una contraseña.
+Desde otro equipo de la casa, como **Home Assistant**, se entra por la puerta del celular. Se activa en **Tu PC**, y el código que muestra (sin los guiones) se cambia una sola vez por una clave propia:
+
+```powershell
+curl.exe -si -d "EL_CODIGO" http://192.168.0.10:8797/pair
+```
+
+La clave es lo que sigue a `wattscope=` en la respuesta. No vence, y se trata como una contraseña. En la lista de **Tu PC** aparece como «Otro equipo»: ahí le ponés un nombre o la sacás.
 
 ```yaml
 rest:
@@ -176,7 +182,7 @@ rest:
         state_class: measurement
 ```
 
-El de PowerShell está probado; los de Rainmeter y Home Assistant siguen su documentación y todavía no se probaron en esos programas.
+Los de PowerShell están probados; los de Rainmeter y Home Assistant siguen su documentación y todavía no se probaron en esos programas.
 
 ## Mejoras opcionales
 
@@ -189,7 +195,7 @@ El de PowerShell está probado; los de Rainmeter y Home Assistant siguen su docu
 ## Privacidad
 
 - No hay cuentas ni telemetría. Lo único que sale a internet es el aviso de versión nueva, y solo si lo activás: una vez por día le pregunta a GitHub cuál es la última, sin mandar nada de tu PC. No descarga ni instala nada.
-- La página solo se puede abrir desde la misma PC, salvo que actives el acceso desde el celular; en ese caso hace falta una clave, que se puede cambiar o apagar en cualquier momento.
+- La página solo se puede abrir desde la misma PC, salvo que actives el acceso desde el celular; en ese caso cada equipo tiene su clave, y se le puede sacar en cualquier momento. Otro programa de tu misma PC podría leer esas claves, que están en `phones.txt`: no van en los respaldos.
 - Los nombres de los programas se guardan solo si lo activás, y el celular no los ve, salvo el de las sesiones que empiezan solas.
 - La configuración, el historial, las sesiones, los programas y las pruebas son archivos de texto en `%LOCALAPPDATA%\wattscope`. En **Tu PC**, *Tus datos* se pueden respaldar, restaurar o borrar. La variable `WATTSCOPE_DATA` permite usar otra carpeta.
 - Para borrar todo: destildá *Iniciar con Windows*, cerralo y eliminá esa carpeta y el ejecutable. Si le diste permiso en el firewall, la regla se llama `wattscope`.
@@ -227,13 +233,19 @@ cargo test
 node --test web/ledger.test.js web/pc.test.js web/page.test.js
 ```
 
-La última comprueba que en el dibujo de la PC ninguna pieza atraviese a otra, en todos los gabinetes, placas y refrigeraciones, y que la página tenga lo mismo en los dos idiomas. Usa Node, sin paquetes.
+```powershell
+node --test web/browser.test.js
+```
+
+Las de la página usan Node, sin paquetes. Comprueban las cuentas del historial, que en el dibujo de la PC ninguna pieza atraviese a otra (en todos los gabinetes, placas y refrigeraciones) y que todo esté en los dos idiomas. La última abre la demo en el Chrome o el Edge que tengas, sin ventana, y revisa que cada página ande sin errores, entre desde un celular hasta un monitor grande y se lea con todas las tintas.
+
+`node scripts/pictures.js` saca de nuevo las capturas de este archivo, en los dos idiomas.
 
 La lista de fuentes sale de la [exportación oficial de 80 PLUS](https://www.clearesult.com/80plus/certified-psus/all-certified-psus). Para actualizarla, descargala y corré `py scripts/psu_list.py <archivo>`.
 
 `node demo/build.mjs target/demo` arma la misma página con unos minutos grabados en la PC de desarrollo y un historial de ejemplo, sin nada detrás: cualquier servidor de archivos la muestra. El workflow *Demo* la publica en GitHub Pages.
 
-`packaging/winget.ps1 -Version 0.13.0` escribe y valida los manifiestos de winget de una versión ya publicada.
+`packaging/winget.ps1 -Version 0.14.0` escribe y valida los manifiestos de winget de una versión ya publicada.
 
 Al subir una etiqueta `v*`, GitHub compila el ejecutable, comprueba que arranque y publica la versión con lo que dice de ella `CHANGELOG.md`.
 
