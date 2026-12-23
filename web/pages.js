@@ -37,7 +37,7 @@ function goTo(section) {
     aimUntil = performance.now() + (meta ? 1500 : 5000);
   }
   // The first section of a group goes with its title and the menu.
-  if (pane && !section.previousElementSibling?.matches(".set, section")) { aim = null; scrollTo({ top: 0, behavior: "instant" }); }
+  if (pane?.querySelector("section") === section) { aim = null; scrollTo({ top: 0, behavior: "instant" }); }
   else section.scrollIntoView();
   if (meta) render();
 }
