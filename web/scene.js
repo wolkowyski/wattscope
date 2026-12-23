@@ -77,8 +77,9 @@ function areaOf({ w: W, h: H }) {
   if (scene.photo) { const { l, t, r, b } = frameOfPhoto({ w: W, h: H }), x = (r - l) * 0.08, y = (b - t) * 0.08; return [(l + x) / W, (t + y) / H, (r - x) / W, (b - y) / H]; }
   return narrow.matches ? [0.04, 0.05, 0.96, 0.95] : [(56 + 188 * TEXT) / W, 34 / H, 1 - (56 + 188 * TEXT) / W, 1 - 34 / H];
 }
-let quality = 1, slow = 0; // it goes down on a PC or a phone that cannot keep up
-function drawScene(seconds = 0, detail = quality) {
+// How much detail: the one that was chosen, `full` or `light`, or as much as this PC or phone can keep up with.
+let detail3d = localStorage.getItem("wattscope.detail") ?? "", quality = 1, glow = true, slow = 0;
+function drawScene(seconds = 0, detail = detail3d === "light" ? Math.min(quality, 0.75) : quality) {
   const { layout } = scene, size = rectOf(plan);
   if (!pc3d || !layout || !size.w) return;
   scene.time += seconds;
@@ -97,7 +98,7 @@ function drawScene(seconds = 0, detail = quality) {
     focus: { key: scene.focus, near: scene.near }, power: poweredOn, air: scene.air * scene.power > 0 && { alpha: scene.air * scene.power, gone: scene.gone, heats: scene.warmth ?? [0, 0], tones: scaleTones().flat() },
     ...(isReal() ? lightsNow() : { lights: 3, dye: "#ffffff" }), tint: toneOf(tone),
     hot: (p) => scene.building ? p.key === "fans" && groups[p.i]?.header === scene.header : scene.photo ? 0 : Math.max(scene.hot && p.key === scene.hot ? 1 : 0, flareOf(p.key)),
-  }, detail);
+  }, detail, detail > 1 || (glow && detail3d !== "light"));
   if (scene.photo) return;
   const from = [scene.yaw, scene.pitch, scene.zoom, scene.apart, scene.near, scene.focus, size.w, size.h, narrow.matches, tabs.layout].join();
   if (from !== scene.seenFrom) {
@@ -144,7 +145,11 @@ function tick(now) {
   if (document.hidden || !onScreen.has("view")) { looping = false; return; }
   const busy = drag || scene.settling || scene.heating, going = busy || goesByItself(), passed = now - drawnAt;
   if (going && !busy) slow = passed > 60 ? slow + 1 : 0;
-  if (slow > 20) { quality = Math.max(quality * 0.75, 0.4); slow = 0; }
+  if (slow > 20) { // first without the glow of the lights, and then with fewer dots
+    slow = 0;
+    if (glow && detail3d === "") glow = false;
+    else if (detail3d !== "full") quality = Math.max(quality * 0.75, 0.4);
+  }
   drawnAt = now;
   drawScene(going ? Math.min(passed, 100) / 1000 : 0);
   if (busy) requestAnimationFrame(tick);
@@ -387,10 +392,11 @@ function renderScene(s) {
       if (scene.fresh && p.goal) p.heat = p.goal;
       continue;
     }
-    if (p.live) pc3d?.write(p, gone ? " " : wattsNow(s) || "—");
     const id = `${p.key} ${p.i ?? 0}`;
     if (!known.has(id)) known.set(id, READINGS[signOf(p.key)](p.i ?? 0, s));
-    const r = known.get(id), k = gone || p.unknown || p.key === "battery" ? null : of(r);
+    const r = known.get(id);
+    if (p.live) pc3d?.write(p, gone ? " " : p.key === "cpu" ? (r.temp == null ? " " : celsius(r.temp)) : wattsNow(s) || "—");
+    const k = gone || p.unknown || p.key === "battery" ? null : of(r);
     scene.heat.set(p.key, Math.max(scene.heat.get(p.key) ?? 0, k ?? 0));
     if (p.spins) p.turns = (p.unknown ? 0 : r.rpm ?? 0) / 60 / SLOWED;
     p.goal = real ? UNPAINTED : heatOf(k);

@@ -84,6 +84,19 @@ test("the desk goes beside any PC, with as many monitors as there are", () => {
   }
 });
 
+test("the light of the fans fills the case and does not go through what holds the motherboard", () => {
+  for (const box of ["mid", "full", "dual", "mini"]) {
+    const made = Pc3d.layout(full({ ...PC, box }, Pc3d.layout({ ...PC, box }))), beams = Pc3d.beamsOf(made.lamps), { low, size: [w, h], full: solid, seen } = Pc3d.cellsOf(made, beams);
+    assert(beams.length <= 8 && beams.reduce((sum, { own }) => sum + own.length, 0) === made.lamps.length, "every lamp counts");
+    const [[, , back], [W, H, D]] = made.box, cell = (p) => { const [x, y, z] = p.map((v, k) => Math.floor((v - low[k]) / 11)); return x + w * (y + h * z); };
+    const reaching = (p) => beams.reduce((sum, _, n) => sum + seen[n >> 2][cell(p) * 4 + n % 4], 0) / 255;
+    const inside = [], behind = [];
+    for (let x = 30; x < W - 30; x += 20) for (let y = 130; y < H - 30; y += 20) { const p = [x, y, D - 30]; if (!solid[cell(p)]) inside.push(reaching(p)); if (back) behind.push(reaching([x, y, back / 2])); }
+    assert(inside.reduce((a, b) => a + b) / inside.length > 1, `${box}: it is dark behind the glass`);
+    if (back) assert(behind.reduce((a, b) => a + b) / behind.length < 0.7, `${box}: the light goes through the tray`);
+  }
+});
+
 test("every core has its place, and the efficient ones are smaller", () => {
   for (const form of ["desktop", "laptop", "mini", "aio"]) for (const [fast, slow] of [[6, 0], [8, 16], [2, 8], [0, 4], [64, 0]]) {
     const { pieces } = Pc3d.layout({ ...PC, form, cores: [...Array(fast).fill(false), ...Array(slow).fill(true)] }), own = pieces.filter((p) => p.core != null);

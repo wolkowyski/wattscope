@@ -1,9 +1,9 @@
 /* ---------- how the page looks ---------- */
 // The colours and the size of the letters are attributes of the page, and boot.js puts them before
 // the first paint. Each browser keeps its own.
-const USUAL_LOOKS = { theme: "auto", palette: "ink", colours: "", size: "", relief: "1", motion: USUAL_MOTION }, looksBox = $("looks-box");
+const USUAL_LOOKS = { theme: "auto", palette: "ink", colours: "", size: "", relief: "1", motion: USUAL_MOTION, detail: "" }, looksBox = $("looks-box");
 function showLooks() {
-  const { palette, colours, size } = document.documentElement.dataset, now = { theme: themeNow(), palette, colours, size, relief: String(reliefPower), motion: String(flowRate) };
+  const { palette, colours, size } = document.documentElement.dataset, now = { theme: themeNow(), palette, colours, size, relief: String(reliefPower), motion: String(flowRate), detail: detail3d };
   for (const [name, value] of Object.entries(now)) { const input = looksBox.querySelector(`[name="${name}"][value="${value}"]`); if (input) input.checked = true; }
 }
 looksBox.addEventListener("change", (e) => {
@@ -12,6 +12,7 @@ looksBox.addEventListener("change", (e) => {
   localStorage.setItem(`wattscope.${name}`, value);
   if (name === "relief") reliefPower = Number(value);
   if (name === "motion") { flowRate = Number(value); return; }
+  if (name === "detail") { [detail3d, quality, glow] = [value, 1, true]; animate(); return; }
   recolour(name === "size" ? null : e.target.closest("label")); // letters that grow under a circle would be seen twice
   if (name === "size") dispatchEvent(new Event("resize"));
 });
@@ -68,6 +69,7 @@ function renderBlocks() {
 $("looks-reset").addEventListener("click", () => {
   for (const name of [...Object.keys(USUAL_LOOKS), "blocks"]) localStorage.removeItem(`wattscope.${name}`);
   [reliefPower, flowRate] = [USUAL_LOOKS.relief, USUAL_LOOKS.motion].map(Number);
+  [detail3d, quality, glow] = ["", 1, true];
   recolour();
   dispatchEvent(new Event("resize"));
   placeBlocks();

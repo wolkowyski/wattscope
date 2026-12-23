@@ -20,7 +20,7 @@ const Pc3d = (() => {
   const through = (m, p) => [0, 1, 2].map((i) => m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i]);
   const linear = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
   /** The colour of a light by its place on the wheel, the same as in the shader. */
-  const rainbow = (h) => [0, 2 / 3, 1 / 3].map((shift) => { const t = (((h + shift) % 1) + 1) % 1, v = Math.min(Math.max(Math.abs(t * 6 - 3) - 1, 0), 1); return (1 + (v - 1) * 0.92) ** 1.6; });
+  const rainbow = (h) => [0, 2 / 3, 1 / 3].map((shift) => (0.5 + 0.5 * Math.cos((h + shift) * 2 * Math.PI)) ** 1.6);
   const eased = (k) => k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2;
   const times = (n, make) => Array.from({ length: n }, (_, i) => make(i));
 
@@ -28,8 +28,10 @@ const Pc3d = (() => {
   /** Triangles of a part, and the boxes they take up: `[x, y, z, x2, y2, z2]`. */
   class Solid {
     constructor(...from) { this.v = []; this.boxes = []; this.o = from.length ? from : [0, 0, 0]; this.look("#3a3f43"); }
-    /** `gloss`: 0 matt, 1 polished metal. `led`: hue of a light, or null. */
+    /** `gloss`: 0 matt, 1 polished metal. `led`: hue of a light, or null, and then `gloss` is how strong it shines. */
     look(color, gloss = 0.35, led = null) { this.c = linear(color); this.g = gloss; this.e = led == null ? 0 : 1 + led; return this; }
+    /** From here to the next `look` it is full of little holes, `pitch` millimetres from one to the next. */
+    holes(pitch) { this.e = -pitch; return this; }
     p(p, n, e = this.e) { this.v.push(p[0] + this.o[0], p[1] + this.o[1], p[2] + this.o[2], n[0], n[1], n[2], this.c[0], this.c[1], this.c[2], this.g, e); }
     quad(a, b, c, d, n, m = n) { this.p(a, n); this.p(b, n); this.p(c, m); this.p(a, n); this.p(c, m); this.p(d, m); return this; }
     fills(from, to) { this.boxes.push([...add(from, this.o), ...add(to, this.o)]); }
@@ -47,11 +49,18 @@ const Pc3d = (() => {
         this.quad(corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1), n);
         if (cut) for (const other of [0, 1]) {
           const edge = (j, axis) => { const u = [0, 0, 0]; u[a] = side; u[b] = other; u[c] = j; return at(u, axis); }, m = [0, 0, 0];
-          m[a] = side ? 0.707 : -0.707; m[b] = other ? 0.707 : -0.707;
-          this.quad(edge(0, a), edge(1, a), edge(1, b), edge(0, b), m);
+          m[b] = other ? 1 : -1;
+          this.quad(edge(0, a), edge(1, a), edge(1, b), edge(0, b), n, m); // from one face to the other, as if it were round
         }
       }
-      if (cut) for (let i = 0; i < 8; i++) { const k = [i & 1, i >> 1 & 1, i >> 2 & 1], n = unit(k.map((v) => v ? 1 : -1)); for (const a of [0, 1, 2]) this.p(at(k, a), n); }
+      if (cut) for (let i = 0; i < 8; i++) { const k = [i & 1, i >> 1 & 1, i >> 2 & 1]; for (const a of [0, 1, 2]) this.p(at(k, a), k.map((v, j) => j === a ? v * 2 - 1 : 0)); }
+      return this;
+    }
+    /** A bar of light whose colour changes by `spread` of the wheel along an axis. */
+    bar(x, y, z, w, h, d, axis, spread) {
+      const { v } = this, first = v.length;
+      this.box(x, y, z, w, h, d, 0);
+      for (let k = first; k < v.length; k += 11) v[k + 10] += (v[k + axis] - this.o[axis] - [x, y, z][axis]) / [w, h, d][axis] * spread;
       return this;
     }
     /** A disc with thickness along an axis; `inner` makes it a ring. `hue` spreads the light around it. */
@@ -71,6 +80,41 @@ const Pc3d = (() => {
         this.quad(at(a, inner, 0), at(b, inner, 0), at(b, r, 0), at(a, r, 0), down);
       }
       this.e = led;
+      return this;
+    }
+    /** A flat shape with thickness. `shape`: its corners along the other two axes, all of them in sight of its middle. */
+    prism(shape, axis, from, len, r = 1) {
+      const [i, j] = [(axis + 1) % 3, (axis + 2) % 3], n = shape.length, mid = [0, 1].map((k) => shape.reduce((sum, p) => sum + p[k], 0) / n), at = ([p, q], h) => { const o = [0, 0, 0]; o[axis] = h; o[i] = p; o[j] = q; return o; };
+      const turn = Math.sign(shape.reduce((sum, [x, y], k) => { const [X, Y] = shape[(k + 1) % n]; return sum + x * Y - X * y; }, 0)) || 1;
+      const outs = shape.map(([x, y], k) => { const [X, Y] = shape[(k + 1) % n], l = Math.hypot(X - x, Y - y); return [(Y - y) / l * turn, (x - X) / l * turn]; });
+      const inner = shape.map(([x, y], k) => { const [a, b] = [outs[(k + n - 1) % n], outs[k]], s = r / (1 + a[0] * b[0] + a[1] * b[1]); return [x - (a[0] + b[0]) * s, y - (a[1] + b[1]) * s]; });
+      for (let k = 0; k < n; k++) {
+        const m = (k + 1) % n, side = at(outs[k], 0);
+        this.quad(at(shape[k], from + r), at(shape[m], from + r), at(shape[m], from + len - r), at(shape[k], from + len - r), side);
+        for (const [face, edge, way] of [[from, from + r, -1], [from + len, from + len - r, 1]]) {
+          const up = at([0, 0], way);
+          this.quad(at(shape[k], edge), at(shape[m], edge), at(inner[m], face), at(inner[k], face), side, up);
+          this.p(at(mid, face), up); this.p(at(inner[k], face), up); this.p(at(inner[m], face), up);
+        }
+      }
+      const low = [0, 1].map((k) => Math.min(...shape.map((p) => p[k]))), high = [0, 1].map((k) => Math.max(...shape.map((p) => p[k])));
+      this.fills(at(low, from), at(high, from + len));
+      return this;
+    }
+    /** A rectangle of plate with a round opening of radius `r`, whose wall goes `deep` behind it. `half`: half of its size along the other two axes; `way`: where it looks. */
+    opening(c, axis, r, half, deep, way = 1) {
+      const [i, j] = [(axis + 1) % 3, (axis + 2) % 3], at = (p, q, h) => { const o = [...c]; o[i] += p; o[j] += q; o[axis] += h * way; return o; }, up = [0, 0, 0], corner = Math.atan2(half[1], half[0]);
+      up[axis] = way;
+      const angles = [...times(56, (k) => k / 28 * Math.PI), corner, Math.PI - corner, Math.PI + corner, 2 * Math.PI - corner].sort((a, b) => a - b);
+      angles.forEach((a, k) => {
+        const b = angles[k + 1] ?? angles[0] + 2 * Math.PI, edge = (t) => { const s = Math.min(half[0] / Math.max(Math.abs(Math.cos(t)), 1e-6), half[1] / Math.max(Math.abs(Math.sin(t)), 1e-6)); return at(Math.cos(t) * s, Math.sin(t) * s, 0); };
+        const round = (t, q, h) => at(Math.cos(t) * q, Math.sin(t) * q, h), wall = (t) => { const o = [0, 0, 0]; o[i] = -Math.cos(t); o[j] = -Math.sin(t); return o; }, m = wall((a + b) / 2);
+        this.quad(round(a, r + 1.4, 0), round(b, r + 1.4, 0), edge(b), edge(a), up);
+        this.quad(round(a, r + 1.4, 0), round(b, r + 1.4, 0), round(b, r, -1.4), round(a, r, -1.4), up, m);
+        this.quad(round(a, r, -1.4), round(b, r, -1.4), round(b, r, -deep), round(a, r, -deep), m);
+      });
+      const low = at(-half[0], -half[1], 0), high = at(half[0], half[1], -1);
+      this.fills(low.map((v, k) => Math.min(v, high[k])), low.map((v, k) => Math.max(v, high[k])));
       return this;
     }
     /** Lays it on its side, from where it was, `[y, z]`, to where it goes: what looked down looks to the front. */
@@ -176,7 +220,7 @@ const Pc3d = (() => {
     put(null, keys, { shell: true });
     put(null, new Solid().look("#2a2e31", 0.5).box(kx + 450, floor + 2.4, kz + 14, 62, 32, 108, 14).look("#101214", 0.4).box(kx + 478, floor + 34.6, kz + 26, 6, 3, 18, 1), { shell: true });
     const right = Math.max(from + count * (wide + gap) - gap, kx + 600), front = kz + 206;
-    return { ...made, box: [made.box[0], [right, Math.max(made.box[1][1], floor + 128 + high), Math.max(D, front)]], middle: [(made.box[0][0] + right) / 2, made.middle[1], made.middle[2]], home: [0.16, made.home[1]] };
+    return { ...made, core: made.box, box: [made.box[0], [right, Math.max(made.box[1][1], floor + 128 + high), Math.max(D, front)]], middle: [(made.box[0][0] + right) / 2, made.middle[1], made.middle[2]], home: [0.16, made.home[1]] };
   }
   /** Where each core goes on a chip of `w` by `h`, as `[x, y, w, h]`: four of the efficient ones take the place of a fast one. */
   function tiles(cores, w, h) {
@@ -198,6 +242,7 @@ const Pc3d = (() => {
     const put = (key, solid, away = [0, 0, 0], more = {}) => { const piece = { key, solid, away, base: STILL, ...more }; pieces.push(piece); return piece; };
 
     put(null, caseOf(pc, top), undefined, { shell: true });
+    put(null, meshOf(pc), undefined, { shell: true, sheer: true });
     // The cover of the second chamber turns into glass for whoever looks from behind.
     if (dual) put(null, new Solid().look(pc.white ? WHITE : DARK, 0.4).box(0, 0, back - 2, W, H, 2, 0.5), undefined, { shell: true, cover: true });
     const glass = new Solid().look("#a9b1b4", 1).box(2, 2, D, W - 2, H - 4, 3, 1);
@@ -212,10 +257,10 @@ const Pc3d = (() => {
     tiles(pc.cores, 38, 38).forEach(([x, y, w, h], i) => put("cpu", new Solid().look("#8c9092", 0.6).box(cx - 19 + x, cy + 19 - y - h, 17, w, h, 0.8, 0.2), lifted, { core: i }));
 
     pc.ram.slice(0, small ? 2 : 4).forEach((slot, i) => {
-      const n = small ? i : slot, s = new Solid(14 + (small ? 140 : 158) + n * 9.4 - 0.6, top - 152, 14).look("#2c3134", 0.72).box(0, 0, 0, 7.2, 133, 33, 1.4);
-      s.look("#474d50", 0.8); for (let k = 0; k < 4; k++) s.box(-0.5, 12 + k * 30, 6, 8.2, 18, 20, 1);
+      const n = small ? i : slot, s = new Solid(14 + (small ? 140 : 158) + n * 9.4 - 0.6, top - 152, 14).look("#33393c", 0.72).box(0.6, 0, 0, 6, 133, 33, 1);
+      s.look("#4a5154", 0.8); for (const x of [-0.4, 5.8]) { s.box(x, 0, 5, 1.6, 133, 30.5, 0.5); for (let k = 0; k < 5; k++) s.box(x - 0.2, 9 + k * 24, 8, 2, 19, 21, 0.7); }
       s.look("#b8964a", 0.8).plug(1.5, 4, -3, 4, 125, 4, 0.2);
-      for (let k = 0; k < 10; k++) s.look(INK, 0.3, 0.05 * k + i * 0.08).box(0.4, 1 + k * 13.1, 33, 6.4, 13, 5.5, 0.9);
+      s.look(INK, 0.17, i * 0.08).bar(1.4, 1.5, 32, 4.4, 130, 6.2, 1, 0.5);
       put("ram", s, [10 + n * 14, 60, 80], { i });
     });
 
@@ -299,10 +344,13 @@ const Pc3d = (() => {
     if (pc.water) loop(put, walls[cooled], cooled, inside, [cx, cy, 18], at, mini);
     else {
       const t = new Solid().look("#9a9ea0", 0.85).box(cx - 24, cy - 24, 18, 48, 48, 12, 2);
-      t.look("#b3b7b9", 0.75); for (let k = 0; k < 38; k++) t.box(cx - 26, cy - 61, 40 + k * 2.9, 52, 122, 0.9, 0);
+      t.look("#b3b7b9", 0.75); for (let k = 0; k < 38; k++) t.box(cx - 26 + k % 2 * 3, cy - 61, 40 + k * 2.9, 52 - k % 2 * 6, 122, 0.9, 0);
       t.look("#b98a62", 0.95); for (const y of [-42, -18, 18, 42]) for (const x of [-9, 9]) t.round([cx + x, cy + y, 26], 2, 3.1, 126, 0, 14);
-      t.look("#26292c", 0.55).box(cx - 28, cy - 62, 150, 56, 124, 6, 2.5).look(INK, 0.3, 0.1).box(cx - 14, cy - 2, 156, 28, 3, 0.8, 0.2);
-      put("cpu", t, [-20, 40, 215], { pin: [cx - 6, cy + 34, 156.5] });
+      t.look("#1f2326", 0.5).box(cx - 28, cy - 62, 150, 56, 124, 5, 2.5).look("#2c3134", 0.7).prism([[cx - 22, cy - 56], [cx + 22, cy - 56], [cx + 22, cy + 40], [cx + 8, cy + 56], [cx - 22, cy + 56]], 2, 155, 1.6, 0.8);
+      t.look("#0b0d0f", 0.95).box(cx - 18, cy - 14, 156.6, 36, 22, 0.8, 0.3).look(INK, 0.3, 0.1).box(cx - 18, cy - 20, 156.6, 36, 1.8, 0.8, 0.2);
+      const pulled = [-20, 40, 215];
+      put("cpu", t, pulled, { pin: [cx - 6, cy + 34, 157] });
+      put("cpu", null, pulled, { live: "cpu", label: { text: " ", at: [cx - 16, cy - 10, 157.6], w: 32, h: 14, middle: true } });
     }
 
     const lamps = pieces.filter((p) => p.mesh === "halo").map((p) => ({ at: through(p.base, [0, 0, 24]), hue: p.hue, away: p.away, colour: p.colour, of: p }));
@@ -381,11 +429,8 @@ const Pc3d = (() => {
 
   /** Light along the edges of the glass. `low`: how high the one below is. */
   function stripsOf([W, H, D], low) {
-    const s = new Solid(), each = 20, n = Math.floor((W - 30) / each);
-    for (const y of [low, H - 13]) {
-      s.look("#1b1e20", 0.3).box(12, y, D - 9, n * each + 2, 4, 2.5, 0.4);
-      for (let k = 0; k < n; k++) s.look(INK, 0.3, k * 0.035).box(13 + k * each, y + 0.4, D - 6.5, each, 3.2, 2.5, 0);
-    }
+    const s = new Solid();
+    for (const y of [low, H - 13]) s.look("#1b1e20", 0.3).box(12, y, D - 9, W - 28, 4, 2.5, 0.4).look(INK, 0.3, 0).bar(13, y + 0.4, D - 6.5, W - 30, 3.2, 2.5, 0, 0.8);
     return s;
   }
   const PORT = 20; // from one USB port to the next
@@ -404,7 +449,6 @@ const Pc3d = (() => {
     bar(0, 4, D - 10, 4, H - 10, 10); bar(0, 4, back, 4, H - 10, 10); bar(W - 6, 4, back, 6, H - 10, 12);
     if (!dual) bar(W - 6, 4, D - 10, 6, H - 10, 10);
     c.box(4, 4, 1, W - (dual ? 8 : 12), H - 10, 2, 0.5);
-    for (let k = 0; k < 30; k++) c.box(16 + k * (W - 32) / 30, H - 4, 14, 4, 2, D - 28, 0.4);
     // The back: a grille on each fan and a cover on each free slot.
     for (const [y, z] of body.walls.rear.at) { for (const r of [14, 28, 42, 56]) c.round([0.5, y, z], 0, r + 1, 1.5, r - 1); c.box(0.5, y - 57, z - 1.5, 1.5, 114, 3, 0.3).box(0.5, y - 1.5, z - 57, 1.5, 3, 114, 0.3); }
     const cards = Math.min(pc.gpus.length, 2) * 3;
@@ -422,8 +466,7 @@ const Pc3d = (() => {
     c.look(INK, 0.3, 0.55).round([W - 28, H + 0.7, 41], 1, 6.5, 1.8, 4.6, 28);
     c.look(pc.white ? WHITE : DARK, 0.4);
     if (!dual) {
-      for (let k = 0; k < 27; k++) c.box(W, 18, 8 + k * (D - 16) / 27, 9, H - 36, 3.2, 0.8);
-      bar(W, 6, 2, 10, 12, D - 4); bar(W, H - 18, 2, 10, 12, D - 4);
+      bar(W, 6, 2, 12, 12, D - 4); bar(W, H - 18, 2, 12, 12, D - 4); bar(W, 18, 2, 12, H - 36, 6); bar(W, 18, D - 8, 12, H - 36, 6);
     }
     if (dual) { // what holds the supply, at the back
       c.box(4, 34, back + 8, 176, 4, 92, 0.8);
@@ -433,7 +476,6 @@ const Pc3d = (() => {
       const end = W - 96;
       c.box(4, 104, 4, end, 3, D - 12, 1);
       for (const [x, y, w, h] of [[4, 4, end, 6], [4, 94, end, 10], [4, 10, 10, 84], [180, 10, 12, 84], [end - 6, 10, 10, 84]]) c.box(x, y, D - 8, w, h, 2.5, 0.8);
-      for (let k = 0; k < 9; k++) c.box(196 + k * (end - 204) / 9, 10, D - 7, 3, 84, 1.5, 0.3);
     }
     // The printed edge of the glass.
     c.look("#0d0f10", 0.7).box(2, 2, D + 3.2, W - 2, 7, 0.4, 0.1).box(2, H - 9, D + 3.2, W - 2, 7, 0.4, 0.1);
@@ -441,27 +483,55 @@ const Pc3d = (() => {
     return c;
   }
 
+  /** What lets the air through: thin steel with holes. */
+  function meshOf(pc) {
+    const { size: [W, H, D], back } = CASES[pc.box], m = new Solid().look(pc.white ? WHITE : DARK, 0.4).holes(6.4), dual = pc.box === "dual";
+    m.box(10, H - 3.4, 14, W - 20, 1.4, D - 26, 0);
+    if (!dual) m.box(W + 7, 18, 8, 1.6, H - 36, D - 16, 0);
+    if (!dual && pc.box !== "mini") m.holes(5.2).box(192, 10, D - 7, W - 294, 84, 1.2, 0);
+    return m;
+  }
+
   function boardOf(bw, bh, top, small) {
     const m = new Solid(14, top, 8), b = (x, down, z, w, h, d, r) => m.box(x, -down - h, z, w, h, d, r); // `down` from its top edge
-    m.look("#15191b", 0.5); b(0, 0, 0, bw, bh, 2, 0.4);
-    // Copper lines that show under the varnish.
-    m.look("#22292b", 0.7); for (let k = 0; k < 9; k++) { b(138, 56 + k * 7, 1.9, small ? 9 : 19, 0.9, 0.3, 0); b(76 + k * 6, 124, 1.9, 0.9, small ? 40 : 58, 0.3, 0); }
-    m.look("#2d3235", 0.6); b(-6, 20, 2, 30, 142, 36, 3); m.look(INK, 0.4, 0.55); b(-4, 36, 38, 24, 2, 0.8, 0.3);
+    m.look("#15191b", 0.55); b(0, 0, 0, bw, bh, 2, 0.4);
+    // Copper lines that show under the varnish, and the little parts all over it.
+    m.look("#2a3235", 0.7);
+    for (let k = 0; k < 9; k++) { b(138, 56 + k * 7, 1.9, small ? 9 : 19, 0.9, 0.3, 0); b(76 + k * 6, 124, 1.9, 0.9, small ? 40 : 58, 0.3, 0); }
+    if (!small) for (let k = 0; k < 7; k++) { b(150 + k * 4, 172, 1.9, 0.9, 46 + k * 6, 0.3, 0); b(30 + k * 3, 196 + k * 4.4, 1.9, 118 - k * 3, 0.9, 0.3, 0); }
+    for (let k = 0; k < (small ? 26 : 74); k++) { // where nothing else goes, always in the same places
+      const x = 60 + k * 37 % (bw - 76), down = 136 + k * 53 % (bh - 146);
+      m.look(["#0b0d0f", "#6f5a3c", "#8f9497"][k % 3], 0.5); b(x, down, 1.9, k % 4 ? 1.7 : 3.6, k % 4 ? 3 : 3.6, 1.1, 0.2);
+    }
+    // The cover of the ports, with a cut corner, and what they show at the back.
+    m.look("#23282b", 0.55).prism([[-6, -20], [24, -20], [24, -128], [6, -162], [-6, -162]], 2, 2, 36, 2);
+    m.look("#363d40", 0.75).prism([[-2, -26], [19, -26], [19, -92], [-2, -120]], 2, 37.6, 1.2, 0.6);
+    m.look(INK, 0.3, 0.55); b(-1, 36, 38.6, 17, 1.6, 0.5, 0);
     for (const [down, h, color] of [[30, 13, "#2b5f9e"], [46, 13, "#2b5f9e"], [62, 13, "#9b2f2f"], [80, 16, "#b9bdbe"], [100, 9, "#0c0e10"], [112, 9, "#0c0e10"], [126, 26, "#50575a"]]) { m.look(color, 0.5); b(-8, down, 12, 2, h, 16, 0.4); }
-    m.look("#42494c", 0.75); for (let k = 0; k < 8; k++) { b(30, 32 + k * 11.5, 2, 22, 8.5, 25, 1.2); if (!small || k < 7) b(56 + k * 10.6, 8, 2, 8, 19, 25, 1.2); } b(30, 32, 2, 22, 89, 9, 1); b(56, 8, 2, small ? 70 : 82, 19, 9, 1);
+    // The heatsinks of what feeds the processor, with their fins and the pipe that joins them, and its coils beside.
+    const wide = small ? 70 : 82;
+    m.look("#363c3f", 0.75).prism([[29, -29], [52, -29], [52, -121], [40, -121], [29, -110]], 2, 2, 15, 1.4);
+    b(56, 7, 2, wide, 21, 15, 1.4);
+    m.look("#4c5457", 0.8); for (let k = 0; k < 6; k++) b(30 + k * 3.7, 34, 16.4, 1.6, 76, 10, 0.5); for (let k = 0; k < 5; k++) b(60, 8.4 + k * 4, 16.4, wide - 8, 1.6, 10, 0.5);
+    m.look("#b98a62", 0.95).hose([41, -34, 11], [41, -14, 11], [44, -17, 11], [62, -17, 11], 2.6, 10, 12);
+    m.look("#3c4245", 0.5); for (let k = 0; k < 8; k++) b(56, 33 + k * 11, 2, 7.6, 8, 6, 0.8);
+    for (let k = 0; k < (small ? 5 : 6); k++) b(72 + k * 11.4, 32, 2, 8, 7.6, 6, 0.8);
     m.look("#0d0f11", 0.35); b(9, 4, 2, 20, 11, 12, 1);
     m.look("#9ea3a5", 0.85); b(72, 52, 2, 66, 72, 3, 1); if (!small) { m.look(STEEL, 0.9); b(140, 58, 2, 1.6, 60, 4, 0.5); }
     const slots = small ? 2 : 4, ramX = small ? 140 : 158;
     for (let k = 0; k < slots; k++) { m.look("#0c0e10", 0.35).plug(ramX + k * 9.4, -156, 2, 6, 142, 7, 0.8).look("#7f8588", 0.5).plug(ramX + k * 9.4, -14, 2, 6, 5, 11, 1); }
-    m.look("#0d0f11", 0.35); b(bw - 14, 97, 2, 11, 54, 13, 1);
-    m.look("#8a7a55", 0.8); for (let k = 0; k < 9; k++) m.round([58 + k * 9, -129, 2], 2, 3, 8, 0, 14);
+    m.look("#0d0f11", 0.35); b(bw - 14, 97, 2, 11, 54, 13, 1); m.look("#262a2d", 0.3); for (let k = 0; k < 24; k++) b(bw - 12.6 + k % 2 * 4.4, 99 + (k >> 1) * 4.2, 14.8, 3.2, 3.2, 0.5, 0.2);
+    for (let k = 0; k < 9; k++) m.look("#1b1f21", 0.5).round([58 + k * 9, -129, 2], 2, 3.2, 7, 0, 16).look("#9ea3a5", 0.85).round([58 + k * 9, -129, 9], 2, 2.8, 0.4, 0, 16);
     const steel = (x, down, w) => { m.look("#b3b7b9", 0.85).plug(x, -down - 8, 2, w, 8, 9, 1); m.look("#0d0f11", 0.3).plug(x + 1.5, -down - 5, 10.2, w - 3, 2, 1, 0); };
     steel(24, 163, 92);
     m.look("#54595c", 0.7); m.plug(27, -153, 2, 6, 16, 4, 0.6);
     if (!small) {
       steel(24, 229, 92); m.look("#54595c", 0.7); m.plug(27, -207, 2, 6, 16, 4, 0.6);
-      m.look("#383e41", 0.7); b(172, 186, 2, 60, 52, 4.4, 2); m.look(INK, 0.4, 0.8); b(178, 192, 6.4, 48, 1.6, 0.8, 0.3);
-      m.look("#4a5053", 0.75); for (let k = 0; k < 5; k++) b(178 + k * 10, 206, 6.4, 6, 26, 0.8, 0.3);
+      // The chipset, under a plate with a cut corner.
+      m.look("#2b3033", 0.6).prism([[170, -184], [234, -184], [234, -226], [220, -240], [170, -240]], 2, 2, 4.6, 1);
+      m.look("#4a5154", 0.8).prism([[176, -190], [206, -190], [190, -234], [176, -234]], 2, 6.4, 1.2, 0.5);
+      m.look("#383f42", 0.75); for (let k = 0; k < 5; k++) m.prism([[211 + k * 4, -190], [213 + k * 4, -190], [197 + k * 4, -234], [195 + k * 4, -234]], 2, 6.4, 1.2, 0.3);
+      m.look(INK, 0.24, 0.8); b(176, 236.4, 6.4, 42, 1.4, 0.5, 0);
       m.look("#c4c8c9", 0.8).round([146, -200, 2], 2, 9, 2.6, 0, 30);
       m.look("#0d0f11", 0.35); b(bw - 9, 158, 2, 11, 24, 5, 0.8);
       m.look("#8a7a55", 0.8); for (let k = 0; k < 4; k++) m.round([12 + (k % 2) * 9, -bh + 16 + (k >> 1) * 9, 2], 2, 3, 5, 0, 14);
@@ -476,16 +546,30 @@ const Pc3d = (() => {
   /** A video card, whose name is the real one. `T`: its thickness. `n`: its fans. `up`: `{ y, z }`, where it stands when it shows them behind the glass. */
   function card(put, name, i, y, away, T, n, glow, up) {
     const long = { 1: 172, 2: 236 }[n] ?? 300, g = new Solid(26, y, 12), key = `gpu${i}`, fans = times(n, (k) => long * (0.5 + (k - (n - 1) / 2) * (n === 2 ? 0.44 : 0.33)));
-    g.look("#26292c", 0.45).box(0, 6 - T, 4, long, T - 10, 122, 5);
-    // The fins that show around the fans.
-    g.look("#5f6669", 0.8); for (let k = 0; k * 5.15 < long - 12; k++) g.box(8 + k * 5.15, 3 - T, 12, 1.2, 4, 106, 0);
-    g.look("#1b1e20", 0.45); for (const x of fans) g.round([x, -T, 64], 1, 48.5, 7, 45, 48);
-    for (const x of [2, long - 6]) g.box(x, -T, 6, 4, 7, 118, 1); for (const z of [6, 121]) g.box(6, -T, z, long - 12, 7, 3, 1);
-    g.look("#383d40", 0.75).box(-2, -4, 4, long + 2, 3, 124, 1);
-    g.look("#0d0f11", 0.5); for (let k = 0; k < 7; k++) g.box(long - 78 + k * 10, -1.4, 20, 5, 0.9, 88, 0.2);
-    g.look("#40474a", 0.6).box(8, 12 - T, 125, long * 0.52, T - 20, 3.5, 2).box(long * 0.6, 14 - T, 125, long * 0.36, T - 26, 3.5, 2);
-    if (glow !== "off") for (let k = 0; k < 24; k++) g.look(INK, 0.3, 0.3 + k * 0.015).box(12 + k * (long - 24) / 24, -8, 125.6, (long - 24) / 24, 4.2, 2.8, 0);
-    if (glow === "fans") for (const [k, x] of fans.entries()) g.look(INK, 0.3, 0.3 + k * 0.12).round([x, -T - 0.6, 64], 1, 48.2, 1.2, 45.4, 64, 0.35);
+    // Its fins and the board they cool, between the plate at the back and the cover of the fans.
+    g.look("#0b0d0f", 0.3).box(4, 14 - T, 10, long - 8, T - 20, 108, 0);
+    g.look("#727a7d", 0.8); for (let k = 0; k * 3.4 < long - 14; k++) g.box(7 + k * 3.4, 12 - T, 8, 1.1, T - 20, 112 + k % 2 * 3, 0);
+    g.look("#b98a62", 0.95); for (const z of [26, 44, 84, 102]) g.round([long - 7, 10 - T / 2 + (z % 4 ? 5 : -5), z], 0, 3, 6, 0, 16);
+    g.look("#11181a", 0.5).box(2, -7.6, 6, long - 4, 1.8, 118, 0.3);
+    // The plate at the back, open at its end so that the air goes through.
+    const flow = n > 1 ? 62 : 0;
+    g.look("#383d40", 0.75).box(-2, -4, 4, long + 2 - flow, 3, 124, 1);
+    if (flow) { g.box(long - flow, -4, 4, flow, 3, 10, 1).box(long - flow, -4, 118, flow, 3, 10, 1).box(long - 8, -4, 14, 8, 3, 104, 1); g.look("#5a6265", 0.8); for (let k = 0; k < 9; k++) g.box(long - flow + 2 + k * 6, -5, 14, 1.2, 3, 104, 0); }
+    g.look("#202427", 0.6).prism([[20, 18], [112, long * 0.18], [112, long * 0.24], [20, 34]], 1, -1.4, 0.8, 0.3);
+    g.look("#a4a8aa", 0.85); for (const x of [12, long - flow - 10]) for (const z of [14, 118]) g.round([x, -1.2, z], 1, 2.6, 0.7, 0, 14);
+    // The cover around the fans, with a lighter blade between each two.
+    const span = n > 1 ? fans[1] - fans[0] : 124, start = fans[0] - span / 2, end = fans.at(-1) + span / 2;
+    g.look("#22262a", 0.4); for (const x of fans) g.opening([x, -T, 65], 1, 45.6, [61, span / 2], 8, -1);
+    for (const [x, X] of [[0, start], [end, long]]) if (X - x > 0.5) g.box(x, -T, 4, X - x, 7, 122, 0.4);
+    g.box(0, -T + 0.4, 124, long, 12, 4, 1.6).box(0, -T + 0.4, 3.8, long, 12, 4, 1.6).box(long - 3, -T + 0.4, 4, 3.6, T - 5, 122, 1.4);
+    g.look("#4a5154", 0.78); for (let k = 0; k < fans.length - 1; k++) { const x = (fans[k] + fans[k + 1]) / 2; for (const s of [1, -1]) g.prism([[65 + s * 60, x - 13], [65 + s * 60, x + 21], [65 + s * 35, x + 2.5], [65 + s * 35, x - 2.5]], 1, -T - 0.5, 0.8, 0.3); }
+    g.look("#a4a8aa", 0.85); for (const x of [6, long - 6]) for (const z of [10, 120]) g.round([x, -T - 0.4, z], 1, 2.2, 1, 0, 14);
+    // The side that shows with the card lying down: two plates cut at an angle, and the fins between them.
+    const low = 9 - T, high = -9, cut = long * 0.56, slant = (high - low) * 0.8;
+    g.look("#2b3033", 0.55).prism([[4, low], [cut, low], [cut + slant, high], [4, high]], 2, 124.5, 3.6, 1.2);
+    g.look("#4a5154", 0.78).prism([[cut + slant * 0.25 + 20, low], [long - 2, low], [long - 2, high], [cut + slant + 20, high]], 2, 124.5, 3.6, 1.2);
+    if (glow !== "off") g.look(INK, 0.3, 0.3).bar(12, -8.2, 125.6, long - 24, 3.4, 2.8, 0, 0.36);
+    if (glow === "fans") for (const [k, x] of fans.entries()) g.look(INK, 0.3, 0.3 + k * 0.12).round([x, -T - 0.6, 65], 1, 48.6, 1, 46.4, 64, 0.35);
     g.look("#b8964a", 0.8).plug(24, -3.5, -4, 90, 1.6, 6, 0.2);
     // The plate that shows at the back of the PC, with its connectors.
     g.look("#a4a8aa", 0.85).box(-15, -T - 2, -8, 2, T + 3, 134, 0.5);
@@ -498,8 +582,8 @@ const Pc3d = (() => {
     put(key, null, away, { i, label: up ? { text: name, at: [26 + 12, up.y + 7.5, up.z + T + 0.8], w: 84, h: 9 } : { text: name, at: [26 + 16, y + 8 - T * 0.85, 140.8], w: long * 0.5 - 14, h: Math.min(T * 0.46, 26) } });
     fans.forEach((x, k) => {
       // Smaller than the ones of the case, and looking down, or at the glass.
-      const base = up ? basis([0.79, 0, 0], [0, 0.79, 0], [0, 0, 0.45], [26 + x, up.y + 64, up.z + T - 3]) : basis([0.79, 0, 0], [0, 0, 0.79], [0, -0.45, 0], [26 + x, y + 3 - T, 76]);
-      put(key, null, away, { i, mesh: "blades", spins: true, bounds: [], base });
+      const base = up ? basis([0.79, 0, 0], [0, 0.79, 0], [0, 0, 0.45], [26 + x, up.y + 65, up.z + T - 5]) : basis([0.79, 0, 0], [0, 0, 0.79], [0, -0.45, 0], [26 + x, y + 5 - T, 77]);
+      put(key, null, away, { i, mesh: "rotor", spins: true, bounds: [], base });
       if (glow === "fans") put(null, null, away, { mesh: "halo", bounds: [], base, lit: true, hue: 0.3 + k * 0.12 });
     });
     if (i) return; // between two cards there is no room for the cable
@@ -523,9 +607,10 @@ const Pc3d = (() => {
         const [x, down] = slots.shift() ?? [];
         if (x == null) return;
         s.o = [14 + x, top - down - 22, 11];
-        s.look("#1d3a33", 0.4).box(0, 0, 0, 80, 22, 1.2, 0.2).look("#0d0f11", 0.45);
+        s.look("#12201d", 0.5).box(0, 0, 0, 80, 22, 1.2, 0.2).look("#0b0d0f", 0.5);
         for (const [at, w] of [[8, 13], [25, 19], [50, 19]]) s.box(at, 3, 1.2, w, 16, 1.6, 0.4);
-        s.look("#b8964a", 0.8).box(-3, 1.5, 0, 3, 19, 1.2, 0.1).look("#c9cccb", 0.25).box(26, 5, 2.8, 42, 11, 0.3, 0.1);
+        s.look("#b8964a", 0.8).box(-3, 1.5, 0, 3, 19, 1.2, 0.1).look("#2c3235", 0.6).box(24, 3.4, 2.8, 47, 15.2, 0.4, 0.1).look("#c9cccb", 0.3).box(27, 13.6, 3.2, 24, 2, 0.2, 0).box(27, 10.4, 3.2, 38, 0.9, 0.2, 0).box(27, 7.6, 3.2, 31, 0.9, 0.2, 0);
+        s.look("#a4a8aa", 0.85).round([77, 11, 1.2], 2, 2.6, 1.2, 0, 16);
         put("disks", s, [0, -8 - i * 6, 62], { i, pin: [14 + x + 72, top - down - 8, 14] });
       } else if (kind === "USB") {
         if (sticks === portsOf(pc)) return;
@@ -570,9 +655,13 @@ const Pc3d = (() => {
     if (place === "bottom") pin[over] = Math.min(pin[over] + 40, 155); // in front of the video card
     put("cpu", r, wall.out);
 
-    const pump = new Solid().look("#282d30", 0.5).box(cx - 34, cy - 34, z, 68, 68, 12, 6).round([cx, cy, z + 12], 2, 33, 36, 0, 56).look("#0b0d0f", 0.95).round([cx, cy, z + 48], 2, 28, 1.5, 0, 56).look(INK, 0.3, 0).round([cx, cy, z + 46.5], 2, 33.5, 3, 29, 64, 0.6);
-    pump.look(INK, 0.3, 0.1).box(cx - 13, cy - 1.4, z + 49.5, 26, 2.8, 0.7, 0.2);
-    put("cpu", pump, PUMP_AWAY, { pin: [cx - 16, cy + 18, z + 50] });
+    const pump = new Solid().look("#282d30", 0.5).box(cx - 34, cy - 34, z, 68, 68, 9, 6).look("#8f9497", 0.85);
+    for (const x of [-28, 28]) for (const y of [-28, 28]) pump.round([cx + x, cy + y, z + 9], 2, 4, 3, 0, 18);
+    pump.look("#1f2326", 0.5).round([cx, cy, z + 9], 2, 31.5, 37, 0, 64).look("#33393c", 0.75).round([cx, cy, z + 14], 2, 33, 3, 0, 64).round([cx, cy, z + 40], 2, 33.6, 7, 30, 64);
+    pump.look("#07090a", 0.97).round([cx, cy, z + 46], 2, 30, 2.4, 0, 64).look(INK, 0.26, 0).round([cx, cy, z + 46.6], 2, 32.4, 1.6, 29.6, 72, 0.6);
+    pump.look(INK, 0.2, 0.1).box(cx - 11, cy - 13.4, z + 48.4, 22, 1.4, 0.4, 0);
+    put("cpu", pump, PUMP_AWAY, { pin: [cx - 16, cy + 18, z + 48.6] });
+    put("cpu", null, PUMP_AWAY, { live: "cpu", label: { text: " ", at: [cx - 22, cy - 8, z + 49], w: 44, h: 19, middle: true } });
 
     const hoses = new Solid().look("#101214", 0.5), left = place === "rear" || tight;
     for (const k of [0, 1]) {
@@ -699,23 +788,28 @@ const Pc3d = (() => {
 
   /* ---------- meshes that repeat ---------- */
   function fanFrame() {
-    const s = new Solid().look("#2a2e30", 0.3), N = 72, edge = (t) => { const c = Math.abs(Math.cos(t)), q = Math.abs(Math.sin(t)); return 59.5 / (c ** 9 + q ** 9) ** (1 / 9); };
+    const s = new Solid().look("#212527", 0.4), N = 72, edge = (t) => { const c = Math.abs(Math.cos(t)), q = Math.abs(Math.sin(t)); return 59.5 / (c ** 9 + q ** 9) ** (1 / 9); };
+    const out = (t) => unit([Math.sign(Math.cos(t)) * Math.abs(Math.cos(t)) ** 8, Math.sign(Math.sin(t)) * Math.abs(Math.sin(t)) ** 8, 0]);
     for (let k = 0; k < N; k++) {
       const [a, b] = [k, k + 1].map((v) => v / N * Math.PI * 2), at = (t, r, z) => [Math.cos(t) * r, Math.sin(t) * r, z], [ea, eb] = [edge(a), edge(b)], n = (t, q = 1) => [Math.cos(t) * q, Math.sin(t) * q, 0];
-      s.quad(at(a, 57, 12), at(b, 57, 12), at(b, eb, 12), at(a, ea, 12), [0, 0, 1]).quad(at(a, 57, -12), at(b, 57, -12), at(b, eb, -12), at(a, ea, -12), [0, 0, -1]);
-      s.quad(at(a, 57, -12), at(b, 57, -12), at(b, 57, 12), at(a, 57, 12), n((a + b) / 2, -1)).quad(at(a, ea, -12), at(b, eb, -12), at(b, eb, 12), at(a, ea, 12), n((a + b) / 2));
+      for (const z of [1, -1]) s.quad(at(a, 57, 12 * z), at(b, 57, 12 * z), at(b, eb - 1.2, 12 * z), at(a, ea - 1.2, 12 * z), [0, 0, z]).quad(at(a, ea - 1.2, 12 * z), at(b, eb - 1.2, 12 * z), at(b, eb, 10.8 * z), at(a, ea, 10.8 * z), [0, 0, z], n((a + b) / 2));
+      s.quad(at(a, 57, -12), at(b, 57, -12), at(b, 57, 12), at(a, 57, 12), n((a + b) / 2, -1));
+      // Its side, with a groove along the middle.
+      for (const [z, Z, r] of [[-10.8, -2.4, 0], [-2.4, 2.4, 1], [2.4, 10.8, 0]]) s.quad(at(a, ea - r, z), at(a, ea - r, Z), at(b, eb - r, Z), at(b, eb - r, z), out(a), out(b));
     }
     s.round([0, 0, -12], 2, 21, 6);
     for (const t of [0.6, 2.2, 3.75, 5.3]) { const [c, q] = [Math.cos(t), Math.sin(t)], [x, y] = [-q * 2.2, c * 2.2]; for (const z of [-12, -8]) s.quad([c * 20 - x, q * 20 - y, z], [c * 20 + x, q * 20 + y, z], [c * 57 + x, q * 57 + y, z], [c * 57 - x, q * 57 - y, z], [0, 0, z < -10 ? -1 : 1]); }
-    s.look("#101214", 0.1); for (const x of [-52, 52]) for (const y of [-52, 52]) s.round([x, y, 11.6], 2, 2.6, 0.5, 0, 12);
+    for (const x of [-52, 52]) for (const y of [-52, 52]) for (const z of [11.6, -12.2]) s.look("#101214", 0.15).round([x, y, z], 2, 5, 0.6, 0, 20).look("#8f9497", 0.85).round([x, y, z + (z > 0 ? 0.6 : -0.3)], 2, 2.8, 0.3, 0, 12);
     return s;
   }
-  const fanRing = () => new Solid().look("#cfd3d4", 0.2, 0).round([0, 0, 11.1], 2, 57, 1, 53.6, 72, 0.35);
-  function fanBlades() {
-    const s = new Solid().look("#3b4144", 0.45).round([0, 0, -6], 2, 20, 16).look("#50575a", 0.7).round([0, 0, 10], 2, 13, 0.6), R = 9, V = 6;
-    s.look("#454b4e", 0.5);
-    for (let b = 0; b < 9; b++) {
-      const at = (u, v) => { const r = 18 + u * 34.5, t = b / 9 * Math.PI * 2 + u * 0.55 + (v - 0.5) * (0.62 + 0.1 * u); return [Math.cos(t) * r, Math.sin(t) * r, (0.5 - v) * (17 - 5 * u) + Math.sin(v * Math.PI) * 2.5]; };
+  const fanRing = () => new Solid().look("#cfd3d4", 0.3, 0).round([0, 0, 11.1], 2, 57, 1, 53.6, 72, 0.35);
+  /** `ringed`: with a ring that joins the tips of its blades. */
+  function fanBlades(count, wide, ringed) {
+    const s = new Solid().look("#23272a", 0.45).round([0, 0, -6], 2, 20, 15, 0, 48).look("#2f3538", 0.5).round([0, 0, 9], 2, 18.6, 0.8, 0, 48).look("#6a7275", 0.85).round([0, 0, 9.8], 2, 12.5, 0.5, 11.4, 48), R = 10, V = 6, tip = ringed ? 35.4 : 36;
+    if (ringed) s.look("#2b3033", 0.55).round([0, 0, -7], 2, 55, 12, 53.4, 72);
+    s.look("#2f3538", 0.5);
+    for (let b = 0; b < count; b++) {
+      const at = (u, v) => { const r = 18 + u * tip, t = b / count * Math.PI * 2 + u * (0.3 + 0.42 * u) + (v - 0.5) * wide * (0.86 + 0.24 * Math.sin(u * 2.6)); return [Math.cos(t) * r, Math.sin(t) * r, (0.5 - v) * (17 - 5 * u) + Math.sin(v * Math.PI) * 2.8]; };
       const normal = (u, v) => unit(cross(sub(at(u + 0.01, v), at(u - 0.01, v)), sub(at(u, v + 0.01), at(u, v - 0.01))));
       for (let i = 0; i < R; i++) for (let j = 0; j < V; j++) for (const [u, v] of [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]) s.p(at(u / R, v / V), normal(u / R, v / V));
     }
@@ -730,18 +824,64 @@ const Pc3d = (() => {
   const HALO = 76;
   const halo = () => sheet([[-HALO, -HALO, 14.5], [HALO, -HALO, 14.5], [HALO, HALO, 14.5], [-HALO, HALO, 14.5]], [[-1, -1], [1, -1], [1, 1], [-1, 1]]);
 
+  /* ---------- where the light gets ---------- */
+  const CELL = 11, RIM = 2; // millimetres of a cell, and how many empty ones there are around
+  /** The lamps in up to eight groups of neighbours, which light the rest well enough. */
+  function beamsOf(lamps) {
+    const each = Math.max(Math.ceil(lamps.length / 8), 1);
+    return times(Math.ceil(lamps.length / each), (k) => { const own = lamps.slice(k * each, (k + 1) * each); return { own, at: [0, 1, 2].map((i) => own.reduce((sum, { at }) => sum + at[i], 0) / own.length), away: own[0].away }; });
+  }
+  /**
+   * The PC as cells: how full each one is, and how much of each beam reaches it. It is what gives
+   * the corners their shade and the lights their shadows, and it only changes with the PC: a picture
+   * just looks it up.
+   */
+  function cellsOf({ pieces, core, box }, beams) {
+    const [from, to] = core ?? box, low = from.map((v) => v - RIM * CELL), size = to.map((v, k) => Math.ceil((v - from[k]) / CELL) + 2 * RIM), [w, h, d] = size, full = new Float32Array(w * h * d);
+    const fill = (b, much) => {
+      // A thin plate also stops the light: it counts five times what it takes up.
+      const [X, Y, Z] = [0, 1, 2].map((k) => { const p = (b[k] - low[k]) / CELL, q = (b[k + 3] - low[k]) / CELL, all = []; for (let i = Math.max(Math.floor(p), 0); i < Math.min(q, size[k]); i++) all.push([i, Math.min((Math.min(q, i + 1) - Math.max(p, i)) * 5, 1)]); return all; });
+      for (const [z, c] of Z) for (const [y, e] of Y) for (const [x, g] of X) full[x + w * (y + h * z)] += c * e * g * much;
+    };
+    for (const p of pieces) if (!p.glass && !p.fades && !p.die && p.core == null) for (const b of p.bounds ?? p.solid?.boxes ?? []) fill(b, p.mesh || p.sheer ? 0.3 : 1); // some light goes through a fan and through a plate with holes
+    for (let i = 0; i < full.length; i++) full[i] = Math.min(full[i], 1);
+    const seen = [0, 1].map(() => new Uint8Array(full.length * 4).fill(255));
+    beams.forEach(({ at }, n) => {
+      const [lx, ly, lz] = at.map((v, k) => (v - low[k]) / CELL), own = seen[n >> 2];
+      for (let z = 0, i = n & 3; z < d; z++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
+        const [dx, dy, dz] = [lx - x - 0.5, ly - y - 0.5, lz - z - 0.5], far = Math.hypot(dx, dy, dz);
+        let left = 1;
+        for (let s = 1.4; s < far - 1.4 && left > 0.02; s++) left *= 1 - 0.8 * full[Math.floor(x + 0.5 + dx * s / far) + w * (Math.floor(y + 0.5 + dy * s / far) + h * Math.floor(z + 0.5 + dz * s / far))];
+        own[i] = left * 255;
+      }
+    });
+    return { low, size, full: Uint8Array.from(full, (v) => v * 255), seen };
+  }
+
   /* ---------- WebGL ---------- */
   const VERTEX = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 c; layout(location=3) in float e;
 uniform mat4 view, model, sun; out vec3 at, normal, own; out vec4 tone, shade; out float led;
 void main() { vec4 w = model * vec4(p, 1); at = w.xyz; own = p; normal = mat3(model) * n; tone = c; led = e; shade = sun * w; gl_Position = view * w; }`;
-  const FRAGMENT = `#version 300 es
-precision highp float; precision highp sampler2DShadow;
+  // What both ways of drawing it have in common.
+  const SHARED = `#version 300 es
+precision highp float; precision highp sampler2DShadow; precision highp sampler3D;
 in vec3 at, normal, own; in vec4 tone, shade; in float led; out vec4 color;
-const int GLASS = 1, HALO = 2, LABEL = 3, FLOOR = 4, GLOW = 5;
+const int GLASS = 1, HALO = 2, LABEL = 3, FLOOR = 4, GLOW = 5; const vec3 SUN = vec3(.3796, .6749, .6327);
 uniform vec3 eye, dye; uniform float time, alpha, hue0, dim, level, power; uniform int mode, lights, lampCount;
 uniform vec4 heat, pick; uniform sampler2DShadow map; uniform sampler2D text; uniform vec4 lamps[8]; uniform vec3 dyes[8]; uniform vec2 ground;
-vec3 rainbow(float h) { return clamp(abs(fract(h + vec3(0, 2. / 3., 1. / 3.)) * 6. - 3.) - 1., 0., 1.); }
+float shadow(vec3 n) { vec3 s = shade.xyz / shade.w * .5 + .5; s.z -= .0016 + .003 * (1. - max(dot(n, SUN), 0.)); float v = 0.; for (int i = 0; i < 9; i++) v += texture(map, s + vec3(vec2(i % 3 - 1, i / 3 - 1) / 1400., 0)); return v / 9.; }
+/* How much of a plate with holes is there: 0 in a hole. Far away, the same grey all over. */
+float plate() {
+  if (led > -.5) return 1.;
+  vec3 m = abs(normal); vec2 p = m.x > max(m.y, m.z) ? own.yz : m.y > m.z ? own.xz : own.xy, s = vec2(1, 1.7320508) * -led;
+  vec2 a = mod(p, s) - s * .5, b = mod(p - s * .5, s) - s * .5; float w = length(fwidth(p)) * .6, r = -led * .39, d = min(length(a), length(b));
+  return mix(smoothstep(r - w, r + w, d), .45, smoothstep(.25, .8, w / -led));
+}
+void label() { float t = texture(text, tone.xy).a * .92 * (1. - dim); color = vec4(vec3(.9) * t, t); }
+`;
+  // Each part in the colour of its figure, as on a plan.
+  const FIGURES = `
 float hash(vec3 p) { p = fract(p * .3183 + vec3(.71, .113, .419)) * 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float land(vec3 x) {
   vec3 i = floor(x), f = fract(x), u = f * f * (3. - 2. * f); vec2 o = vec2(0, 1);
@@ -759,36 +899,120 @@ vec3 painted(vec3 c, vec3 n, vec3 v) {
   vec3 shell = vec3(.42, .5, .55) * (.008 + lum * .13 + edge * .16);
   return mix(part, shell, clamp(-level, 0., 1.));
 }
-vec3 lamp(float h) { return power * (lights == 2 ? pow(mix(vec3(1), rainbow(h - time * .07), .92), vec3(1.6)) : lights == 1 ? dye : vec3(0)); }
-float shadow(vec3 n, vec3 l) { vec3 s = shade.xyz / shade.w * .5 + .5; s.z -= .0016 + .003 * (1. - max(dot(n, l), 0.)); float v = 0.; for (int i = 0; i < 9; i++) v += texture(map, s + vec3(vec2(i % 3 - 1, i / 3 - 1) / 1400., 0)); return v / 9.; }
 void main() {
-  vec3 l = normalize(vec3(.45, .8, .75));
-  if (mode == HALO) { float r = length(tone.xy), g = (exp(-pow((r - .74) * 8., 2.)) + .3 * exp(-pow((r - .74) * 3.4, 2.))) * smoothstep(1., .86, r); color = vec4(lamp(hue0 + (tone.y / max(r, .01) * .5 + .5) * .35) * g * .42, 0); return; }
-  if (mode == LABEL) { float t = texture(text, tone.xy).a * .92 * (1. - dim); color = vec4(vec3(.9) * t, t); return; }
+  if (mode == LABEL) { label(); return; }
   if (mode == GLOW) { float r = length(tone.xy); color = vec4(dye * exp(-r * r * 4.5) * smoothstep(1., .6, r) * alpha, 0); return; }
   if (mode == FLOOR) {
     // The shadow of the PC, and its lights on the table.
-    vec3 spill = vec3(0); for (int i = 0; i < lampCount; i++) spill += lights > 0 ? lampAt(i, vec3(0, 1, 0), 14000.) : vec3(0);
+    vec3 spill = vec3(0); for (int i = 0; i < lampCount; i++) spill += lampAt(i, vec3(0, 1, 0), 14000.);
     float fade = smoothstep(1., .35, length((at.xz - ground) / vec2(620., 480.)));
-    color = vec4((1. - exp(-spill * .55 * (1. - dim) * alpha)) * fade * fade, (1. - shadow(vec3(0, 1, 0), l)) * .5 * fade); return;
+    color = vec4((1. - exp(-spill * .55 * (1. - dim))) * fade * fade, (1. - shadow(vec3(0, 1, 0))) * .5 * fade); return;
   }
   vec3 v = normalize(eye - at), n = normalize(normal); if (dot(n, v) < 0.) n = -n;
   vec3 base = tone.rgb; float gloss = tone.a;
-  vec3 l2 = normalize(vec3(-.7, .25, .5)), h = normalize(l + v);
-  float metal = smoothstep(.5, .95, gloss), power = mix(12., 160., gloss), rim = pow(1. - max(dot(n, v), 0.), 4.);
-  if (mode == GLASS) { float spark = pow(max(dot(n, h), 0.), 220.), a = alpha * (1. + rim * 14. + spark * 26.); color = vec4(vec3(.72, .75, .76) * min(a, 1.), min(a, 1.)); return; }
-  float lit = shadow(n, l);
+  vec3 l2 = normalize(vec3(-.7, .25, .5)), h = normalize(SUN + v);
+  float metal = smoothstep(.5, .95, gloss), sharp = mix(12., 160., gloss), rim = pow(1. - max(dot(n, v), 0.), 4.);
+  if (mode == GLASS) { float spark = pow(max(dot(n, h), 0.), 220.), a = alpha * .035 * (1. + rim * 14. + spark * 26.); color = vec4(vec3(.72, .75, .76) * min(a, 1.), min(a, 1.)); return; }
+  float lit = shadow(n);
   vec3 sky = mix(vec3(.12, .12, .125), vec3(.54, .55, .57), n.y * .5 + .5), glint = mix(vec3(.05), base * 1.6 + .08, metal);
-  vec3 c = base * (1. - metal * .55) * (sky + vec3(2.7, 2.6, 2.45) * max(dot(n, l), 0.) * lit + vec3(.64, .67, .72) * max(dot(n, l2), 0.));
-  c += glint * (pow(max(dot(n, h), 0.), power) * lit * mix(.6, 3.2, gloss) + pow(max(dot(n, normalize(l2 + v)), 0.), power * .5) * .5) + rim * vec3(.12, .125, .13) * (.4 + gloss);
-  vec3 spill = vec3(0); if (lights > 0) for (int i = 0; i < lampCount; i++) spill += lampAt(i, n, 2400.);
-  if (lights < 3) c += spill * (base + .03);
-  if (led > .5) c = lights == 1 || lights == 2 ? mix(base * .5, lamp(led - 1. + hue0) * 1.7 + .12, power) : base * .5;
-  if (heat.a > 0.) c = mix(c, painted(c, n, v), heat.a);
-  if (lights == 3) c += spill * (base + .06) * .8; // what the hot parts leave on the ones beside them
+  vec3 c = base * (1. - metal * .55) * (sky + vec3(2.7, 2.6, 2.45) * max(dot(n, SUN), 0.) * lit + vec3(.64, .67, .72) * max(dot(n, l2), 0.));
+  c += glint * (pow(max(dot(n, h), 0.), sharp) * lit * mix(.6, 3.2, gloss) + pow(max(dot(n, normalize(l2 + v)), 0.), sharp * .5) * .5) + rim * vec3(.12, .125, .13) * (.4 + gloss);
+  if (led > .5) c = base * .5;
+  c = mix(c, painted(c, n, v), heat.a);
+  vec3 spill = vec3(0); for (int i = 0; i < lampCount; i++) spill += lampAt(i, n, 2400.);
+  c += spill * (base + .06) * .8; // what the hot parts leave on the ones beside them
   c += pick.rgb * (pow(1. - max(dot(n, v), 0.), 1.6) * 1.1 + .1) * pick.a;
   c = 1. - exp(-c * 1.35 * (1. - dim));
-  color = vec4(pow(c, vec3(1. / 2.2)) * alpha, alpha);
+  color = vec4(pow(c, vec3(1. / 2.2)), 1) * alpha * plate();
+}`;
+  // How a camera turns light into a picture: what is very bright loses its colour little by little.
+  const DEVELOP = `
+vec3 develop(vec3 x) { x *= .82; return pow(clamp(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0., 1.), vec3(1. / 2.2)); }
+`;
+  // As in a photo studio in the dark: the parts reflect its lamps, and the LEDs light the rest.
+  const STUDIO = `
+uniform sampler3D cells, beamsA, beamsB; uniform vec3 low, span; uniform float whole, day; uniform bool raw;
+vec3 hue(float h) { return pow(.5 + .5 * cos((h + vec3(0, 2. / 3., 1. / 3.)) * 6.28318), vec3(1.6)); }
+vec3 lamp(float h) { return power * (lights == 2 ? hue(h - time * .07) : lights == 1 ? dye : vec3(0)); }
+float full(vec3 p, float far) { return textureLod(cells, (p - low) / span, far).r * whole; }
+/* How much of the room is seen from here that way, looking up what is in between. */
+float open(vec3 way) { return exp(-1.25 * (full(at + way * 15., 0.) * .5 + full(at + way * 36., 1.) * .6 + full(at + way * 80., 2.) * .7 + full(at + way * 160., 3.) * .5)); }
+float panel(vec2 p, vec2 size, float soft) { vec2 q = smoothstep(size + soft, size - soft, abs(p)); return q.x * q.y; }
+/* What there is around the PC to be reflected: a big soft light over it, a tall one at each side and a
+   dim one in front. The rougher the surface, the more they blur. */
+vec3 studio(vec3 d, float rough) {
+  vec3 p = at - vec3(ground.x, 0, ground.y); float soft = mix(20., 900., rough * rough);
+  vec3 c = mix(vec3(.012, .013, .015), vec3(.06, .063, .07), d.y * .5 + .5);
+  if (d.y > .01) c += vec3(3.1, 3., 2.85) * panel(p.xz + d.xz * (1250. - p.y) / d.y - vec2(-60., 210.), vec2(520., 200.), soft);
+  if (abs(d.x) > .01) { float side = sign(d.x); c += (side > 0. ? vec3(1.1, 1.15, 1.25) : vec3(.9, .85, .8)) * panel(p.zy + d.zy * (side * 1300. - p.x) / d.x - vec2(260., 420.), vec2(110., 520.), soft); }
+  if (d.z > .01) c += vec3(.2, .205, .215) * panel(p.xy + d.xy * (1900. - p.z) / d.z - vec2(-500., 700.), vec2(900., 420.), soft + 120.);
+  return c;
+}
+/* How much of a light a surface throws towards the eye. */
+vec3 shine(vec3 n, vec3 v, vec3 l, float rough, vec3 f0) {
+  vec3 h = normalize(l + v); float a = rough * rough, a2 = a * a, nh = max(dot(n, h), 0.), lh = max(dot(l, h), 0.), d = nh * nh * (a2 - 1.) + 1.;
+  return f0 * a2 / (4. * d * d * max(lh * lh, .1) * (rough + .5));
+}
+void main() {
+  if (mode == LABEL) { label(); return; }
+  if (mode == HALO) { float r = length(tone.xy), g = (exp(-pow((r - .74) * 8., 2.)) + .3 * exp(-pow((r - .74) * 3.4, 2.))) * smoothstep(1., .86, r); color = vec4(lamp(hue0 + (tone.y / max(r, .01) * .5 + .5) * .35) * g * .42, 0); return; }
+  vec3 v = normalize(eye - at);
+  if (mode == FLOOR) {
+    vec3 spill = vec3(0); for (int i = 0; i < lampCount; i++) { vec3 d = lamps[i].xyz - at; float q = dot(d, d); spill += dyes[i] * d.y * inversesqrt(q) * 3600. / (q + 16000.); }
+    float fade = smoothstep(1., .3, length((at.xz - ground) / vec2(760., 620.))), dark = 1. - open(vec3(0, 1, 0)) * mix(.45, 1., shadow(vec3(0, 1, 0)));
+    // A square every ten centimetres, to see how big it is.
+    vec2 g = at.xz / 100., w = fwidth(g), e = abs(fract(g - .5) - .5); vec2 mark = 1. - smoothstep(w * .6, w * 1.6, e);
+    vec3 c = (vec3(.006, .0065, .007) + spill * .3) * (1. + max(mark.x, mark.y) * .9) * (1. - dim) * fade * fade * (1. - dark * .5);
+    color = vec4(raw ? c : develop(c), mix(.5, .8, dark) * fade); return; // it also covers some of the relief behind
+  }
+  vec3 n = normalize(normal); if (dot(n, v) < 0.) n = -n;
+  float facing = max(dot(n, v), .001), graze = pow(1. - facing, 5.);
+  vec3 r = reflect(-v, n);
+  if (mode == GLASS) {
+    // Almost all of it goes through: what shows is the room on it, more the lower one looks.
+    vec3 c = studio(r, .06) * (.035 + .9 * graze) + pick.rgb * pick.a * .1;
+    color = vec4((raw ? c : develop(c)) * alpha * (1. - dim), (.09 + .4 * graze) * alpha); return;
+  }
+  vec3 base = tone.rgb / (1. + tone.rgb * 2.6); // white paint next to black parts, both within what a picture can hold
+  float gloss = tone.a, metal = smoothstep(.55, .9, gloss), rough = mix(.78, .22, gloss);
+  vec3 body = base * (1. - metal), f0 = mix(vec3(.04), min(base * 1.6 + .05, 1.), metal);
+  float free = open(n), lit = shadow(n) * max(dot(n, SUN), 0.);
+  vec3 sun = vec3(1.9, 1.84, 1.74) * lit * day, c = body * (sun + (mix(vec3(.12, .122, .13), vec3(.55, .56, .58), n.y * .5 + .5) + vec3(1.9, 1.93, 2.) * max(dot(n, normalize(v + vec3(-.25, .35, 0))), 0.)) * free * day);
+  c += shine(n, v, SUN, max(rough, .3), f0) * sun;
+  c += (f0 + (max(vec3(1. - rough), f0) - f0) * graze) * studio(r, rough) * open(r);
+  if (lights > 0) {
+    vec3 q = (at + n * 9. - low) / span; vec4 a = texture(beamsA, q), b = texture(beamsB, q);
+    for (int i = 0; i < lampCount; i++) {
+      vec3 d = lamps[i].xyz - at; float far = dot(d, d); d *= inversesqrt(far + 3250.); // it is a ring as wide as a fan and not a point: from close by, its light comes from the sides
+      vec3 e = dyes[i] * mix(1., i < 4 ? a[i] : b[i - 4], whole) * 9000. / (far + 3250.);
+      c += (body + .008) * (e * (max(dot(n, d), 0.) * .85 + .15) + dyes[i] * .11 / (1. + far / 60000.)) + e * shine(n, v, normalize(d), max(rough, .38), f0) * max(dot(n, d), 0.);
+    }
+  }
+  if (led > .5) { vec3 e = lamp(led - 1. + hue0); c = mix(base * (.25 + .5 * free), (e + dot(e, vec3(.2, .7, .1)) * .09 + .01) * gloss * 11., lights > 0 ? power : 0.); }
+  if (heat.a > 0.) c = mix(c, heat.rgb * (.25 + dot(c, vec3(.6))), heat.a);
+  c += pick.rgb * (pow(1. - facing, 2.) * .7 + .05) * pick.a;
+  c = min(c * (1. - dim), 12.);
+  color = vec4(raw ? c : develop(c), 1) * alpha * plate();
+}`;
+  const CORNERS = "#version 300 es\nout vec2 uv; void main() { uv = vec2(gl_VertexID << 1 & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0, 1); }";
+  // The glow of what is very bright: the picture gets smaller and softer a few times, and comes back.
+  const SOFTEN = `#version 300 es
+precision highp float; in vec2 uv; uniform sampler2D from; uniform vec2 dot1; uniform float back; uniform bool first; out vec4 color;
+vec3 pixel(float x, float y) { return texture(from, uv + vec2(x, y) * dot1).rgb; }
+void main() {
+  vec3 c;
+  if (back > 0.) c = (pixel(0., 0.) * 4. + (pixel(-1., 0.) + pixel(1., 0.) + pixel(0., -1.) + pixel(0., 1.)) * 2. + pixel(-1., -1.) + pixel(1., -1.) + pixel(-1., 1.) + pixel(1., 1.)) / 16.;
+  else c = (pixel(-1., -1.) + pixel(1., -1.) + pixel(-1., 1.) + pixel(1., 1.)) * .125 + pixel(0., 0.) * .125 + (pixel(-2., 0.) + pixel(2., 0.) + pixel(0., -2.) + pixel(0., 2.)) * .0625 + (pixel(-2., -2.) + pixel(2., -2.) + pixel(-2., 2.) + pixel(2., 2.)) * .03125;
+  if (first) { float top = max(c.r, max(c.g, c.b)); c *= smoothstep(.7, 1.8, top); }
+  color = vec4(c, back);
+}`;
+  const FINISH = `#version 300 es
+precision highp float; in vec2 uv; uniform sampler2D from, glow; uniform bool raw; out vec4 color;${DEVELOP}
+void main() {
+  vec4 c = texture(from, uv); color = c; if (!raw) return;
+  // A grain that the eye does not see hides the steps between two almost equal dark tones.
+  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5;
+  color = vec4(develop(c.rgb + texture(glow, uv).rgb * .4) + grain / 255. * step(.001, c.a), c.a);
 }`;
   // The air: ribbons that always face the camera. Each one is a faint haze with a thin bright thread
   // that goes along it, and specks of dust on it. What each fan has blown so far is in `gone`, so
@@ -819,9 +1043,9 @@ void main() {
 
   /** Null if this browser cannot do it, or would do it with the processor. */
   function start(canvas) {
-    const gl = canvas.getContext("webgl2", { antialias: true, alpha: true, powerPreference: "low-power", failIfMajorPerformanceCaveat: true });
+    const gl = canvas.getContext("webgl2", { antialias: false, depth: false, alpha: true, powerPreference: "low-power", failIfMajorPerformanceCaveat: true }); // it smooths its edges by itself
     if (!gl) return null;
-    let main, flat, airy, air = null, meshes, shadows, live, scene = null, moved = true, shadowed = 1, view = STILL, eye = [0, 0, 0], aim = eye;
+    let figures, studio, flat, airy, soften, finish, air = null, meshes, shadows, live, stage = null, shines, scene = null, moved = true, shadowed = 1, view = STILL, eye = [0, 0, 0], aim = eye;
 
     function program(vs, fs) {
       const p = gl.createProgram();
@@ -840,11 +1064,15 @@ void main() {
       return { vao, buffer, count: solid.v.length / 11 };
     }
     function prepare() {
-      main = program(VERTEX, FRAGMENT);
+      figures = program(VERTEX, SHARED + FIGURES);
+      studio = program(VERTEX, SHARED + DEVELOP + STUDIO);
       flat = program(VERTEX, SHADOWS);
       airy = program(AIR_VERTEX, AIR_FRAGMENT);
-      air = null;
-      meshes = { frame: upload(fanFrame()), ring: upload(fanRing()), blades: upload(fanBlades()), halo: upload(halo()), glow: upload(sheet([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], [[-1, -1], [1, -1], [1, 1], [-1, 1]])), floor: null };
+      soften = program(CORNERS, SOFTEN);
+      finish = program(CORNERS, FINISH);
+      shines = !!(gl.getExtension("EXT_color_buffer_float") ?? gl.getExtension("EXT_color_buffer_half_float")); // to keep how bright a light is, beyond white
+      air = stage = null;
+      meshes = { frame: upload(fanFrame()), ring: upload(fanRing()), blades: upload(fanBlades(7, 0.86)), rotor: upload(fanBlades(11, 0.5, true)), halo: upload(halo()), glow: upload(sheet([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], [[-1, -1], [1, -1], [1, 1], [-1, 1]])), floor: null };
       live = [];
       const map = gl.createTexture(), target = gl.createFramebuffer();
       gl.bindTexture(gl.TEXTURE_2D, map);
@@ -856,6 +1084,83 @@ void main() {
       shadows = { map, target };
     }
     try { prepare(); } catch (error) { console.error(error); return null; }
+
+    /** Where it is drawn before it goes to the page. `bright`: with room for what is brighter than white, which then glows. */
+    function stageOf(W, H, bright) {
+      const key = [W, H, bright].join(), format = bright ? gl.RGBA16F : gl.RGBA8;
+      if (stage?.key === key) return stage;
+      for (const { target, texture, buffers = [] } of stage?.all ?? []) { gl.deleteFramebuffer(target); gl.deleteTexture(texture ?? null); buffers.forEach((b) => gl.deleteRenderbuffer(b)); }
+      const all = [], own = (one) => { all.push(one); return one; };
+      const picture = (w, h) => {
+        const texture = gl.createTexture(), target = gl.createFramebuffer();
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+        return own({ w, h, texture, target });
+      };
+      const whole = picture(W, H), small = bright ? times(5, (k) => picture(Math.max(W >> k + 1, 1), Math.max(H >> k + 1, 1))) : [];
+      const samples = Math.min(gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)?.[0] ?? 0, W * H > 4e6 ? 2 : 4), target = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+      const buffers = [[gl.COLOR_ATTACHMENT0, format], [gl.DEPTH_ATTACHMENT, gl.DEPTH_COMPONENT24]].map(([where, kind]) => {
+        const buffer = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+        gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, kind, W, H);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, where, gl.RENDERBUFFER, buffer);
+        return buffer;
+      });
+      const many = own({ target, buffers }), ready = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      stage = { key, whole, small, many, all };
+      if (ready || !bright) return stage;
+      shines = false; // this card said that it could, and it cannot
+      return stageOf(W, H, false);
+    }
+    /** The picture that was drawn, with the glow of its lights, on the page. */
+    function show({ whole, small, many }, W, H) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, many.target);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, whole.target);
+      gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(null);
+      gl.activeTexture(gl.TEXTURE1);
+      const pass = (from, to) => { gl.bindTexture(gl.TEXTURE_2D, from.texture); gl.bindFramebuffer(gl.FRAMEBUFFER, to?.target ?? null); gl.viewport(0, 0, to?.w ?? W, to?.h ?? H); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+      if (small.length) {
+        soften.use();
+        gl.uniform1i(soften.at("from"), 1);
+        const step = (from, to, back) => { gl.uniform2f(soften.at("dot1"), 1 / from.w, 1 / from.h); gl.uniform1f(soften.at("back"), back); gl.uniform1i(soften.at("first"), from === whole); pass(from, to); };
+        [whole, ...small].reduce((from, to) => (step(from, to, 0), to));
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE);
+        small.toReversed().reduce((from, to) => (step(from, to, 0.8), to));
+        gl.disable(gl.BLEND);
+        gl.activeTexture(gl.TEXTURE5);
+        gl.bindTexture(gl.TEXTURE_2D, small[0].texture);
+        gl.activeTexture(gl.TEXTURE1);
+      }
+      finish.use();
+      gl.uniform1i(finish.at("from"), 1);
+      gl.uniform1i(finish.at("glow"), 5);
+      gl.uniform1i(finish.at("raw"), small.length > 0);
+      pass(whole, null);
+    }
+    /** What `cellsOf` worked out, where the shader looks it up. */
+    function shade() {
+      const { low, size: [w, h, d], full, seen } = cellsOf(scene, scene.beams);
+      scene.cells = { low, span: [w, h, d].map((v) => v * CELL), textures: [[full, gl.R8, gl.RED], ...seen.map((one) => [one, gl.RGBA8, gl.RGBA])].map(([data, format, kind]) => {
+        const texture = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_3D, texture);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texImage3D(gl.TEXTURE_3D, 0, format, w, h, d, 0, kind, gl.UNSIGNED_BYTE, data);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        if (format === gl.R8) gl.generateMipmap(gl.TEXTURE_3D);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, format === gl.R8 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_3D, k, v);
+        return texture;
+      }) };
+    }
 
     /** The lines of the air as triangles, two for each step. They are only worked out when somebody wants to see them. */
     function prepareAir() {
@@ -901,7 +1206,9 @@ void main() {
     function build(next) {
       for (const m of live.splice(0)) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.buffer); if (m.texture) gl.deleteTexture(m.texture); }
       if (air) { gl.deleteVertexArray(air.vao); gl.deleteBuffer(air.buffer); air = null; }
+      if (scene?.cells) { scene.cells.textures.forEach((texture) => gl.deleteTexture(texture)); scene.cells = null; }
       scene = next;
+      scene.beams = beamsOf(scene.lamps);
       const own = (solid) => { const m = upload(solid); live.push(m); return m; };
       for (const p of scene.pieces) {
         p.heat ??= [0, 0, 0, 0, 0];
@@ -955,10 +1262,10 @@ void main() {
      * `look`: `{ yaw, pitch, zoom, apart, area: [left, top, right, bottom], lights, dye, time, hot, tint, open, air, focus }`, with the area in fractions of the canvas.
      * `lights`: 0 none, 1 the colour `dye`, 2 all of them, 3 each part shines with the colour of its figure, `heat`: `[r, g, b, how much, height]`.
      * `power`: how much a piece is on, from 0 to 1, without which all of them are.
-     * `air`: `{ alpha, gone, heats, tones }`. `table`: how much of the lights shows on it, 0 where it is as light as paper. `focus`: `{ key, near }`, the part that the camera is going to and how much of the way it has gone.
-     * Without `quality`, 1, it draws with all the detail of the screen.
+     * `air`: `{ alpha, gone, heats, tones }`. `focus`: `{ key, near }`, the part that the camera is going to and how much of the way it has gone.
+     * Without `quality`, 1, it draws with all the detail of the screen. Without `glow` the lights are flat, which is less work.
      */
-    function draw(look, quality = 1) {
+    function draw(look, quality = 1, glow = true) {
       if (!scene || gl.isContextLost()) return;
       const { clientWidth, clientHeight } = canvas, dpr = Math.min(devicePixelRatio, 1.5) * quality, W = Math.round(clientWidth * dpr), H = Math.round(clientHeight * dpr);
       if (!W || !H) return;
@@ -991,7 +1298,7 @@ void main() {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, shadows.map);
       const send = (use, mesh, m) => { gl.uniformMatrix4fv(use.at("model"), false, m); gl.bindVertexArray(mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, mesh.count); };
-      const faded = (p) => p.fades && apart > 0.05, solid = (p) => !clear(p) && !p.label && p.mesh !== "halo" && !faded(p);
+      const faded = (p) => p.fades && apart > 0.05, solid = (p) => !clear(p) && !p.sheer && !p.label && p.mesh !== "halo" && !faded(p);
       if (moved || shadowed !== apart) { // the shadows only change when something moves
         [moved, shadowed] = [false, apart];
         flat.use();
@@ -1000,8 +1307,12 @@ void main() {
         gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.uniformMatrix4fv(flat.at("view"), false, sun);
         for (const p of scene.pieces) if (solid(p) || p.cover) send(flat, p.drawn, place(p, apart, false));
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       }
+      const real = look.lights !== 3, main = real ? studio : figures, bright = stageOf(W, H, real && glow && shines).small.length > 0;
+      if (real && !scene.cells) shade();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, stage.many.target);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, shadows.map);
       main.use();
       gl.viewport(0, 0, W, H);
       gl.clearColor(0, 0, 0, 0);
@@ -1017,11 +1328,18 @@ void main() {
       gl.uniform1i(u("text"), 1);
       gl.uniform1f(u("hue0"), 0);
       gl.uniform2f(u("ground"), scene.middle[0], scene.middle[2]);
-      // Eight lamps light the rest well enough: with more fans, one for every few.
-      const every = Math.ceil(scene.lamps.length / 8), scaled = look.lights === 3 ? glows(open) : [];
-      const powerOf = (p) => look.power && p ? look.power(p) : 1, dimmed = (colour, k) => k === 1 ? colour : colour.map((v) => v * k);
-      const lit = look.lights === 3 ? scaled.map(({ at, level, colour }) => [at, colour.map((v) => v * level * 1.6)])
-        : scene.lamps.filter((_, i) => i % every === 0).map((lamp) => [add(lamp.at, lamp.away, open), dimmed(lamp.colour ? linear(lamp.colour) : look.lights === 1 ? linear(look.dye) : rainbow(lamp.hue - look.time * 0.07), powerOf(lamp.of))]);
+      if (real) {
+        const { low, span, textures } = scene.cells;
+        textures.forEach((texture, i) => { gl.activeTexture(gl.TEXTURE2 + i); gl.bindTexture(gl.TEXTURE_3D, texture); gl.uniform1i(u(["cells", "beamsA", "beamsB"][i]), 2 + i); });
+        gl.uniform3fv(u("low"), low);
+        gl.uniform3fv(u("span"), span);
+        gl.uniform1f(u("whole"), Math.max(1 - open * 4, 0)); // what was in the way moves
+        gl.uniform1f(u("day"), scene.lamps.length ? 1 : 1.7); // without lights of its own it needs more of the ones of the room
+        gl.uniform1i(u("raw"), bright);
+      }
+      const scaled = real ? [] : glows(open), powerOf = (p) => look.power && p ? look.power(p) : 1;
+      const colourOf = (lamp) => (lamp.colour ? linear(lamp.colour) : look.lights === 1 ? linear(look.dye) : rainbow(lamp.hue - look.time * 0.07)).map((v) => v * powerOf(lamp.of));
+      const lit = real ? scene.beams.map(({ at, away, own }) => [add(at, away, open), own.map(colourOf).reduce((a, b) => add(a, b))]) : scaled.map(({ at, level, colour }) => [at, colour.map((v) => v * level * 1.6)]);
       gl.uniform1i(u("lampCount"), lit.length);
       if (lit.length) {
         gl.uniform4fv(u("lamps[0]"), lit.flatMap(([at]) => [...at, 0]));
@@ -1032,14 +1350,17 @@ void main() {
 
       mode(0);
       const tint = linear(look.tint ?? "#ffffff");
-      for (const p of scene.pieces) {
-        if (!solid(p)) continue;
+      const dress = (p) => {
         gl.uniform4f(u("heat"), p.heat[0], p.heat[1], p.heat[2], p.heat[3]);
         gl.uniform1f(u("level"), p.heat[4]);
         gl.uniform4f(u("pick"), ...tint, Number(look.hot?.(p) ?? 0) * (look.open ? 0.4 : 1));
         gl.uniform1f(u("dim"), p.key === chosen ? 0 : approach * 0.72);
         gl.uniform1f(u("power"), powerOf(p));
+      };
+      for (const p of scene.pieces) {
+        if (!solid(p)) continue;
         const m = place(p, apart);
+        dress(p);
         send(main, p.drawn, m);
         if (p.mesh === "frame") { gl.uniform1f(u("hue0"), p.hue); lightUp(p); send(main, meshes.ring, m); lightUp({}); gl.uniform1f(u("hue0"), 0); }
       }
@@ -1048,7 +1369,10 @@ void main() {
       gl.enable(gl.BLEND);
       gl.depthMask(false);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      if (eye[1] > scene.floor) { mode(4, look.table ?? 1); gl.uniform1f(u("dim"), approach * 0.72); send(main, meshes.floor, STILL); gl.uniform1f(u("dim"), 0); }
+      for (const p of scene.pieces) if (p.sheer) { dress(p); send(main, p.drawn, place(p, apart)); }
+      gl.uniform1f(u("dim"), 0);
+      plain();
+      if (eye[1] > scene.floor) { mode(4); gl.uniform1f(u("dim"), approach * 0.72); send(main, meshes.floor, STILL); gl.uniform1f(u("dim"), 0); }
       mode(3);
       gl.activeTexture(gl.TEXTURE1);
       for (const p of scene.pieces) if (p.label) { gl.uniform1f(u("dim"), p.key === chosen ? 0 : approach * 0.72); gl.bindTexture(gl.TEXTURE_2D, p.drawn.texture); send(main, p.drawn, place(p, apart)); }
@@ -1060,8 +1384,8 @@ void main() {
         for (const { at, reach, level, colour } of scaled) { mode(5, 0.34 * level * (1 - approach)); gl.uniform3fv(u("dye"), colour); send(main, meshes.glow, basis(right.map((v) => v * reach * 1.7), up.map((v) => v * reach * 1.7), out, at)); }
         gl.enable(gl.DEPTH_TEST);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      } else if (look.lights && approach < 0.5) { mode(2); gl.blendFunc(gl.ONE, gl.ONE); for (const p of scene.pieces) if (p.mesh === "halo") { gl.uniform1f(u("hue0"), p.hue); gl.uniform1f(u("power"), powerOf(p)); lightUp(p); send(main, p.drawn, place(p, apart)); } lightUp({}); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(u("hue0"), 0); }
-      if (open < 0.98 && !look.open) { mode(1, 0.035 * (1 - open)); for (const p of scene.pieces) if (clear(p)) send(main, p.drawn, place(p, apart)); }
+      } else if (look.lights && !bright && approach < 0.5) { mode(2); gl.blendFunc(gl.ONE, gl.ONE); for (const p of scene.pieces) if (p.mesh === "halo") { gl.uniform1f(u("hue0"), p.hue); gl.uniform1f(u("power"), powerOf(p)); lightUp(p); send(main, p.drawn, place(p, apart)); } lightUp({}); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(u("hue0"), 0); }
+      if (open < 0.98 && !look.open) { mode(1, 1 - open); for (const p of scene.pieces) if (clear(p)) send(main, p.drawn, place(p, apart)); }
       if (look.air && open < 0.5) {
         air ??= prepareAir();
         airy.use();
@@ -1075,6 +1399,7 @@ void main() {
         gl.drawArrays(gl.TRIANGLES, 0, air.count);
       }
       gl.depthMask(true);
+      show(stage, W, H);
     }
     /** Where a point shows, in fractions of the canvas. */
     function project(p) {
@@ -1092,7 +1417,7 @@ void main() {
     function hit(from, way, apart, pieces = scene.pieces) {
       let best = null, near = Infinity;
       for (const p of pieces) {
-        if (clear(p) || p.label || (p.fades && apart > 0.05)) continue;
+        if (clear(p) || p.sheer || p.label || (p.fades && apart > 0.05)) continue;
         const shift = apart ? p.away.map((v) => v * eased(apart)) : [0, 0, 0], o = sub(from, shift);
         const all = p.bounds ?? p.solid?.boxes ?? [];
         if (all.length > 1 && cut(extent(p)[0], o, way) == null) continue;
@@ -1117,5 +1442,5 @@ void main() {
     return near < far ? near : null;
   }
 
-  return { layout, airflow, start, placeIn, radiatorIn, usualFlow: (place) => AIR[place], linear, eased, radiators: radiatorsOf, spots: (box, place) => CASES[box].walls[place].at.length };
+  return { layout, airflow, beamsOf, cellsOf, start, placeIn, radiatorIn, usualFlow: (place) => AIR[place], linear, eased, radiators: radiatorsOf, spots: (box, place) => CASES[box].walls[place].at.length };
 })();
