@@ -51,6 +51,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `psu` | Lista de fuentes de alimentación y lo que pierden |
 | `detail` | Uso, frecuencias y temperaturas; solo se lee con la página abierta |
 | `config`, `history` | La configuración y el historial, en disco |
+| `disk` | Reescribir un archivo entero sin que un corte de luz lo deje a medias |
 | `backup` | Respaldar, restaurar y borrar lo guardado |
 | `trend`, `peaks` | Las últimas 24 horas para el gráfico y los máximos de cada parte, en memoria |
 | `session` | Principio, fin, energía y máximos de cada sesión que mide el usuario |
@@ -330,12 +331,13 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D37 | Una clave por equipo, a cambio de una invitación que se usa una vez | Se puede sacar a uno solo, y una foto del código ya usado no le sirve a nadie | Una clave para todos (para sacar a uno hay que volver a escanear en todos); usuario y contraseña (más pasos, y otra cosa que recordar) |
 | D38 | Probar la página en el Chrome o el Edge que haya, por el protocolo de sus herramientas | Es un navegador de verdad, ya está en Windows y en GitHub Actions, y son unas 100 líneas sin paquetes | Playwright o Puppeteer (cientos de megas y dependencias que actualizar); simular el DOM en Node (no ve ni el tamaño ni los colores) |
 | D39 | Las medidas de cada gabinete, de la página de su fabricante y con su enlace | Cualquiera las puede revisar, y son datos y no diseños | Las bases de datos de otros armadores de PC (sus licencias no dejan usarlas acá) |
+| D40 | Lo que se reescribe entero va primero a otro archivo, que después toma su nombre (`disk`) | Un corte de luz deja el de antes o el nuevo, nunca medio. El historial y los programas no lo necesitan: solo agregan líneas, y una cortada se saltea | Escribir encima (se pierde todo si se corta justo ahí); una base de datos (una dependencia para archivos de pocas líneas) |
 
 ## 6. Cómo se prueba
 
 - **`cargo test`:** las cuentas, los archivos y lo que entiende cada módulo, sin tocar Windows.
 - **`web/ledger.test.js`, `web/pc.test.js`, `web/page.test.js`:** las cuentas del historial, la geometría del dibujo y que todo esté en los dos idiomas.
-- **`web/browser.test.js`:** abre la demo en un navegador y mira lo que vería una persona. Cada página en los dos idiomas sin errores ni datos rotos (`undefined`, `NaN`), de 340 a 2400 píxeles sin nada que sobresalga, el contraste AA de todos los textos con las cuatro tintas de día y de noche, lo que un celular no debe ver, el dibujo en 3D con cada pintura, y los caminos que más se usan: anotar una marca, buscar un ajuste y armar la PC.
+- **`web/browser.test.js`:** abre la demo en un navegador y mira lo que vería una persona. Cada página en los dos idiomas sin errores ni datos rotos (`undefined`, `NaN`), de 340 a 2400 píxeles sin nada que sobresalga, el contraste AA de todos los textos con las cuatro tintas de día y de noche, lo que un celular no debe ver y que nada sea muy chico para el dedo, cuatro PCs distintas a la de la demo (sin sensores, una notebook a batería, una mini y una con dos placas de video), el dibujo en 3D con cada pintura, y los caminos que más se usan: anotar una marca, buscar un ajuste y armar la PC.
 
 GitHub Actions corre todo en cada cambio, y además compila.
 

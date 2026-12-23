@@ -2,6 +2,18 @@
 
 Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wolkowyski/wattscope/releases).
 
+## 0.14.1
+
+Arreglos de lo que apareció al revisar el programa entero.
+
+- **Un código que nadie usó ya no queda como clave.** Si activabas el celular y cerrabas wattscope antes de escanear, al abrirlo de nuevo ese código seguía sirviendo, y en la lista figuraba «Entraron con la clave anterior» aunque no hubiera entrado nadie. Si lo ves y nunca usaste una versión anterior a la 0.14, sacalo.
+- **La última vez de cada equipo es la de verdad.** Otra PC, Home Assistant o una tablet que deja la página abierta figuraban con la fecha en que entraron, y eran los primeros en salir de la lista si se llenaba.
+- **La configuración aguanta más.** Un dato que wattscope no entiende, por ejemplo el de una versión más nueva, ya no borra el resto. Y un corte de luz mientras guarda deja el archivo anterior entero: vale para la configuración, las sesiones, las marcas, las pruebas y los celulares.
+- **Lo que llega cortado se rechaza** en lugar de guardarse por la mitad.
+- **En el celular,** el nombre, los watts, el idioma y el tema van en un solo renglón, y las casillas y los botones de las sesiones son más altos para el dedo.
+- **Lo estimado lleva su ≈ también debajo del gráfico,** que era el único lugar donde faltaba.
+- **Si el reloj de Windows se atrasa,** ya no puede saltar un aviso de temperatura o de PC sola que no corresponde.
+
 ## 0.14.0
 
 Cada celular con su clave, y el dibujo con las medidas de tu gabinete.

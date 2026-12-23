@@ -245,7 +245,7 @@ The list of supplies comes from the [official export of 80 PLUS](https://www.cle
 
 `node demo/build.mjs target/demo` puts together the same page with some minutes recorded on the PC where it is made and a sample history, with nothing behind it: any file server shows it. The *Demo* workflow publishes it on GitHub Pages.
 
-`packaging/winget.ps1 -Version 0.14.0` writes and validates the winget manifests of a version that is already published.
+`packaging/winget.ps1 -Version 0.14.1` writes and validates the winget manifests of a version that is already published.
 
 When a `v*` tag is pushed, GitHub builds the program, checks that it starts and publishes the version with what `CHANGELOG.md` says about it.
 
