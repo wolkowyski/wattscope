@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use crate::config::{self, Config};
+use crate::disk;
 use crate::history::{self, History};
 use crate::learned;
 use crate::marks;
@@ -85,7 +86,7 @@ pub fn restore(dir: &Path, text: &str) -> Result<Config, String> {
         if path.exists() {
             std::fs::rename(&path, path.with_extension(REPLACED)).map_err(failed)?;
         }
-        std::fs::write(path, format!("{content}\n")).map_err(failed)?;
+        disk::save(&path, &format!("{content}\n")).map_err(failed)?;
     }
     Ok(config)
 }
@@ -101,7 +102,8 @@ pub fn forget(dir: &Path) -> Result<(), String> {
 /// Deletes one of the files, and the one that a backup had replaced.
 pub fn delete(dir: &Path, name: &str) -> Result<(), String> {
     let path = dir.join(name);
-    for path in [path.with_extension(REPLACED), path] {
+    let beside = [REPLACED, disk::UNFINISHED].map(|name| path.with_extension(name));
+    for path in beside.into_iter().chain([path]) {
         match std::fs::remove_file(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                 return Err(say!(

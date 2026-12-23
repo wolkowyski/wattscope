@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::disk;
 use crate::json;
 use crate::say;
 
@@ -94,9 +95,8 @@ impl Marks {
             .iter()
             .map(|(t, text)| format!("{t}\t{text}\n"))
             .collect();
-        let dir = self.path.parent().map_or(Ok(()), std::fs::create_dir_all);
-        let saved = dir.and_then(|()| std::fs::write(&self.path, lines));
-        saved.map_err(|e| say!("No se pudo guardar: {e}", "It could not be saved: {e}"))
+        disk::save(&self.path, &lines)
+            .map_err(|e| say!("No se pudo guardar: {e}", "It could not be saved: {e}"))
     }
 }
 

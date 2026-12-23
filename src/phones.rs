@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::disk;
 use crate::json;
 
 /// One line per device: when it came in, its key, when it was seen, what it is and its name,
@@ -96,8 +97,7 @@ impl Phones {
     /// A failed write only means asking for the code again one day.
     fn save(&self) {
         let lines: String = self.all.iter().map(Phone::line).collect();
-        let dir = self.path.parent().map_or(Ok(()), std::fs::create_dir_all);
-        let _ = dir.and_then(|()| std::fs::write(&self.path, lines));
+        let _ = disk::save(&self.path, &lines);
     }
 
     /// Whose key it is. All of them are looked at, for the same reason as in `same_key`.

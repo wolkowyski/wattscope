@@ -15,6 +15,7 @@ mod collector;
 mod config;
 mod detail;
 mod diagnose;
+mod disk;
 mod estimate;
 mod finish;
 mod firewall;

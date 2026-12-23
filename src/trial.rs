@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::disk;
 use crate::estimate::Range;
 use crate::json;
 use crate::say;
@@ -284,7 +285,7 @@ impl Trials {
         self.done.drain(..extra);
         // Losing it only loses this test, so a disk error is not worth a message.
         let lines: String = self.done.iter().map(Done::line).collect();
-        let _ = std::fs::write(self.dir.join(FILE), lines);
+        let _ = disk::save(&self.dir.join(FILE), &lines);
     }
 
     /// `{"running": {"plan": [[stage, seconds]], "at", "left", "limits", "stages"}, "done": [...]}`.
@@ -334,7 +335,7 @@ impl Running {
                 }
                 None => {
                     let last = self.thermometers[part].filter(|_| works);
-                    if last.is_some_and(|last| seen.now - last >= BLIND) {
+                    if last.is_some_and(|last| seen.now.saturating_sub(last) >= BLIND) {
                         return Some(End::Blind(part));
                     }
                 }

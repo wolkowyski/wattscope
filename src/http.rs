@@ -4,7 +4,7 @@
 //! There are two doors. The one of this PC listens on 127.0.0.1 only and can do everything. The
 //! one for phones exists only while the user wants it, asks for a key and can only look.
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
@@ -177,7 +177,7 @@ impl Request {
         let mut first = [0];
         stream.peek(&mut first)?;
         if first[0] == TLS_HANDSHAKE {
-            return Err(std::io::ErrorKind::InvalidData.into());
+            return Err(ErrorKind::InvalidData.into());
         }
         let mut reader = BufReader::new(stream.try_clone()?.take(MAX_REQUEST));
         let mut line = String::new();
@@ -219,7 +219,11 @@ impl Request {
             reader.get_mut().set_limit(MAX_BACKUP);
         }
         reader.take(length).read_to_string(&mut request.body)?;
-        Ok(request)
+        // Half of what was sent could be taken for all of it.
+        let whole = request.body.len() as u64 == length;
+        whole
+            .then_some(request)
+            .ok_or(ErrorKind::InvalidData.into())
     }
 }
 
@@ -555,6 +559,22 @@ mod tests {
         let mut client = TcpStream::connect(server.local_addr().unwrap()).unwrap();
         client.write_all(&[0x16, 3, 1, 2, 0]).unwrap(); // no line ever ends
         assert!(Request::read(&server.accept().unwrap().0, None).is_err());
+    }
+
+    #[test]
+    fn half_of_what_was_sent_is_not_taken_for_all_of_it() {
+        let read = |length: usize, body: &str| {
+            let server = TcpListener::bind("127.0.0.1:0").unwrap();
+            let mut client = TcpStream::connect(server.local_addr().unwrap()).unwrap();
+            let head = format!("POST /config HTTP/1.1\r\nContent-Length: {length}\r\n\r\n");
+            client.write_all((head + body).as_bytes()).unwrap();
+            drop(client);
+            Request::read(&server.accept().unwrap().0, None).map(|request| request.body)
+        };
+        assert_eq!(read(7, "every=2").unwrap(), "every=2");
+        assert!(read(20, "every=2").is_err(), "the connection was cut");
+        let long = "x".repeat(MAX_REQUEST as usize);
+        assert!(read(long.len(), &long).is_err(), "it does not fit");
     }
 
     #[test]

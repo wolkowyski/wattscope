@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::disk;
 use crate::estimate::Range;
 
 pub const FILE: &str = "laptop.txt";
@@ -87,7 +88,7 @@ impl Learned {
         let all = self.minutes.iter().map(|(w, m)| format!("{w}:{m}"));
         let text = all.collect::<Vec<_>>().join(",");
         // It is tried again in a few minutes.
-        self.changed = std::fs::write(&self.path, text).is_err();
+        self.changed = disk::save(&self.path, &text).is_err();
     }
 }
 

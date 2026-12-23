@@ -916,8 +916,8 @@ fn load_programs(dir: &Path) -> Programs {
 /// Loads what was saved and starts reading. The hub lives as long as the process.
 pub fn start(data_dir: PathBuf) -> &'static Hub {
     static HUB: OnceLock<Hub> = OnceLock::new();
+    let shared = Config::shared_key(&data_dir);
     let mut config = Config::load(&data_dir);
-    let shared = config.phone.clone();
     let phones = Phones::load(&data_dir, shared.as_deref());
     if shared.is_some_and(|key| phones.find(&key).is_some()) {
         config.phone = Some(config::new_key()); // it was for everybody, and an invitation is for one
@@ -997,10 +997,14 @@ impl Hub {
         })
     }
 
-    /// Whose key it is, while the user wants phones here.
+    /// Whose key it is, while the user wants phones here. Whoever shows one is here right now: a
+    /// phone, but also another PC or a script, which never open the page.
     pub fn phone_of(&self, key: &str) -> Option<u64> {
         self.phone_key()?;
-        self.phones.lock().unwrap().find(key)
+        let mut phones = self.phones.lock().unwrap();
+        let id = phones.find(key)?;
+        phones.see(id, unix_time().as_secs());
+        Some(id)
     }
 
     /// The key for one that shows an invitation, which only works once, or its own key again: a
@@ -1033,12 +1037,9 @@ impl Hub {
     /// It opened the page. The ones that share the key of an older version get their own, which is
     /// what it returns.
     pub fn greet(&self, phone: u64, kind: &str) -> Option<String> {
-        let now = unix_time();
-        let mut phones = self.phones.lock().unwrap();
-        phones.see(phone, now.as_secs());
         (phone == SHARED).then(|| {
-            let key = config::new_key();
-            phones.admit(key.clone(), kind, now.as_millis() as u64);
+            let (key, now) = (config::new_key(), unix_time().as_millis() as u64);
+            self.phones.lock().unwrap().admit(key.clone(), kind, now);
             key
         })
     }
@@ -1561,8 +1562,8 @@ fn sampler(hub: &Hub) {
         if news > 0 {
             s.alerts.0 = seq;
             let latest = &s.alerts.1.latest;
-            s.notices
-                .extend(latest[latest.len() - news..].iter().cloned());
+            let from = latest.len().saturating_sub(news); // many at once push the first ones out
+            s.notices.extend(latest[from..].iter().cloned());
         }
         for (part, watts, celsius) in records {
             let sessions = &mut s.sessions.1;

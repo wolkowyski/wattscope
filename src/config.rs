@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use crate::alerts::Limits;
 use crate::browser;
+use crate::disk;
 use crate::inventory::Form;
 use crate::lang::{self, Lang};
 use crate::peers::Peer;
@@ -718,14 +719,14 @@ impl Config {
             .collect()
     }
 
-    /// A missing or damaged file means starting without settings.
+    /// Without a file there are no settings, and in a damaged one the rest still count.
     pub fn load(dir: &Path) -> Self {
         let text = std::fs::read_to_string(dir.join(FILE)).ok();
         let used = text.is_some() || dir.join(crate::history::FILE).exists();
         let chose = text.as_ref().is_some_and(|t| t.contains("lang="));
         let greeted = text.as_ref().is_some_and(|t| t.contains("welcome="));
         let mut config = text
-            .and_then(|text| Self::parse(&text).ok())
+            .map(|text| Self::parse(&text).unwrap_or_else(|_| Self::salvage(&text)))
             .unwrap_or_default();
         if used && !chose {
             // Up to version 0.3 there was only Spanish: whoever comes from there keeps it.
@@ -736,9 +737,34 @@ impl Config {
         config
     }
 
+    /// What can be read of a file that has something wrong, or something of a newer version.
+    fn salvage(text: &str) -> Self {
+        let whole = |lines: &[&str]| Self::parse(&lines.join("\n"));
+        let (mut good, rest): (Vec<&str>, Vec<&str>) =
+            text.lines().partition(|line| Self::parse(line).is_ok());
+        // Some need another one beside them, like a plug and its address.
+        for line in rest {
+            good.push(line);
+            if whole(&good).is_err() {
+                good.pop();
+            }
+        }
+        whole(&good).unwrap_or_default()
+    }
+
+    /// The key that all the phones shared, if the last version that saved the settings was 0.13 or
+    /// an older one. From then on, the key that is there is an invitation.
+    pub fn shared_key(dir: &Path) -> Option<String> {
+        let text = std::fs::read_to_string(dir.join(FILE)).ok()?;
+        if text.contains("card_long=") {
+            return None; // the first setting that came after
+        }
+        let key = text.lines().find_map(|line| line.strip_prefix("phone="))?;
+        (!key.is_empty()).then(|| key.into())
+    }
+
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
-        std::fs::create_dir_all(dir)?;
-        std::fs::write(dir.join(FILE), self.text())
+        disk::save(&dir.join(FILE), &self.text())
     }
 }
 
@@ -825,6 +851,40 @@ mod tests {
         Config::default().save(&dir).unwrap();
         let saved = Config::load(&dir);
         assert_eq!((saved.lang, saved.welcomed), (None, false));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn something_wrong_in_the_file_does_not_take_the_rest_with_it() {
+        let dir = std::env::temp_dir().join(format!("wattscope-salvage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let load = |text: &str| {
+            std::fs::write(dir.join(FILE), text).unwrap();
+            Config::load(&dir)
+        };
+        let good = "psu=gold\npsu_w=650\nplug=tasmota\nplug_ip=192.168.0.50\ntariff=297\n";
+        let config = load(&format!("case=from_the_future\n{good}half a li"));
+        assert_eq!(
+            (config.tariff, config.psu.unwrap().rated_w),
+            (Some(297.0), 650.0)
+        );
+        assert!(config.plug.is_some());
+        assert_eq!(load("psu=gold\nevery=5").every().as_secs(), 5); // a supply without its power
+        assert_eq!(load(&"\0".repeat(400)).tariff, None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn only_an_older_version_left_a_shared_key() {
+        let dir = std::env::temp_dir().join(format!("wattscope-key-{}", std::process::id()));
+        assert_eq!(Config::shared_key(&dir), None);
+        std::fs::create_dir_all(&dir).unwrap();
+        let key = "abcdefgh23456789";
+        std::fs::write(dir.join(FILE), format!("every=2\nphone={key}\ncase=\n")).unwrap();
+        assert_eq!(Config::shared_key(&dir).as_deref(), Some(key));
+        // Once this version saves it, it is an invitation that nobody may have used.
+        Config::load(&dir).save(&dir).unwrap();
+        assert_eq!(Config::shared_key(&dir), None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

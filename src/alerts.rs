@@ -104,7 +104,8 @@ impl Alerts {
                 *since = None;
                 continue;
             };
-            let long = m.now - *since.get_or_insert(m.now) >= HOT_FOR;
+            // The clock can go back: Windows puts it right now and then.
+            let long = m.now.saturating_sub(*since.get_or_insert(m.now)) >= HOT_FOR;
             if long && told.is_none_or(|t| m.now >= t + AGAIN) {
                 *told = Some(m.now);
                 let [es, en] = PARTS[i];
@@ -149,7 +150,10 @@ impl Alerts {
         });
         alone.readings += 1.0;
         alone.watts += m.watts;
-        let (time, watts) = (m.now - alone.since, alone.watts / alone.readings);
+        let (time, watts) = (
+            m.now.saturating_sub(alone.since),
+            alone.watts / alone.readings,
+        );
         let mut news = Vec::new();
 
         let usual = m.usual.filter(|_| limits.resting && time >= RESTING);
@@ -231,7 +235,6 @@ pub fn notice(at: u64, title: [&str; 2], es: String, en: String) -> Notice {
     }
 }
 
-/// The PC ended what it was doing.
 /// Somebody new can look at this PC. It is always told: if it was not the user, they have to know.
 pub fn came_in(at: u64, kind: &str, from: IpAddr) -> Notice {
     let [es, en] = match kind {
@@ -247,6 +250,7 @@ pub fn came_in(at: u64, kind: &str, from: IpAddr) -> Notice {
     )
 }
 
+/// The PC ended what it was doing.
 pub fn done(d: &Done) -> Notice {
     let minutes = (d.seconds / 60.0).round();
     let long = if minutes < 60.0 {

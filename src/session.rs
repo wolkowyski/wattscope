@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::disk;
 use crate::history::Energy;
 use crate::json;
 use crate::peaks::Peaks;
@@ -207,13 +208,13 @@ impl Sessions {
     fn save_finished(&mut self) {
         self.edition += 1;
         let lines: String = self.finished.iter().map(Finished::line).collect();
-        let _ = std::fs::write(self.dir.join(FINISHED), lines);
+        let _ = disk::save(&self.dir.join(FINISHED), &lines);
     }
 
     /// Keeps the records so far too. There is nothing to keep without a session.
     pub fn save_running(&self, now: u128) {
         if let Some(running) = &self.running {
-            let _ = std::fs::write(self.dir.join(RUNNING), running.text(now));
+            let _ = disk::save(&self.dir.join(RUNNING), &running.text(now));
         }
     }
 
