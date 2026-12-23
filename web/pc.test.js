@@ -10,18 +10,18 @@ const TOUCH = 0.6; // millimetres that two parts may share where they rest on ea
 
 const PC = { box: "mid", board: "atx", water: false, radiator: "top", ram: [1, 3, 0, 2], gpus: ["RTX 3090"], disks: ["SSD NVMe", "SSD NVMe", "HDD", "SSD SATA", "USB"], psu: "1000 W", cores: 8, fans: [] };
 /** Every wall with all the fans that it can hold. */
-const full = (pc) => {
-  const { room } = Pc3d.layout(pc);
-  return { ...pc, fans: Object.entries(room).map(([place, count]) => ({ place, count, lit: true })) };
-};
+const full = (pc, { room }) => ({ ...pc, fans: Object.entries(room).map(([place, count]) => ({ place, count, lit: true })) });
 const boxesOf = (piece) => piece.bounds ?? piece.solid?.boxes ?? [];
 const across = (a, b) => [0, 1, 2].every((k) => Math.min(a[k + 3], b[k + 3]) - Math.max(a[k], b[k]) > TOUCH);
 
-function clashes(pc) {
-  const pieces = Pc3d.layout(pc).pieces, found = new Set();
+function clashes(layout) {
+  const pieces = layout.pieces.filter((p) => boxesOf(p).length), found = new Set();
+  const around = pieces.map((p) => [0, 1, 2, 3, 4, 5].map((k) => boxesOf(p).reduce((edge, b) => Math[k < 3 ? "min" : "max"](edge, b[k]), k < 3 ? Infinity : -Infinity)));
   pieces.forEach((p, i) => {
-    for (const q of pieces.slice(i + 1)) {
+    for (let j = i + 1; j < pieces.length; j++) {
+      const q = pieces[j];
       if (p.key === q.key && p.key !== "fans") continue; // a part and its own cable, label or fan
+      if (!across(around[i], around[j])) continue;
       if (boxesOf(p).some((a) => boxesOf(q).some((b) => across(a, b)))) found.add(`${p.key ?? "case"}${p.place ? ` ${p.place}` : ""} with ${q.key ?? "case"}${q.place ? ` ${q.place}` : ""}`);
     }
   });
@@ -31,11 +31,12 @@ function clashes(pc) {
 for (const box of ["mid", "full", "dual", "mini"]) for (const board of box === "mini" ? ["itx"] : ["atx", "matx", "itx"]) {
   test(`${box} case, ${board} board: nothing goes through anything`, () => {
     const problems = [];
-    // One card of each thickness, lying and upright, and two of them.
-    const cards = [...["2", "", "4"].flatMap((thick) => [false, true].map((upright) => ({ gpus: ["A"], thick, upright }))), { gpus: ["A", "B"], thick: "4" }, { gpus: ["A", "B"] }];
+    // One card of each thickness and length, lying and upright, and two of them.
+    const cards = [...[[1, 2], [2, 2], [2, 3], [3, 3], [3, 4]].flatMap(([fans, thick]) => [false, true].map((upright) => ({ gpus: ["A"], cards: [{ fans, thick }], upright }))), ...[3, 4].map((thick) => ({ gpus: ["A", "B"], cards: [{ fans: 3, thick }, { fans: 2, thick }] }))];
     for (const radiator of [null, ...Pc3d.radiators(box)]) for (const card of cards) {
-      const pc = { ...PC, box, board, strips: true, ...card, water: !!radiator, radiator: radiator ?? "top" };
-      for (const [name, one] of [["full", full(pc)], ["empty", pc]]) for (const clash of clashes(one)) problems.push(`${radiator ?? "air"}, ${card.gpus.length} of ${card.thick || 3} slots${card.upright ? " upright" : ""}, ${name}: ${clash}`);
+      const pc = { ...PC, box, board, strips: true, glow: "fans", ...card, water: !!radiator, radiator: radiator ?? "top" };
+      const empty = Pc3d.layout(pc);
+      for (const [name, one] of [["full", Pc3d.layout(full(pc, empty))], ["empty", empty]]) for (const clash of clashes(one)) problems.push(`${radiator ?? "air"}, ${card.gpus.length} of ${card.cards[0].thick} slots and ${card.cards[0].fans} fans${card.upright ? " upright" : ""}, ${name}: ${clash}`);
     }
     assert.deepEqual(problems, []);
   });
@@ -51,8 +52,27 @@ test("the fans that do not fit are counted, and none is lost", () => {
   }
 });
 
+test("each USB stick has a port under it", () => {
+  for (const box of ["mid", "full", "dual", "mini"]) for (const sticks of [1, 3, 5, 9]) {
+    const { pieces } = Pc3d.layout({ ...PC, box, disks: Array(sticks).fill("USB") });
+    const shell = pieces.filter((p) => p.shell).flatMap(boxesOf), drawn = pieces.filter((p) => p.key === "disks");
+    assert.equal(drawn.length, Math.min(sticks, 5));
+    for (const stick of drawn) {
+      const [x, y, z, X, , Z] = boxesOf(stick)[0]; // its connector
+      assert(shell.some((b) => b[0] < x && b[3] > X && b[2] < z && b[5] > Z && Math.abs(b[4] - y) < TOUCH), `${box}, ${sticks}: a stick on nothing`);
+    }
+  }
+});
+
+test("in a fish tank the supply is behind the motherboard, away from the radiator of the side", () => {
+  const { pieces } = Pc3d.layout({ ...PC, box: "dual", water: true, radiator: "side" }), across = (key) => { const all = pieces.filter((p) => p.key === key && p.pin).flatMap(boxesOf); return [Math.min(...all.map((b) => b[0])), Math.max(...all.map((b) => b[3]))]; };
+  const [, end] = across("psu"), [, board] = across("board");
+  assert(end < board, "it ends before the motherboard does");
+});
+
 test("a laptop is drawn with what it has", () => {
-  const { pieces } = Pc3d.layout({ ...PC, portable: true, gpus: [], ram: [0], disks: ["SSD NVMe"] });
+  const { pieces } = Pc3d.layout({ ...PC, portable: true, gpus: [], ram: [0], disks: ["USB", "SSD NVMe"] });
+  assert.deepEqual(pieces.filter((p) => p.key === "disks").map((p) => p.i), [1], "a USB stick is not one of its drives");
   const keys = new Set(pieces.map((p) => p.key).filter(Boolean));
   assert.deepEqual([...keys].sort(), ["battery", "board", "cpu", "disks", "fans", "psu", "ram"]);
 });

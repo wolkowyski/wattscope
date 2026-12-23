@@ -5,9 +5,10 @@ use std::ffi::c_void;
 
 use windows_sys::Wdk::Graphics::Direct3D::{
     D3DKMT_ADAPTER_PERFDATA, D3DKMT_ADAPTERINFO, D3DKMT_ADAPTERREGISTRYINFO, D3DKMT_ENUMADAPTERS2,
-    D3DKMT_NODE_PERFDATA, D3DKMT_QUERYADAPTERINFO, D3DKMT_SEGMENTSIZEINFO, D3DKMTEnumAdapters2,
-    D3DKMTQueryAdapterInfo, KMTQAITYPE_ADAPTERPERFDATA, KMTQAITYPE_ADAPTERREGISTRYINFO,
-    KMTQAITYPE_GETSEGMENTSIZE, KMTQAITYPE_NODEPERFDATA, KMTQUERYADAPTERINFOTYPE,
+    D3DKMT_NODE_PERFDATA, D3DKMT_QUERY_DEVICE_IDS, D3DKMT_QUERYADAPTERINFO, D3DKMT_SEGMENTSIZEINFO,
+    D3DKMTEnumAdapters2, D3DKMTQueryAdapterInfo, KMTQAITYPE_ADAPTERPERFDATA,
+    KMTQAITYPE_ADAPTERREGISTRYINFO, KMTQAITYPE_GETSEGMENTSIZE, KMTQAITYPE_NODEPERFDATA,
+    KMTQAITYPE_PHYSICALADAPTERDEVICEIDS, KMTQUERYADAPTERINFOTYPE,
 };
 use windows_sys::Win32::Devices::Display::{
     DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_MODE_INFO,
@@ -392,10 +393,45 @@ impl Adapter {
         out
     }
 
+    /// Who made the card, which is not always who made its chip.
+    pub fn maker(&self) -> Option<&'static str> {
+        let ids: Option<D3DKMT_QUERY_DEVICE_IDS> =
+            query_adapter(self.handle, KMTQAITYPE_PHYSICALADAPTERDEVICEIDS);
+        maker_of(ids?.DeviceIds.SubVendorID)
+    }
+
     /// Whether a counter instance such as "luid_0x00000000_0x0001448F_phys_0" is of this card.
     pub fn owns(&self, instance: &str) -> bool {
         instance.to_ascii_lowercase().contains(&self.luid)
     }
+}
+
+/// From the public list of PCI identifiers, https://pci-ids.ucw.cz.
+fn maker_of(id: u32) -> Option<&'static str> {
+    Some(match id {
+        0x1002 => "AMD",
+        0x1028 => "Dell",
+        0x103c => "HP",
+        0x1043 => "ASUS",
+        0x10b0 => "Gainward",
+        0x10de => "NVIDIA",
+        0x1458 => "Gigabyte",
+        0x1462 => "MSI",
+        0x148c => "PowerColor",
+        0x1569 => "Palit",
+        0x1682 | 0x1eae => "XFX",
+        0x172f => "Sparkle",
+        0x174b | 0x1da2 => "Sapphire",
+        0x17aa => "Lenovo",
+        0x1849 => "ASRock",
+        0x196e => "PNY",
+        0x19da => "Zotac",
+        0x1b4c => "Galax",
+        0x3842 => "EVGA",
+        0x7377 => "Colorful",
+        0x8086 => "Intel",
+        _ => return None,
+    })
 }
 
 /// The names of the monitors that are connected, except the screen of a laptop, which its battery

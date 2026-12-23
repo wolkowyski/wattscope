@@ -363,7 +363,7 @@ function renderParts(s) {
       tabs.set(p.key, t);
     }
     // In the order they are seen, so the arrow keys follow it: the one that suited the lines last time, or the usual one.
-    const kept = JSON.parse(localStorage.getItem("wattscope.names") ?? "[[],[]]"), usual = scene.layout.sides.map((side) => side.flatMap((kind) => list.filter((p) => signOf(p.key) === kind)).map((p) => p.key));
+    const saved = JSON.parse(localStorage.getItem("wattscope.names") ?? "{}"), kept = saved.from === usualSides() ? saved.order : [[], []], usual = scene.layout.sides.map((side) => side.flatMap((kind) => list.filter((p) => signOf(p.key) === kind)).map((p) => p.key));
     const order = kept.flat().sort().join() === usual.flat().sort().join() ? kept : usual;
     sides.forEach((side, i) => side.replaceChildren(...order[i].map((key) => tabs.get(key).node)));
   }

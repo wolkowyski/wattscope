@@ -37,6 +37,16 @@ function ramSlots() {
   const known = slots.every((n) => n != null && n >= 0 && n < 4) && new Set(slots).size === slots.length;
   return known ? slots : meta.ram.slice(0, 4).map((_, i) => [1, 3, 0, 2][i]);
 }
+/**
+ * How many fans a video card has and how many slots it takes, as the ones that use as much usually do:
+ * no program can see it. The ones that NVIDIA itself sells have fewer. What was chosen comes first.
+ */
+function cardShape(i) {
+  const { maker, watts } = meta.cards?.[i] ?? {}, name = meta.gpus[i], [, series, tier] = name.match(/(\d{1,2})(\d0)\b/) ?? [];
+  const usual = watts ?? Number(meta.config.gpu_w || { 90: 350, 80: 300, 70: 220, 60: 170, 50: 75 }[tier] || 170), own = maker === "NVIDIA" && series;
+  const fans = Number(meta.config.card_fans) || (own ? (series >= 20 ? 2 : 1) : usual <= 80 ? 1 : usual <= 235 ? 2 : 3);
+  return { fans, thick: Number(meta.config.slots) || Math.min(usual <= 200 || own ? 2 : usual < 400 ? 3 : 4, fans + 1) };
+}
 /** What there is in the PC and how it was built, as `Pc3d.layout` wants it. */
 function describePc(s) {
   const { config } = meta, groups = fanGroups(s), threads = detail?.cpu.threads.length ?? 0;
@@ -45,7 +55,7 @@ function describePc(s) {
   return {
     portable: meta.portable, box: config.case || "mid", board: boardSize(), water: config.cooler === "water", radiator: config.radiator || "top", white: config.skin === "white",
     ram: ramSlots(), gpus: meta.gpus.map(shortName), disks: meta.disks.map((d) => d.kind), psu: meta.psu ? `${nf0.format(meta.psu.watts)} W` : "",
-    cores: Math.min(s.cores.length || threads, 64), fans: fans.length || meta.portable ? fans : sample, thick: config.slots, upright: config.card === "upright", strips: config.strips === "on",
+    cores: Math.min(s.cores.length || threads, 64), fans: fans.length || meta.portable ? fans : sample, cards: meta.gpus.map((_, i) => cardShape(i)), glow: config.card_lights, upright: config.card === "upright", strips: config.strips === "on",
   };
 }
 /** Lays the PC out again when something in it changed. */
@@ -54,7 +64,7 @@ function buildScene(s) {
   if (made === scene.made) return;
   const before = scene.layout?.home, layout = Pc3d.layout(pc);
   if (!before || (scene.yaw === before[0] && scene.pitch === before[1])) [scene.yaw, scene.pitch] = layout.home; // unless the user turned it
-  Object.assign(scene, { layout, made, hover: null, seenFrom: "", fresh: true, spots: new Map() });
+  Object.assign(scene, { layout, made, hover: null, seenFrom: "", plannedFrom: "", fresh: true, spots: new Map() });
   pc3d?.build(layout);
 }
 
@@ -82,7 +92,7 @@ function drawScene(seconds = 0, detail = quality) {
   pc3d.draw({
     yaw: scene.yaw, pitch: scene.pitch, zoom: scene.zoom, apart: scene.apart, area: areaOf(size), time: scene.time, open: scene.building,
     focus: { key: scene.focus, near: scene.near }, air: scene.air > 0 && { alpha: scene.air, gone: scene.gone, heats: scene.warmth ?? [0, 0], tones: scaleTones().flat() },
-    ...(isReal() ? lightsNow() : { ...lightsNow(), lights: 0 }), tint: toneOf(tone),
+    ...(isReal() ? lightsNow() : { lights: 3, dye: "#ffffff" }), tint: toneOf(tone),
     hot: (p) => scene.building ? p.key === "fans" && groups[p.i]?.header === scene.header : scene.photo ? 0 : Math.max(scene.hot && p.key === scene.hot ? 1 : 0, flareOf(p.key)),
   }, detail);
   if (scene.photo) return;
@@ -160,6 +170,8 @@ const cross = ([a, b], [c, d]) => {
   const side = (p, q, o) => Math.sign((q[0] - p[0]) * (o[1] - p[1]) - (q[1] - p[1]) * (o[0] - p[0]));
   return side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b);
 };
+/** The sides where the names go in this case, until the lines ask for others. */
+const usualSides = () => scene.layout.sides.join(";");
 /** Chooses the spot of each line and, on the first view, also which name goes where. Tells whether some name moved. */
 function planLeaders({ w: W, h: H }) {
   if (narrow.matches || scene.building || !tabs.size) return false;
@@ -224,7 +236,7 @@ function planLeaders({ w: W, h: H }) {
   const placed = names.map((_, i) => ({ node: nodes[i], at: held[order[i]] }));
   sides.forEach((side, k) => side.replaceChildren(...placed.filter(({ at }) => at[0] === k).sort((a, b) => a.at[1] - b.at[1]).map(({ node }) => node)));
   if (nodes.includes(focused)) focused.focus({ preventScroll: true });
-  localStorage.setItem("wattscope.names", JSON.stringify(sides.map((side) => [...side.children].map((node) => node.dataset.part))));
+  localStorage.setItem("wattscope.names", JSON.stringify({ from: usualSides(), order: sides.map((side) => [...side.children].map((node) => node.dataset.part)) }));
   if (reducedMotion.matches) return true;
   // The names slide to their new place, and the lines come back when they are there.
   const slides = nodes.map((node, i) => {
@@ -308,27 +320,50 @@ const PAINTS = {
 let paint = localStorage.getItem("wattscope.paint") ?? "real";
 /** With its own colours and lights: they would spoil the ones of a scale. */
 const isReal = () => paint === "real" || scene.building;
-const UNPAINTED = [0, 0, 0, 0], NO_FIGURE = [0.05, 0.052, 0.054, 0.92];
+// The colour, how much of it, and how high the figure is in the scale: -1 for the case, which only is there.
+const UNPAINTED = [0, 0, 0, 0, 0], NO_FIGURE = [0.075, 0.08, 0.085, 1, 0], AROUND = [0.05, 0.06, 0.065, 1, -1];
+view.closest(".bench").dataset.paint = paint;
 const scaleTones = () => scene.tones ??= ["--cold", "--warm", "--glow"].map((name) => Pc3d.linear(toneOf(name)));
 /** From cold to warm in the first half of the scale, and to hot in the second. */
 function heatOf(k) {
   if (k == null) return NO_FIGURE;
   const [cold, warm, glow] = scaleTones();
   const t = Math.min(Math.max(k, 0) * 2, 1), u = Math.min(Math.max(k * 2 - 1, 0), 1);
-  return [...cold.map((v, i) => (v + (warm[i] - v) * t) * (1 - u) + glow[i] * u), 0.88];
+  return [...cold.map((v, i) => (v + (warm[i] - v) * t) * (1 - u) + glow[i] * u), 1, Math.min(Math.max(k, 0), 1)];
+}
+
+/** The scale under the drawing, with a mark for each part where its figure is. */
+let scaleDrawn = "";
+function renderScale(marks) {
+  const parts = [...scene.heat].filter(([key]) => tabs.has(key)).map(([key, k]) => [key, Math.min(k, 1)]).filter(([, k]) => k > 0).sort((a, b) => a[1] - b[1]);
+  const now = JSON.stringify([paint, lang, parts.map(([key, k]) => [key, k.toFixed(2)])]);
+  if (now === scaleDrawn) return;
+  scaleDrawn = now;
+  $("scale").hidden = paint === "real";
+  if (paint === "real") return;
+  // The icons make room for each other; the line of each one ends in its figure.
+  const wide = 1 / 12, at = parts.map(([, k]) => Math.min(Math.max(k, wide / 2), 1 - wide / 2));
+  for (let k = 1; k < at.length; k++) at[k] = Math.max(at[k], at[k - 1] + wide);
+  for (let k = at.length - 1, end = 1 - wide / 2; k >= 0; k--, end -= wide) at[k] = Math.min(at[k], end);
+  const lines = svg("svg", { viewBox: "0 0 100 10", preserveAspectRatio: "none", "aria-hidden": "true" }, ...parts.map(([, k], i) => svg("path", { d: `M${at[i] * 100} 0L${k * 100} 10` })));
+  $("scale").replaceChildren(
+    el("div", { className: "scale-parts" }, ...parts.map(([key], i) => { const node = icon(signOf(key)); node.style.left = `${at[i] * 100}%`; return node; })), lines,
+    el("i"), ...marks.map((m) => el("span", {}, m)), el("p", {}, L("En gris, lo que no tiene ese dato.", "In grey, what does not have that figure.")));
 }
 
 function renderScene(s) {
   buildScene(s);
   const real = isReal(), { marks, of } = PAINTS[paint === "real" ? "watts" : paint], threads = detail?.cpu.threads ?? [];
-  $("scale").hidden = paint === "real";
-  if (paint !== "real") $("scale").replaceChildren(el("i"), ...marks.map((m) => el("span", {}, m)), el("p", {}, L("En gris, lo que no tiene ese dato.", "In grey, what does not have that figure.")));
   scene.heat = new Map();
   scene.groups = fanGroups(s);
   scene.warmth = [s.series.cpu, s.series.gpu].map((w) => Math.sqrt((w ?? 0) / 300)); // what the air takes away, as in the scale of watts
   const known = new Map();
   for (const p of scene.layout.pieces) {
-    if (!READINGS[signOf(p.key ?? "")]) continue;
+    if (!READINGS[signOf(p.key ?? "")]) {
+      if (p.shell || p.solid) p.goal = real ? UNPAINTED : AROUND;
+      if (scene.fresh && p.goal) p.heat = p.goal;
+      continue;
+    }
     const id = `${p.key} ${p.i ?? 0}`;
     if (!known.has(id)) known.set(id, READINGS[signOf(p.key)](p.i ?? 0, s));
     const r = known.get(id), k = p.unknown || p.key === "battery" ? null : of(r);
@@ -342,6 +377,7 @@ function renderScene(s) {
     if (scene.fresh) p.heat = p.goal;
   }
   scene.fresh = false;
+  renderScale(marks);
   const build = L("«Armar»", "“Build”");
   setText($("plan-note"), scene.air && pc3d ? airNote() : !pc3d ? L("Este navegador no puede dibujar la PC en tres dimensiones. Los datos de cada parte están igual.", "This browser cannot draw the PC in three dimensions. The figures of each part are here all the same.")
     : `${L("Arrastrá para girarla y elegí una parte para ver su detalle.", "Drag to turn it and choose a part to see its details.")} ${meta.portable
@@ -527,6 +563,8 @@ $("paint").querySelector(`[value="${paint}"]`).checked = true;
 $("paint").addEventListener("change", (e) => {
   paint = e.target.value;
   localStorage.setItem("wattscope.paint", paint);
+  view.closest(".bench").dataset.paint = paint;
+  scene.tones = null; // each scale has its own colours
   if (meta && samples.length) renderScene(samples.at(-1));
 });
 new ResizeObserver(animate).observe(view);
@@ -661,6 +699,11 @@ function toggleFan(p) {
   if (p?.key) { scene.header = scene.groups[p.i].header; addFan(scene.header, p.place, -1); }
   else if (p) addFan(scene.header, p.place, 1);
 }
+/** Where the automatic shape of the card comes from. */
+function autoCard() {
+  const { maker, watts } = meta.cards?.[0] ?? {}, name = `${shortName(meta.gpus[0])}${maker ? ` ${L("de", "by")} ${maker}` : ""}`;
+  return watts ? L(`Auto usa lo más común para una placa de ${nf0.format(watts)} W, como tu ${name}.`, `Auto uses what is usual for a card of ${nf0.format(watts)} W, like your ${name}.`) : L(`Auto usa lo más común para una ${name}.`, `Auto uses what is usual for a ${name}.`);
+}
 function renderBuilder(s) {
   const { config } = meta, box = config.case || "mid", water = config.cooler === "water", groups = fanGroups(s), room = scene.layout.room;
   const headers = [...new Set([...groups.map((g) => g.header), ""])];
@@ -721,7 +764,12 @@ function renderBuilder(s) {
     ...(box === "mini" ? [el("p", { className: "aside" }, L("En el chico entra una placa madre Mini-ITX y una sola placa de video, acostada.", "In the small one there is room for a Mini-ITX motherboard and a single video card, lying down."))] : [pick("board", L("Placa madre", "Motherboard"), [["itx", "Mini-ITX"], ["matx", "Micro-ATX"], ["atx", "ATX"]], boardSize())]),
     pick("cooler", L("Cooler del procesador", "Processor cooler"), [["", L("De aire", "Air")], ["water", L("Líquida", "Liquid")]], config.cooler),
     ...(water ? [pick("radiator", L("Su radiador", "Its radiator"), Pc3d.radiators(box).map((place) => [place, place === "side" ? L("Costado", "Side") : capital(WHERE[place])]), Pc3d.radiatorIn(box, config.radiator || "top"))] : []),
-    ...(cards ? [pick("slots", L("Grosor de la placa de video", "Thickness of the video card"), [["2", L("2 ranuras", "2 slots")], ["", "3"], ["4", "4"]], config.slots)] : []),
+    ...(cards ? [
+      pick("card_fans", L("Ventiladores de la placa de video", "Fans of the video card"), [["", "Auto"], ["1", "1"], ["2", "2"], ["3", "3"]], config.card_fans),
+      pick("slots", L("Su grosor, en ranuras", "How thick it is, in slots"), [["", "Auto"], ["2", "2"], ["3", "3"], ["4", "4"]], config.slots),
+      ...(config.card_fans && config.slots ? [] : [el("p", { className: "aside" }, autoCard())]),
+      pick("card_lights", L("Luces de la placa de video", "Lights of the video card"), [["", L("Borde", "Edge")], ["fans", L("Borde y ventiladores", "Edge and fans")], ["off", L("No tiene", "None")]], config.card_lights),
+    ] : []),
     ...(scene.layout.stands ? [pick("card", L("Posición de la placa de video", "Position of the video card"), [["", L("Acostada", "Lying down")], ["upright", L("Parada, mirando al vidrio", "Upright, facing the glass")]], config.card)] : []),
     el("fieldset", { className: "pick" }, el("legend", {}, L("Ventiladores", "Fans")),
       el("label", { className: "field" }, el("span", {}, L("Conector de la placa madre", "Header of the motherboard")), select),

@@ -451,6 +451,16 @@ impl Sensors {
                 json::number(d.max_w, 2)
             )
         });
+        let mut factory = self.nvml.iter().flat_map(Nvml::factory_watts);
+        let cards = self.adapters.iter().map(|adapter| {
+            let maker = adapter.as_ref().and_then(Adapter::maker);
+            // The ones of NVIDIA go first, as in the names.
+            let watts = json::number(factory.next().flatten(), 0);
+            format!(
+                r#"{{"maker":{},"watts":{watts}}}"#,
+                json::text_or_null(maker)
+            )
+        });
         let tiers = TIERS
             .iter()
             .map(|t| format!("[{},{}]", json::text(t.id), json::text(t.name)));
@@ -481,11 +491,12 @@ impl Sensors {
             .map(|(k, v)| format!("{}:{}", json::text(k), json::text(v)))
             .collect();
         format!(
-            r#"{{"version":{},"history":{edition},"lang":{},"cpu":{},"gpus":{},"gpu_needs_limit":{},"board":{},"portable":{},"country":{},"ram":{},"disks":{},"monitors":{},"tiers":{},"psu":{psu},"window":{window},"update":{},"config":{{{}}}}}"#,
+            r#"{{"version":{},"history":{edition},"lang":{},"cpu":{},"gpus":{},"cards":{},"gpu_needs_limit":{},"board":{},"portable":{},"country":{},"ram":{},"disks":{},"monitors":{},"tiers":{},"psu":{psu},"window":{window},"update":{},"config":{{{}}}}}"#,
             json::text(update::CURRENT),
             json::text(lang::current().id()),
             json::text_or_null(cpu_name().as_deref()),
             json::list(self.gpu_names().iter().map(|n| json::text(n))),
+            json::list(cards),
             self.without_watts() == 1,
             json::text_or_null(self.smbios.board.as_deref()),
             self.smbios.portable,

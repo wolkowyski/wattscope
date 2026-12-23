@@ -212,15 +212,17 @@ impl Monitor {
 
 /// What only the drawing of the PC uses, with the answers there are. Blank is the usual one: a mid
 /// tower, the motherboard that its name suggests, a black case, lights of every colour only in the
-/// fans, and a video card of three slots lying down.
-const LOOKS: [(&str, &[&str]); 8] = [
+/// fans, and a video card lying down, with the fans and the slots that are usual for its power.
+const LOOKS: [(&str, &[&str]); 10] = [
     ("radiator", &["top", "side", "front", "bottom", "rear"]),
     ("case", &["full", "dual", "mini"]),
     ("board", &["atx", "matx", "itx"]),
     ("skin", &["white"]),
-    ("lights", &[LIGHTS_OFF]), // or a colour, like #2fa8ff
-    ("slots", &["2", "4"]),    // that the video card takes; blank, 3
+    ("lights", &[LIGHTS_OFF]),   // or a colour, like #2fa8ff
+    ("slots", &["2", "3", "4"]), // that the video card takes
     ("card", &["upright"]),
+    ("card_fans", &["1", "2", "3"]),
+    ("card_lights", &[LIGHTS_OFF, "fans"]), // blank, only along its edge
     ("strips", &[ON]),
 ];
 const LIGHTS_OFF: &str = "off";
@@ -633,7 +635,7 @@ mod tests {
                     monitors=LG ULTRAGEAR|32.5|48;Dell|20|\nevery=5\nlang=en\ntariff=112.5\nold_tariffs=2026-10-01|80;2026-12-01|98.5\ncurrency=ARS\n\
                     programs=on\nauto=cs2.exe|game two.exe\nhot_cpu=90\nhot_gpu=84.5\nwarn_alone=60\nwarn_resting=on\nbudget=12000\n\
                     window=own\ntray=icon\nupdates=on\nwelcome=done\nphone_control=on\nphone=abcdefgh23456789\n\
-                    radiator=side\ncase=dual\nboard=matx\nskin=white\nlights=#2fa8ff\nslots=4\ncard=upright\nstrips=on\n";
+                    radiator=side\ncase=dual\nboard=matx\nskin=white\nlights=#2fa8ff\nslots=4\ncard=upright\ncard_fans=2\ncard_lights=fans\nstrips=on\n";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.text(), text);
         assert!(
@@ -645,7 +647,7 @@ mod tests {
             "psu=\npsu_w=\ngpu_w=\nplug=\nplug_ip=\n\
              cooler=\nfans=\nmonitors=\nevery=1\nlang=\ntariff=\nold_tariffs=\ncurrency=\n\
              programs=\nauto=\nhot_cpu=\nhot_gpu=\nwarn_alone=\nwarn_resting=\nbudget=\nwindow=\ntray=\nupdates=\nwelcome=\nphone_control=\nphone=\n\
-             radiator=\ncase=\nboard=\nskin=\nlights=\nslots=\ncard=\nstrips=\n"
+             radiator=\ncase=\nboard=\nskin=\nlights=\nslots=\ncard=\ncard_fans=\ncard_lights=\nstrips=\n"
         );
     }
 
@@ -751,6 +753,7 @@ cooler=water"
             "every=0",
             "case=attic",
             "slots=9",
+            "card_fans=4",
             "lights=blue",
             "lights=#12345",
             "tariff=-1",

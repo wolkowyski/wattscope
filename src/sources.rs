@@ -120,6 +120,8 @@ struct Card {
     averages: bool,
     /// Millijoules that its counter had in the previous reading.
     last: Option<(u64, Instant)>,
+    /// The limit it came with, whatever it was changed to later.
+    factory_watts: Option<f64>,
 }
 
 /// How far a card can go, and what holds it back right now.
@@ -201,6 +203,10 @@ impl Nvml {
                 sym(b"nvmlDeviceGetEnforcedPowerLimit\0")
                     .ok()
                     .map(|f| std::mem::transmute(f));
+            let get_factory_limit: Option<unsafe extern "C" fn(NvmlDevice, *mut u32) -> i32> =
+                sym(b"nvmlDeviceGetPowerManagementDefaultLimit\0")
+                    .ok()
+                    .map(|f| std::mem::transmute(f));
             let get_brakes: Option<unsafe extern "C" fn(NvmlDevice, *mut u64) -> i32> =
                 sym(b"nvmlDeviceGetCurrentClocksThrottleReasons\0")
                     .ok()
@@ -228,10 +234,12 @@ impl Nvml {
                 get_name(device, buf.as_mut_ptr(), buf.len() as u32);
                 let mut architecture = 0;
                 let known = get_architecture.is_some_and(|f| f(device, &mut architecture) == 0);
+                let factory = get_factory_limit.is_some_and(|f| f(device, &mut mw) == 0);
                 cards.push(Card {
                     device,
                     averages: known && architecture >= Self::AMPERE,
                     last: None,
+                    factory_watts: factory.then(|| f64::from(mw) / 1000.0),
                 });
                 names.push(from_bytes(&buf));
             }
@@ -247,6 +255,11 @@ impl Nvml {
                 names,
             })
         }
+    }
+
+    /// The limit each card came with, in the order of `names`.
+    pub fn factory_watts(&self) -> impl Iterator<Item = Option<f64>> {
+        self.cards.iter().map(|card| card.factory_watts)
     }
 
     /// One per card, in the order of `names`.

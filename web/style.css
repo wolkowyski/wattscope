@@ -339,7 +339,7 @@ button.primary:disabled { background: var(--ink); color: var(--paper); }
 /* Dark in both themes, like the plate of the meter: heat only shows on something dark. */
 .bench {
   --paper: var(--den); --ink: #e8eaea; --ink-2: var(--den-ink-2); --rule: color-mix(in srgb, var(--den) 82%, #cfe0e6); --hover: color-mix(in srgb, var(--den) 90%, #ffffff);
-  --plate-ink: var(--ink); --plate-ink-2: var(--ink-2); --window: #0b0c0d; --solid: #4b5356; --land: #7d8a86; --cold: #22808c; --warm: #c9506a; --glow: #ffc850; --focus: #ffffff;
+  --plate-ink: var(--ink); --plate-ink-2: var(--ink-2); --window: #0b0c0d; --solid: #4b5356; --land: #7d8a86; --cold: #1f7c8c; --warm: #e8742c; --glow: #ffe07a; --focus: #ffffff;
   --cpu: #338ced; --gpu: #e76624; --ram: #00a888; --others: #a7b0b3;
   margin-top: var(--s4); border: 2px solid var(--solid); border-radius: var(--radius-m); background: var(--paper); color: var(--ink); overflow: hidden;
 }
@@ -353,6 +353,9 @@ button.primary:disabled { background: var(--ink); color: var(--paper); }
 .turning #plan { cursor: grabbing !important; }
 #plan:focus { outline: none; }
 #plan:focus-visible { outline: 2px solid var(--focus); outline-offset: -.375rem; }
+/* Each scale has its own colours, from dark to light, so that one view is not taken for another. */
+.bench[data-paint="temp"] { --cold: #2e6fb8; --warm: #dc5a4e; --glow: #ffd9a0; }
+.bench[data-paint="use"] { --cold: #2b6f78; --warm: #3fb489; --glow: #e4f58a; }
 #leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .leaders { fill: none; transition: opacity .2s; }
 .leaders.waiting { opacity: 0; transition: none; }
@@ -431,6 +434,8 @@ button.primary:disabled { background: var(--ink); color: var(--paper); }
 
 .panel { min-width: 0; padding: var(--s4); display: grid; gap: var(--s4); align-content: start; }
 .panel h3 { margin: 0; font-size: var(--t-md); }
+.scale-parts { grid-column: 1 / -1; position: relative; height: 1.125rem; } .scale-parts .icon { position: absolute; width: 1.125rem; height: 1.125rem; transform: translateX(-50%); color: var(--ink); }
+.scale > svg { grid-column: 1 / -1; width: 100%; height: .5rem; overflow: visible; } .scale > svg path { fill: none; stroke: var(--ink-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .facts { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: 0; }
 .facts dt { font-size: var(--t-sm); color: var(--plate-ink-2); }
 .facts dd { margin: 0; font-size: var(--t-lg); font-weight: 300; line-height: 1.2; white-space: nowrap; }
