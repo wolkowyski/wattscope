@@ -31,9 +31,10 @@ Para actualizar alcanza con abrir el ejecutable nuevo: cierra el anterior y sigu
 
 | Componente | Consumo | Además |
 |---|---|---|
-| Procesador | Medido, total y por núcleo | Uso de cada núcleo, uso y frecuencia de cada hilo; temperaturas con HWiNFO |
+| Procesador | Medido, y por núcleo en los que lo informan; estimado por cuánto trabaja si la PC no tiene medidor | Uso de cada núcleo, uso y frecuencia de cada hilo; en Intel, cuáles son rápidos y cuáles eficientes; temperaturas con HWiNFO |
 | Placa de video NVIDIA | Medido | Uso de cada motor (3D, copia, video), memoria dedicada y compartida, temperatura, ventiladores, cuánto le queda hasta su límite y qué la frena |
 | Placa de video AMD | Medido por su driver, si lo informa | Lo mismo, salvo el límite |
+| Gráficos integrados | Medido en Intel; en AMD, dentro del procesador | Cuánto trabajan y cuánta RAM ocupan |
 | Placa de video de otra marca | Estimado, si cargás el límite de su ficha | Lo mismo, salvo el límite |
 | Memoria RAM | Medido con HWiNFO si es DDR5; si no, estimado | Cuánto hay en cada módulo, si se puede saber; watts y temperatura de cada uno con HWiNFO |
 | Discos | Estimado con lo que declara cada NVMe y su actividad | Actividad, lectura, escritura y temperatura |
@@ -41,10 +42,10 @@ Para actualizar alcanza con abrir el ejecutable nuevo: cierra el anterior y sigu
 | Placa madre | Estimado con mediciones publicadas | Temperaturas con HWiNFO |
 | Fuente | Estimado: lo que pierde en calor | Eficiencia y curva según la carga |
 | Monitor | Estimado con los watts de su ficha, si los cargás | Windows dice cuál es y si está apagado |
-| Notebook desenchufada | Medido: lo que entrega la batería | Cuánta carga queda |
+| Notebook | Desenchufada, medido: lo que entrega la batería. Enchufada, estimado con lo que aprendió de ella | Cuánta carga queda, a cuánto carga y cuánto se pierde en el cargador |
 | Total en el enchufe | Medido con un enchufe inteligente; si no, estimado | Costo, historial, sesiones y máximos de cada parte |
 
-La PC se ve en 3D: se gira, se separan sus piezas y se pinta por consumo, temperatura o uso. El relieve de atrás muestra lo mismo: cuanto más alta la montaña, más consume esa parte. Las partes son las tuyas. Lo que Windows no informa se elige con **Armar**: el gabinete (mid tower, full tower, pecera o chico), el tamaño de la placa madre, el cooler, el grosor y la posición de la placa de video, las luces, y dónde va y para dónde sopla cada ventilador. **Aire** dibuja por dónde pasa, y **Foto** guarda la PC como imagen.
+La PC se ve en 3D: se gira, se separan sus piezas y se pinta por consumo, temperatura o uso. El relieve de atrás muestra lo mismo: cuanto más alta la montaña, más consume esa parte. Las partes son las tuyas. Lo que Windows no informa se elige con **Armar**: el gabinete (mid tower, full tower, pecera o chico), el tamaño de la placa madre, el cooler, el grosor y la posición de la placa de video, las luces, y dónde va y para dónde sopla cada ventilador. Si escribís el modelo del gabinete, el dibujo toma su forma. **Aire** dibuja por dónde pasa, **Escritorio** pone tus monitores al lado y **Foto** guarda la PC como imagen. Las notebooks, las mini PC y las todo en uno tienen su propio dibujo.
 
 ![El aire de la PC: entra por los costados y por abajo, se calienta y sale por arriba y por atrás](docs/img/air.webp)
 
@@ -58,7 +59,11 @@ La página tiene tres partes: **Ahora**, con el consumo en vivo; **Historial**, 
 
 El gráfico en vivo va de los últimos 5 minutos a las últimas 24 horas, con las temperaturas abajo; arrastrando sobre él se ve cuánto gastó ese rato. Los sensores se leen cada 1 a 10 segundos, a elección. La página y el ícono están en español y en inglés, y el costo se calcula en la moneda que elijas.
 
-El historial guarda por separado lo medido y lo que se estima en el enchufe, y muestra el costo de los dos. También dice en qué parte de la PC se fue, a qué horas la usás más, cuánto tiempo estuvo prendida sin que nadie la usara, cómo va a cerrar el mes y a qué equivale todo eso. Si cambia el precio de la luz, lo anterior conserva el que tenía. Cada período se puede imprimir o bajar para Excel. En una notebook enchufada no se estima el total, porque la pantalla usa mucho y no hay datos para calcularla; desenchufada, lo mide la batería.
+El historial guarda por separado lo medido y lo que se estima en el enchufe, y muestra el costo de los dos. También dice en qué parte de la PC se fue, a qué horas la usás más, cuánto tiempo estuvo prendida sin que nadie la usara, cómo va a cerrar el mes y a qué equivale todo eso. Si cambia el precio de la luz, lo anterior conserva el que tenía. Cada período se puede imprimir o bajar para Excel.
+
+**Qué cambió** compara cada período con el anterior: si estuvo más tiempo prendida o si trabajó más, y qué parte lo explica. **Cuándo estuvo prendida** muestra cada día en una tira, con las suspensiones y los cortes de luz. Sale del registro de Windows, así que incluye semanas anteriores a instalar wattscope.
+
+Si tu boleta cobra distinto según la hora o por escalones, el precio también. En una notebook enchufada, el total se estima con lo que la batería enseñó mientras la usabas desenchufada: con diez minutos alcanza.
 
 ### Con qué programa se fue
 
@@ -73,6 +78,10 @@ Con eso una **sesión** puede empezar sola al abrir un juego y terminar al cerra
 En **Tu PC**, la prueba hace trabajar a la PC por etapas y mide cada una: en reposo, el procesador a fondo, la placa de video a fondo y las dos juntas. Dice cuál es su máximo real, si a la fuente le sobra y si la refrigeración alcanza. Se para con un botón y se corta sola al llegar a la temperatura que elijas, aunque cierres la página.
 
 ![Resultado de la prueba guiada en la PC de desarrollo](docs/img/trial.png)
+
+### Avisame cuando termine
+
+Para un render, una compilación o cualquier cosa larga que haga trabajar a la PC. En **Ahora** lo activás y podés cerrar la página: cuando el consumo baja y se queda abajo, avisa Windows, y el celular si la tiene abierta, con lo que tardó y lo que usó. Si querés, después suspende la PC. Lo sabe por el consumo, no por el programa: si queda otra cosa pesada andando, puede tardar más en darse cuenta.
 
 ### Siempre a la vista
 
@@ -90,11 +99,11 @@ Cuatro tintas (la de siempre, cianotipo, sepia y alto contraste), en claro y en 
 
 ### Avisos
 
-En **Tu PC** elegís cuáles querés: temperatura alta, PC prendida sin que nadie la use, reposo más alto de lo habitual en tu equipo, presupuesto del mes y versión nueva de wattscope. Los muestra Windows aunque la página esté cerrada, y también el celular si la tiene abierta.
+En **Tu PC** elegís cuáles querés: temperatura alta, PC prendida sin que nadie la use, reposo más alto de lo habitual en tu equipo, presupuesto del mes, resumen de cada semana y versión nueva de wattscope. Los muestra Windows aunque la página esté cerrada, y también el celular si la tiene abierta.
 
 ## Desde el celular
 
-En **Tu PC**, *En tu celular* activa el acceso desde el teléfono, que viene apagado. Se escanea un código y aparece una vista pensada para la mano: primero los watts, el costo y las temperaturas, y los dibujos cuando los tocás. Usa alrededor de 1 MB por hora. Desde ahí se mira y nada más, salvo que permitas que empiece, termine y nombre sesiones. Si la PC se apaga, se suspende o se corta la luz, el celular lo dice y muestra a qué hora fue, en vez de quedarse con el último número.
+En **Tu PC**, *En tu celular* activa el acceso desde el teléfono, que viene apagado. Se escanea un código y aparece una vista pensada para la mano: primero los watts, el costo y las temperaturas, y los dibujos cuando los tocás. Usa alrededor de 1 MB por hora. Desde ahí se mira y nada más, salvo que le permitas manejar las sesiones o suspender la PC. Son dos permisos separados, y los dos vienen apagados. Si la PC se apaga, se suspende o se corta la luz, el celular lo dice y muestra a qué hora fue, en vez de quedarse con el último número.
 
 ![La página en un celular: las cifras grandes primero, y la PC en 3D al abrirla](docs/img/phone.png)
 
@@ -102,6 +111,8 @@ En **Tu PC**, *En tu celular* activa el acceso desde el teléfono, que viene apa
 - **Fuera de casa:** con [Tailscale](https://tailscale.com/download) en la PC y en el teléfono, con la misma cuenta. Es un servicio de otra empresa, gratis para uso personal, que los une en una red privada y cifrada. No hay que abrir puertos ni publicar la PC en internet, y en tu casa también sirve si querés que vaya cifrado.
 
 La página muestra qué equipos están mirando, desde cuándo y si van cifrados.
+
+**Si tenés varias PC**, se ven todas juntas: en cada una se activa el celular y se copia el enlace, y en **Tu PC** → *Celular y pantallas* se pega. Aparecen los watts, las temperaturas y lo que gastó hoy cada una, y la suma.
 
 ## Datos abiertos
 
@@ -179,9 +190,9 @@ El de PowerShell está probado; los de Rainmeter y Home Assistant siguen su docu
 
 | | Probado | Debería andar, sin probar |
 |---|---|---|
-| Procesador | AMD Ryzen de escritorio | Intel y AMD de escritorio y notebook que informen su energía a Windows 11 |
-| Placa de video | NVIDIA (RTX 3090) | Otras NVIDIA; AMD, por su driver; Intel, con el límite cargado a mano |
-| Equipo | De escritorio | Notebooks: sin total cuando están enchufadas, y con lo que entrega la batería cuando no |
+| Procesador | AMD Ryzen de escritorio; Intel Core i9-13980HX, con el informe de quien lo usa | Otros Intel y AMD que informen su energía a Windows 11; el resto, estimados |
+| Placa de video | NVIDIA (RTX 3090 y RTX 4080 de notebook) | Otras NVIDIA; AMD, por su driver; Intel, con el límite cargado a mano |
+| Equipo | De escritorio | El total de una notebook, mini PC, todo en uno |
 | Memoria | DDR5 con HWiNFO | DDR4 y anteriores, estimadas |
 | Enchufe inteligente | Simulador | Shelly y Tasmota reales |
 | Celular | iPhone 14 con Safari, por wifi | Android; fuera de casa, con Tailscale |

@@ -121,7 +121,7 @@ function poweredOn(p) {
 const spinOf = (p) => gone ? scene.power : poweredOn(p) * (1 + 1.6 * (1 - scene.power));
 /** The whole of it: the lights, the fans and the cables of the diagram. */
 function turnOn() {
-  if (scene.moving.power || scene.power === 1) return;
+  if ((scene.moving.power ?? scene).power === 1) return; // it is on, or on its way
   settle({ power: 1 }, 3200);
   if (goesByItself()) (wiring?.parts ?? []).forEach(({ key, kind }, i) => { if (kind !== "none") setTimeout(() => cables.has(key) && sendPulse(key), 200 + i * 160); });
 }
@@ -453,7 +453,7 @@ function settle(goal, ms = 700) {
   const step = () => {
     const mine = keys.filter((key) => scene.moving[key] === goal); // the rest, another movement took over
     const k = reducedMotion.matches ? 1 : Math.min((performance.now() - start) / ms, 1), e = "apart" in goal ? k : Pc3d.eased(k); // the pieces ease by themselves
-    for (const key of mine) { scene[key] = from[key] + (goal[key] - from[key]) * e; if (k === 1) delete scene.moving[key]; }
+    for (const key of mine) { scene[key] = k === 1 ? goal[key] : from[key] + (goal[key] - from[key]) * e; if (k === 1) delete scene.moving[key]; }
     scene.settling = Object.values(scene.moving).some(Boolean);
     turn(scene.yaw, scene.pitch, scene.zoom);
     if (k === 1 && goal.near === 0 && scene.near === 0) scene.focus = null;

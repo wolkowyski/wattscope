@@ -35,12 +35,12 @@ function renderAwake() {
   const now = `${uptimeAt}|${days}|${Math.floor(Date.now() / 60_000)}|${meta.config.lang}`;
   if (now === awakeDrawn) return;
   awakeDrawn = now;
-  const single = days.length === 2, whole = days.slice(0, -1).map((from, i) => ({ from, to: days[i + 1], list: stretchesOf(from, days[i + 1]) }));
+  const single = days.length === 2, whole = days.slice(0, -1).filter((from) => from <= Date.now() / 1000).map((from, i) => ({ from, to: days[i + 1], list: stretchesOf(from, days[i + 1]) }));
   $("awake-rows").classList.toggle("single", single);
   $("awake-rows").replaceChildren(...whole.map(({ from, to, list }) => {
     const name = dateText(from, { weekday: "short", day: "numeric" }), long = upper(dateText(from, { weekday: "long", day: "numeric", month: "long" }));
     const bar = el("div", { className: "awake-bar" }, ...list.map(([a, b, how]) => {
-      const one = el("i", { className: how, title: `${HOW[how]}, ${L("de", "from")} ${clock(a * 1000)} ${L("a", "to")} ${clock(b * 1000)} (${duration((b - a) * 1000)})` });
+      const one = el("i", { className: how === "off" ? "down" : how, title: `${HOW[how]}, ${L("de", "from")} ${clock(a * 1000)} ${L("a", "to")} ${clock(b * 1000)} (${duration((b - a) * 1000)})` });
       Object.assign(one.style, { left: `${(a - from) / (to - from) * 100}%`, width: `${(b - a) / (to - from) * 100}%` });
       return one;
     }));

@@ -7,6 +7,8 @@ const STILL: u64 = 60;
 const HALFWAY: u64 = 180;
 /// What follows is smoothed over this many seconds, so that a peak does not count.
 const SMOOTH: f64 = 15.0;
+/// Work lasts longer than opening a program, in seconds.
+const WORK: f64 = 20.0;
 /// Less than this between working and resting is not enough to tell them apart, in watts.
 const LEAST: f64 = 12.0;
 
@@ -24,7 +26,12 @@ struct Armed {
     since: u64,
     /// Then the PC goes to sleep.
     sleep: bool,
+    /// What it used when somebody asked: a video or a game may go on after the work.
+    start: Option<f64>,
     high: f64,
+    /// For how long it has worked as hard as the last time that it went up, in watts and seconds.
+    step: f64,
+    busy: f64,
     /// Watt-hours and seconds of work until it last dropped.
     used: f64,
     worked: f64,
@@ -49,7 +56,10 @@ impl Finish {
         self.armed = Some(Armed {
             since: now,
             sleep,
+            start: None,
             high: 0.0,
+            step: 0.0,
+            busy: 0.0,
             used: 0.0,
             worked: 0.0,
             low: None,
@@ -79,16 +89,23 @@ impl Finish {
         self.least = self.least.min(self.watts);
         let (level, least) = (self.watts, self.least);
         let a = self.armed.as_mut()?;
+        let start = *a.start.get_or_insert(level);
         a.high = a.high.max(level);
-        // Down is close to its rest. If it was never seen at rest, half of the most that it used.
-        let rest = rest.unwrap_or(least);
-        let [near, halfway] = if rest < a.high * 0.8 {
+        // Down is close to its rest, or to what it used before the work. If it was never seen
+        // at rest, half of the most that it used.
+        let rose = a.high - start >= LEAST * 2.0;
+        let rest = rest.unwrap_or(least).max(if rose { start } else { 0.0 });
+        let [near, halfway] = if rose || rest < a.high * 0.8 {
             [0.3, 0.5].map(|share| rest + (a.high - rest) * share)
         } else {
             [a.high * 0.5; 2]
         };
         let wh = watts * seconds / 3600.0;
+        if level > a.step * 1.25 {
+            (a.step, a.busy) = (level, 0.0);
+        }
         if level > halfway || a.high - level < LEAST {
+            a.busy += seconds;
             let (_, meanwhile) = a.low.take().unwrap_or((now, 0.0));
             a.used += wh + meanwhile;
             a.worked = now.saturating_sub(a.since) as f64;
@@ -97,7 +114,7 @@ impl Finish {
         let (since, meanwhile) = a.low.get_or_insert((now, 0.0));
         *meanwhile += wh;
         let still = if level <= near { STILL } else { HALFWAY };
-        if now.saturating_sub(*since) < still {
+        if now.saturating_sub(*since) < still || a.busy < WORK {
             return None;
         }
         let done = Done {
@@ -168,6 +185,7 @@ mod tests {
         let paused = [(300, 300.0), (45, 70.0), (300, 300.0)];
         assert_eq!(run(&mut finish, None, &paused), None);
         // A game loads the processor and then settles: far from its rest, it goes on.
+        let mut finish = Finish::default();
         let settled = [(60, 400.0), (900, 250.0)];
         assert_eq!(run(&mut finish, Some(70.0), &settled), None);
         assert!(finish.is_armed());
@@ -181,6 +199,31 @@ mod tests {
         assert_eq!(run(&mut finish, Some(67.0), &used), None);
         let used = [(45, 205.0), (260, 131.0)];
         assert!(run(&mut finish, Some(67.0), &used).is_some());
+    }
+
+    #[test]
+    fn it_ends_when_it_goes_back_to_what_it_used_before() {
+        // The development PC, with a game on all the time.
+        let mut finish = Finish::default();
+        let used = [
+            (12, 157.0),
+            (2, 262.0),
+            (25, 216.0),
+            (6, 248.0),
+            (10, 211.0),
+            (14, 156.0),
+            (2, 198.0),
+            (3, 162.0),
+            (2, 190.0),
+            (16, 147.0),
+            (2, 202.0),
+            (80, 156.0),
+        ];
+        assert!(run(&mut finish, Some(67.0), &used).is_some());
+        // Opening a program is not the work.
+        let mut finish = Finish::default();
+        let opened = [(20, 70.0), (12, 160.0), (400, 71.0)];
+        assert_eq!(run(&mut finish, Some(67.0), &opened), None);
     }
 
     #[test]

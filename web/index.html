@@ -388,14 +388,18 @@
             <div class="scale" id="scale"></div>
           </div>
           <div class="moves">
+            <div>
             <button type="button" id="plan-build" class="only-pc" aria-pressed="false" data-en="Build">Armar</button>
             <button type="button" id="plan-apart" aria-pressed="false" data-en="Take apart">Separar</button>
             <button type="button" id="plan-air" aria-pressed="false" data-en="Air">Aire</button>
             <button type="button" id="plan-desk" aria-pressed="false" data-en="Desk">Escritorio</button>
             <button type="button" id="plan-photo" aria-pressed="false" data-en="Photo">Foto</button>
-            <span class="zoom"><button type="button" id="plan-near" class="near" aria-label="Acercar" data-en-aria-label="Closer" title="Acercar" data-en-title="Closer">+</button>
-              <button type="button" id="plan-far" class="near" aria-label="Alejar" data-en-aria-label="Farther" title="Alejar" data-en-title="Farther">−</button></span>
+            </div>
+            <div>
+            <button type="button" id="plan-near" class="near" aria-label="Acercar" data-en-aria-label="Closer" title="Acercar" data-en-title="Closer">+</button>
+              <button type="button" id="plan-far" class="near" aria-label="Alejar" data-en-aria-label="Farther" title="Alejar" data-en-title="Farther">−</button>
             <button type="button" id="plan-home" disabled data-en="First view">Vista inicial</button>
+            </div>
           </div>
           <p class="note" id="plan-note"></p>
         </div>
@@ -500,13 +504,13 @@
 
     <section id="changes" aria-labelledby="changes-title">
       <div class="title"><h2 id="changes-title" data-en="What changed">Qué cambió</h2></div>
-      <ul class="findings" id="changes-list"></ul>
+      <ul class="changed" id="changes-list"></ul>
       <p class="plain" id="changes-none" hidden></p>
     </section>
 
     <section id="awake" aria-labelledby="awake-title" hidden>
       <div class="title"><h2 id="awake-title" data-en="When it was on">Cuándo estuvo prendida</h2>
-        <ul class="key awake-key" aria-label="Cómo leerlo" data-en-aria-label="How to read it"><li><i class="on"></i><span data-en="On">Prendida</span></li><li><i class="asleep"></i><span data-en="Asleep">Suspendida</span></li><li><i class="off"></i><span data-en="Off">Apagada</span></li><li><i class="cut"></i><span data-en="Went off all of a sudden">Se apagó de golpe</span></li></ul></div>
+        <ul class="key awake-key" aria-label="Cómo leerlo" data-en-aria-label="How to read it"><li><i class="on"></i><span data-en="On">Prendida</span></li><li><i class="asleep"></i><span data-en="Asleep">Suspendida</span></li><li><i class="down"></i><span data-en="Off">Apagada</span></li><li><i class="cut"></i><span data-en="Went off all of a sudden">Se apagó de golpe</span></li></ul></div>
       <div class="awake" id="awake-rows"></div>
       <p class="plain" id="awake-say"></p>
       <p class="note" data-en="It comes from the log of Windows, so it also knows the time when wattscope was not open.">Sale del registro de Windows, así que también sabe del tiempo en que wattscope no estaba abierto.</p>

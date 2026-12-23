@@ -29,9 +29,10 @@ To update, just open the new file: it closes the old one and carries on with you
 
 | Part | Power | Also |
 |---|---|---|
-| Processor | Measured, total and per core | Usage of each core, usage and clock of each thread; temperatures with HWiNFO |
+| Processor | Measured, and per core on the ones that report it; estimated by how much it works if the PC has no meter | Usage of each core, usage and clock of each thread; on Intel, which ones are fast and which efficient; temperatures with HWiNFO |
 | NVIDIA video card | Measured | Usage of each engine (3D, copy, video), dedicated and shared memory, temperature, fans, how far it is from its limit and what holds it back |
 | AMD video card | Measured by its driver, if it reports it | The same, except the limit |
+| Integrated graphics | Measured on Intel; on AMD, within the processor | How much they work and how much RAM they take |
 | Video card of another brand | Estimated, if you fill in the limit from its specifications | The same, except the limit |
 | RAM | Measured with HWiNFO if it is DDR5; otherwise estimated | How much there is in each module, if it can be known; watts and temperature of each one with HWiNFO |
 | Disks | Estimated from what each NVMe declares and its activity | Activity, reads, writes and temperature |
@@ -39,16 +40,18 @@ To update, just open the new file: it closes the old one and carries on with you
 | Motherboard | Estimated with published measurements | Temperatures with HWiNFO |
 | Power supply | Estimated: what it loses as heat | Efficiency, and its curve by load |
 | Monitor | Estimated with the watts of its specifications, if you fill them in | Windows tells which one it is and whether it is off |
-| Unplugged laptop | Measured: what the battery delivers | How much charge is left |
+| Laptop | Unplugged, measured: what the battery delivers. Plugged in, estimated with what it learned from it | How much charge is left, how fast it charges and what the charger loses |
 | Total at the outlet | Measured with a smart plug; otherwise estimated | Cost, history, sessions and the highest reading of each part |
 
-The PC is shown in 3D: you can turn it, take it apart and colour it by power, temperature or usage. The relief behind it shows the same: the higher the hill, the more that part uses. The parts are yours. What Windows does not report is chosen with **Build**: the case (mid tower, full tower, fish tank or small), the size of the motherboard, the cooler, the thickness and position of the video card, the lights, and where each fan goes and which way it blows. **Air** draws where it goes, and **Photo** saves the PC as an image.
+The PC is shown in 3D: you can turn it, take it apart and colour it by power, temperature or usage. The relief behind it shows the same: the higher the hill, the more that part uses. The parts are yours. What Windows does not report is chosen with **Build**: the case (mid tower, full tower, fish tank or small), the size of the motherboard, the cooler, the thickness and position of the video card, the lights, and where each fan goes and which way it blows. If you type the model of the case, the drawing takes its shape. **Air** draws where it goes, **Desk** puts your monitors beside it and **Photo** saves the PC as an image. Laptops, mini PCs and all-in-ones have a drawing of their own.
 
 ![The air of the PC: it comes in at the side and the bottom, warms up and goes out at the top and the rear](docs/img/air.webp)
 
 The page has three parts: **Now**, with the live consumption; **History**, with what each day, week, month and year used; and **Your PC**, with the settings in groups. The live chart goes from the last 5 minutes to the last 24 hours, with the temperatures below, and dragging over it tells what that while used.
 
-The history keeps what is measured apart from what is estimated at the outlet, and shows the cost of both. It also tells which part of the PC used it, at what hours you use it most, how long it was on with nobody using it, how the month will end and what all of that is equal to. Any period can be printed or downloaded for Excel. If the price of electricity changes, what came before keeps the one it had. On a laptop that is plugged in the total is not estimated, because the screen uses a lot and there is no data to work it out; unplugged, the battery measures it.
+The history keeps what is measured apart from what is estimated at the outlet, and shows the cost of both. It also tells which part of the PC used it, at what hours you use it most, how long it was on with nobody using it, how the month will end and what all of that is equal to. Any period can be printed or downloaded for Excel. If the price of electricity changes, what came before keeps the one it had, and there can be hours with another price.
+
+**What changed** compares each period with the one before: whether it was on for longer or it worked harder, and which part explains it. **When it was on** shows each day as a strip, with the times it slept and the power cuts. It comes from the log of Windows, so it includes weeks before wattscope was installed. On a laptop that is plugged in, the total is estimated with what the battery taught while you used it unplugged: ten minutes are enough.
 
 ### Which program used it
 
@@ -61,6 +64,10 @@ With it, a **session** can begin by itself when a game opens and end when it clo
 ### Guided test
 
 In **Your PC**, the test makes the PC work in stages and measures each one: at rest, the processor at full work, the video card at full work and both together. It tells its real highest, whether the supply has room to spare and whether the cooling copes. A button stops it, and it stops by itself at the temperature you choose, even if you close the page.
+
+### Tell me when it is done
+
+For a render, a build or anything long that keeps the PC working. Turn it on in **Now** and close the page if you like: when the consumption drops and stays down, Windows tells you, and so does your phone if it has the page open, with how long it took and what it used. If you want, it then puts the PC to sleep. It knows it by the consumption, not by the program: if something else heavy goes on, it can take longer to notice.
 
 ### Always in sight
 
@@ -77,14 +84,16 @@ Four inks (the usual one, blueprint, sepia and high contrast), light and dark; b
 
 ### Warnings
 
-In **Your PC** you choose the ones you want: high temperature, PC left on with nobody using it, more power at rest than what is usual in your PC, a budget for the month and new versions of wattscope. Windows shows them even with the page closed, and so does your phone if it has it open.
+In **Your PC** you choose the ones you want: high temperature, PC left on with nobody using it, more power at rest than what is usual in your PC, a budget for the month, a summary of each week and new versions of wattscope. Windows shows them even with the page closed, and so does your phone if it has it open.
 
 ## On your phone
 
-In **Your PC**, *On your phone* turns on the access from a phone, which is off by default. Scan a code and you get a view made for the hand: first the watts, the cost and the temperatures, and the drawings when you open them. It uses around 1 MB per hour. From there you can only look, unless you let it begin, finish and name sessions. If the PC turns off, goes to sleep or loses its power, the phone says so and when it was, instead of staying with the last figure.
+In **Your PC**, *On your phone* turns on the access from a phone, which is off by default. Scan a code and you get a view made for the hand: first the watts, the cost and the temperatures, and the drawings when you open them. It uses around 1 MB per hour. From there you can only look, unless you let it handle the sessions or put the PC to sleep. They are two separate permissions, both off by default. If the PC turns off, goes to sleep or loses its power, the phone says so and when it was, instead of staying with the last figure.
 
 - **At home:** the phone has to be on the same wifi. The data is not encrypted: somebody who is already in your network could see it. The firewall of Windows blocks new programs, sometimes without a word: if that happens, the page says so and has a button to give it permission. It is the only thing that asks for administrator rights, once, and the permission is only for wattscope and for your network.
 - **Away from home:** with [Tailscale](https://tailscale.com/download) on the PC and the phone, signed in to the same account. It is a service of another company, free for personal use, that joins them in a private, encrypted network. No ports to open, and the PC is not published on the internet.
+
+**If you have several PCs**, you can see them all together: turn on the phone access in each one, copy its link, and paste it in **Your PC** → *Phone and screens*.
 
 ## Open data
 

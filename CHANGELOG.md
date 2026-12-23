@@ -31,11 +31,15 @@ Cuando la PC se va, la página lo dice.
 **Funciones nuevas**
 - **«Avisame cuando termine»:** para un render o una compilación. Cuando el consumo baja y se queda abajo, avisa en Windows y en el celular con lo que tardó y lo que usó. Si querés, después suspende la PC.
 - **Cuándo estuvo prendida:** cada día en una tira, con las suspensiones y los cortes de luz. Sale del registro de Windows, así que también muestra las semanas anteriores a instalar wattscope.
-- **Qué cambió:** cada período contra el anterior, en frases: si estuvo más tiempo prendida o si trabajó más, qué parte lo explica y cuál fue el día más alto.
+- **Qué cambió:** cada período contra el anterior: si estuvo más tiempo prendida o si trabajó más, qué parte lo explica y cuál fue el día más alto.
 - **Resumen de la semana:** un aviso los lunes. Viene apagado, y se activa en Avisos.
 - **Precio por horario:** franjas con otro precio, también solo de lunes a viernes. Si tu boleta cobra por escalones, la página te dice cuál le toca a la PC.
 - **Suspender la PC desde el celular.** Viene apagado, y se permite aparte de las sesiones.
 - **Todas tus PC juntas:** en cada una se activa el celular y se copia el enlace. Se ven los watts, las temperaturas y lo que gastó cada una, y la suma.
+
+**Más claro y más cómodo**
+- Los detalles de cada parte van en columnas, y los botones del dibujo separan lo que se hace de cómo se mira.
+- Los textos largos ya no cruzan toda la pantalla, y los enlaces chicos son más fáciles de tocar, sobre todo con el dedo.
 
 **HWiNFO**
 - Si está abierto y no comparte sus datos, la página dice qué revisar. No hace falta reiniciar wattscope.
