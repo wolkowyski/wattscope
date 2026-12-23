@@ -4,7 +4,7 @@ Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wo
 
 ## 0.11.0
 
-Cuando la PC se va, la página lo dice.
+El total también en notebooks, mini PC y PC sin medidor, un aviso cuando la PC termina lo que está haciendo, y qué cambió de un período a otro.
 
 **Al apagarse la PC**
 - El celular y las pantallas abiertas avisan qué pasó y a qué hora: si se apagó, se suspendió, se cerró la sesión o se cerró wattscope. Antes quedaba la última lectura en pantalla, como si siguiera en vivo.
