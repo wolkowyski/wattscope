@@ -22,25 +22,44 @@ function clashes(layout) {
       const q = pieces[j];
       if (p.key === q.key && p.key !== "fans") continue; // a part and its own cable, label or fan
       if (!across(around[i], around[j])) continue;
-      if (boxesOf(p).some((a) => boxesOf(q).some((b) => across(a, b)))) found.add(`${p.key ?? "case"}${p.place ? ` ${p.place}` : ""} with ${q.key ?? "case"}${q.place ? ` ${q.place}` : ""}`);
+      const near = boxesOf(q).filter((b) => across(around[i], b)); // most of what they have is far from the other one
+      if (near.length && boxesOf(p).some((a) => across(a, around[j]) && near.some((b) => across(a, b)))) found.add(`${p.key ?? "case"}${p.place ? ` ${p.place}` : ""} with ${q.key ?? "case"}${q.place ? ` ${q.place}` : ""}`);
     }
   });
   return [...found];
 }
 
-for (const box of ["mid", "full", "dual", "mini"]) for (const board of box === "mini" ? ["itx"] : ["atx", "matx", "itx"]) {
-  test(`${box} case, ${board} board: nothing goes through anything`, () => {
+/** What a case measures outside, `[depth, height, width]`: the usual one, and from the smallest to the biggest that are drawn. */
+const SIZES = {
+  mid: [undefined, [390, 440, 200], [463, 474, 230]],
+  full: [undefined, [720, 698, 380]],
+  dual: [undefined, [400, 384, 250], [456, 462, 292], [600, 580, 390]],
+  mini: [undefined],
+};
+for (const box in SIZES) for (const size of SIZES[box]) for (const board of box === "mini" ? ["itx"] : size ? ["atx"] : ["atx", "matx", "itx"]) {
+  test(`${box} case${size ? ` of ${size.join("x")}` : ""}, ${board} board: nothing goes through anything`, () => {
     const problems = [];
-    // One card of each thickness and length, lying and upright, and two of them.
-    const cards = [...[[1, 2], [2, 2], [2, 3], [3, 3], [3, 4]].flatMap(([fans, thick]) => [false, true].map((upright) => ({ gpus: ["A"], cards: [{ fans, thick }], upright }))), ...[3, 4].map((thick) => ({ gpus: ["A", "B"], cards: [{ fans: 3, thick }, { fans: 2, thick }] }))];
-    for (const radiator of [null, ...Pc3d.radiators(box)]) for (const card of cards) {
-      const pc = { ...PC, box, board, strips: true, glow: "fans", ...card, water: !!radiator, radiator: radiator ?? "top" };
+    // One card of each thickness and length, lying and upright, and two of them. In the other sizes, only the smallest and the biggest.
+    const cards = [...(size ? [[1, 2], [3, 4, 360]] : [[1, 2], [2, 2], [2, 3], [3, 3], [3, 4, 360]]).flatMap(([fans, thick, long]) => [false, true].map((upright) => ({ gpus: ["A"], cards: [{ fans, thick, long }], upright }))), ...(size ? [4] : [3, 4]).map((thick) => ({ gpus: ["A", "B"], cards: [{ fans: 3, thick }, { fans: 2, thick }] }))];
+    for (const radiator of [null, ...Pc3d.shape(box, size).radiators]) for (const card of cards) {
+      const pc = { ...PC, box, size, board, strips: true, glow: "fans", ...card, water: !!radiator, radiator: radiator ?? "top" };
       const empty = Pc3d.layout(pc);
       for (const [name, one] of [["full", Pc3d.layout(full(pc, empty))], ["empty", empty]]) for (const clash of clashes(one)) problems.push(`${radiator ?? "air"}, ${card.gpus.length} of ${card.cards[0].thick} slots and ${card.cards[0].fans} fans${card.upright ? " upright" : ""}, ${name}: ${clash}`);
     }
     assert.deepEqual(problems, []);
   });
 }
+
+test("nothing goes through anything in any of the models that are known", () => {
+  const list = readFileSync(join(__dirname, "cases.js"), "utf8").match(/const CASE_MODELS = (\{[\s\S]*?\n\});/)[1], problems = [];
+  for (const [kind, all] of Object.entries(new Function(`return ${list}`)())) for (const [name, size] of Object.entries(all)) if (size) {
+    const box = kind || "mid", pc = { ...PC, box, size, water: true, radiator: "side", cards: [{ fans: 3, thick: 4, long: 400 }], strips: true }, made = Pc3d.layout(full(pc, Pc3d.layout(pc)));
+    for (const clash of clashes(made)) problems.push(`${name}: ${clash}`);
+    // From outside it is as the maker says, unless it is smaller than what it has to hold.
+    Pc3d.shape(box, size).outside.forEach((mm, k) => { if (mm < size[k] - 1) problems.push(`${name}: ${mm} mm instead of ${size[k]}`); });
+  }
+  assert.deepEqual(problems, []);
+});
 
 test("the fans that do not fit are counted, and none is lost", () => {
   const fans = [{ place: "front", count: 9 }, { place: "rear", count: 1 }];

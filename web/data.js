@@ -73,7 +73,7 @@ function renderPlate(s) {
   setText($("plate-title"), plateTitle());
   $("card-open").disabled = !s || hoursState === "loading"; // it needs the last 30 days
   const total = sessions.parts.total, psu = psuTitle();
-  const rows = [...parts(s).filter((p) => p.model).map((p) => [p.name, p.model]), meta.desktop && [PART_NAMES.psu, psu ?? L("Sin elegir", "Not chosen")], meta.desktop && meta.config.case_name && [L("Gabinete", "Case"), meta.config.case_name], total?.[0] && [L("Lo más alto", "The highest"), L(`${fmtW(total[0])} medidos, ${momentSince(total[1])}`, `${fmtW(total[0])} measured, ${momentSince(total[1])}`)]].filter(Boolean);
+  const rows = [...parts(s).filter((p) => p.model).map((p) => [p.name, p.model]), meta.desktop && [PART_NAMES.psu, psu ?? L("Sin elegir", "Not chosen")], meta.desktop && meta.config.case_name && [L("Gabinete", "Case"), [meta.config.case_name, caseSize() && sizeText(caseSize())].filter(Boolean).join(", ")], total?.[0] && [L("Lo más alto", "The highest"), L(`${fmtW(total[0])} medidos, ${momentSince(total[1])}`, `${fmtW(total[0])} measured, ${momentSince(total[1])}`)]].filter(Boolean);
   const list = $("plate-parts"), text = JSON.stringify(rows);
   if (list.dataset.drawn === text) return;
   list.dataset.drawn = text;

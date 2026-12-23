@@ -77,7 +77,95 @@ El dibujo pone dos, 0,8 m en total: de 0,3 W con un color tenue a 9,6 W. Se suma
 
 ### Modelos de gabinete
 
-Consultado el 2026-12-23. De cada uno se usa solo su tipo. Los buscadores confirmaron como de doble cámara los [Corsair 2500X y 6500X](https://www.corsair.com/explorer/diy-builder/cases/3500x-vs-25006500-series-corsair-fishbowl-cases-explained/), el [Phanteks NV7](https://www.kitguru.net/components/cases/james-dawson/phanteks-nv7-case-review-just-add-fans), los NZXT H6 y H9, los Lian Li O11, el Montech King 95 Pro y el ASUS GT502; como full tower, los [Corsair 7000](https://www.corsair.com/explorer/diy-builder/cases/corsair-4000-5000-and-7000-series-pc-cases/), el Define 7 XL y el Thermaltake View 71; y como Mini-ITX, los NR200P, Q58, Terra, A4-H2O y CH160. El resto sigue la clasificación conocida de su fabricante, sin volver a comprobarla.
+Consultado el 2026-12-23. De cada uno se usa su tipo y lo que mide por fuera. Los buscadores confirmaron como de doble cámara los [Corsair 2500X y 6500X](https://www.corsair.com/explorer/diy-builder/cases/3500x-vs-25006500-series-corsair-fishbowl-cases-explained/), el [Phanteks NV7](https://www.kitguru.net/components/cases/james-dawson/phanteks-nv7-case-review-just-add-fans), los NZXT H6 y H9, los Lian Li O11, el Montech King 95 Pro y el ASUS GT502; como full tower, los [Corsair 7000](https://www.corsair.com/explorer/diy-builder/cases/corsair-4000-5000-and-7000-series-pc-cases/), el Define 7 XL y el Thermaltake View 71; y como Mini-ITX, los NR200P, Q58, Terra, A4-H2O y CH160. El resto sigue la clasificación conocida de su fabricante, sin volver a comprobarla.
+
+Las medidas de 74 modelos salen de la página de su fabricante, leída a través de un buscador y redondeada al milímetro. Cuando daba dos, se usó la que cuenta las patas y lo que sobresale, salvo el ancho del Silent Base 802, que con sus patas sería el de ellas y no el del gabinete. Donde un modelo tuvo dos versiones, va la última, y la otra con su año. De los chicos no se usan, porque cada uno se arma por dentro a su manera. Falta el Corsair 7000X, que nadie confirmó.
+
+<details>
+<summary>Las medidas de cada modelo, con su enlace</summary>
+
+| Modelo | Profundo × alto × ancho, en mm |
+|---|---|
+| [Antec C8](https://www.antec.com/product/case/c8) | 464 × 476 × 303 |
+| [ASUS ROG Hyperion GR701](https://rog.asus.com/us/cases/rog-hyperion-gr701-model/spec/) | 639 × 659 × 268 |
+| [ASUS TUF Gaming GT301](https://www.asus.com/us/motherboards-components/cases/tuf-gaming/tuf-gaming-gt301/techspec/) | 426 × 482 × 214 |
+| [ASUS TUF Gaming GT502](https://www.asus.com/us/motherboards-components/cases/tuf-gaming/tuf-gaming-gt502/techspec/) | 450 × 446 × 285 |
+| [be quiet! Dark Base Pro 900](https://www.bequiet.com/en/case/701) | 577 × 585 × 243 |
+| [be quiet! Light Base 600](https://www.bequiet.com/en/case/5296) | 450 × 455 × 305 |
+| [be quiet! Light Base 900](https://www.bequiet.com/en/case/5291) | 532 × 484 × 327 |
+| [be quiet! Pure Base 500DX](https://bert.bequiet.com/en/case/1989) | 450 × 463 × 232 |
+| [be quiet! Shadow Base 800](https://www.bequiet.com/en/case/4478) | 550 × 522 × 247 |
+| [be quiet! Silent Base 802](https://www.bequiet.com/en/case/2047) | 539 × 553 × 245 |
+| [Cooler Master Cosmos C700M](https://www.coolermaster.com/en-global/products/cosmos-c700m.html) | 650 × 651 × 306 |
+| [Cooler Master HAF 700](https://www.coolermaster.com/en-global/products/haf-700.html) | 666 × 626 × 291 |
+| [Cooler Master MasterBox MB511](https://us.coolermaster.com/product/Detail/case/MasterBox-Series/masterbox-mb511.html) | 496 × 468 × 217 |
+| [Cooler Master MasterBox TD500 Mesh](https://www.coolermaster.com/en-global/products/masterbox-td500-mesh.html) | 493 × 469 × 217 |
+| [Corsair 2500D Airflow](https://www.corsair.com/us/en/explorer/diy-builder/cases/corsair-2500-series/) | 479 × 376 × 304 |
+| [Corsair 2500X](https://www.corsair.com/us/en/explorer/diy-builder/cases/corsair-2500-series/) | 479 × 376 × 304 |
+| [Corsair 3000D Airflow](https://www.corsair.com/us/en/p/pc-cases/cc-9011251-ww/3000d-tempered-glass-mid-tower-black-cc-9011251-ww) | 462 × 466 × 230 |
+| [Corsair 3500X](https://www.corsair.com/us/en/p/pc-cases/cc-9011276-ww/3500x-mid-tower-pc-case-cc-9011276-ww) | 460 × 506 × 240 |
+| [Corsair 4000D Airflow](https://help.corsair.com/hc/en-us/articles/360050885232-Case-What-is-the-fan-capacity-of-the-4000-series-mid-tower-case-4000D-4000D-Airflow-4000X) | 453 × 466 × 230 |
+| [Corsair 5000D Airflow](https://forum.corsair.com/blog/cases/4000-5000-series-case-comparison/) | 520 × 520 × 245 |
+| [Corsair 5000X](https://www.corsair.com/us/en/p/pc-cases/cc-9011212-ww/icue-5000x-rgb-tempered-glass-mid-tower-atx-pc-smart-case-black-cc-9011212-ww) | 520 × 520 × 245 |
+| [Corsair 6500D Airflow](https://www.corsair.com/us/en/explorer/diy-builder/cases/corsair-6500-series/) | 481 × 496 × 328 |
+| [Corsair 6500X](https://www.corsair.com/us/en/explorer/diy-builder/cases/corsair-6500-series/) | 481 × 496 × 328 |
+| [Corsair 7000D Airflow](https://www.corsair.com/us/en/p/pc-cases/cc-9011218-ww/7000d-airflow-full-tower-atx-pc-case-black-cc-9011218-ww) | 550 × 600 × 248 |
+| [Corsair 9000D Airflow](https://www.corsair.com/us/en/p/pc-cases/cc-9011273-ww/9000d-rgb-airflow-super-full-tower-pc-case-cc-9011273-ww) | 698 × 698 × 307 |
+| [Corsair Obsidian 1000D](https://www.corsair.com/us/en/p/pc-cases/cc-9011148-ww/obsidian-series-1000d-super-tower-case-cc-9011148-ww) | 698 × 696 × 307 |
+| [DeepCool CC560](https://www.deepcool.com/products/Cases/fulltowercases/CC560-Mid-Tower-ATX-PC-Case/2021/15216.shtml) | 416 × 477 × 210 |
+| [DeepCool CC560 V2](https://www.deepcool.com/products/Cases/CC560-V2-Mid-Tower-Airflow-Case/2023/17782.shtml) | 432 × 483 × 215 |
+| [DeepCool CH510](https://www.deepcool.com/products/Cases/CH510-Mid-Tower-ATX-Case/2022/15764.shtml) | 435 × 471 × 230 |
+| [DeepCool CH560](https://www.deepcool.com/products/Cases/CH560-New-Generation-of-Airflow-Case/2023/17101.shtml) | 458 × 471 × 230 |
+| [DeepCool CH780](https://www.deepcool.com/products/Cases/CH780-Panoramic-Tempered-Glass-ATX-Case/2023/17534.shtml) | 528 × 551 × 250 |
+| [Fractal Design Define 7](https://www.fractal-design.com/products/cases/define-series/define-7/black/) | 547 × 475 × 240 |
+| [Fractal Design Define 7 XL](https://www.fractal-design.com/products/cases/define/define-7-xl/) | 604 × 566 × 240 |
+| [Fractal Design Meshify 2](https://www.fractal-design.com/products/cases/meshify-series/meshify-2/meshify-2-black-light-tg/) | 542 × 474 × 240 |
+| [Fractal Design Meshify 2 XL](https://www.fractal-design.com/products/cases/meshify-series/meshify-2-xl/meshify-2-xl-black-light-tg/) | 600 × 566 × 240 |
+| [Fractal Design Meshify C](https://www.fractal-design.com/products/cases/meshify-series/meshify-c/meshify-c/) | 413 × 453 × 217 |
+| [Fractal Design North](https://www.fractal-design.com/products/cases/north/north/) | 447 × 469 × 215 |
+| [Fractal Design Pop Air](https://fractal-design.com/products/cases/pop/pop-air/black-solid) | 474 × 454 × 215 |
+| [Fractal Design Torrent](https://www.fractal-design.com/products/cases/torrent/torrent/) | 544 × 530 × 242 |
+| [HYTE Y40](https://hyte.com/store/y40/cs-hyte-y40-b) | 439 × 472 × 240 |
+| [HYTE Y60](https://hyte.com/store/y60) | 456 × 462 × 285 |
+| [HYTE Y70](https://hyte.com/y70touch) | 470 × 470 × 320 |
+| [Lian Li Lancool 215](https://lian-li.com/product/lancool-215/) | 462 × 482 × 215 |
+| [Lian Li Lancool 216](https://lian-li.com/product/lancool-216/) | 481 × 492 × 235 |
+| [Lian Li Lancool 217](https://lian-li.com/product/lancool-217/) | 482 × 503 × 238 |
+| [Lian Li Lancool II Mesh](https://lian-li.com/product/lancool-ii-mesh/) | 478 × 494 × 229 |
+| [Lian Li Lancool III](https://lian-li.com/product/lancool-iii/) | 526 × 523 × 238 |
+| [Lian Li O11 Air Mini](https://lian-li.com/product/o11-air-mini/) | 400 × 384 × 288 |
+| [Lian Li O11 Dynamic](https://lian-li.com/product/pc-o11-dynamic/) | 445 × 446 × 272 |
+| [Lian Li O11 Dynamic EVO](https://lian-li.com/product/o11-dynamic-evo/) | 465 × 459 × 285 |
+| [Lian Li O11 Dynamic EVO XL](https://lian-li.com/product/o11-dynamic-evo-xl/) | 522 × 532 × 304 |
+| [Lian Li O11 Dynamic Mini](https://lian-li.com/product/o11-dynamic-mini/) | 420 × 380 × 270 |
+| [Lian Li O11 Vision](https://lian-li.com/product/o11-vision/) | 480 × 465 × 304 |
+| [Lian Li O11 Vision Compact](https://lian-li.com/product/o11-vision-compact/) | 448 × 446 × 288 |
+| [Montech Air 903](https://www.montechpc.com/air-903-base) | 478 × 493 × 230 |
+| [Montech King 65 Pro](https://www.montechpc.com/king-65-pro) | 475 × 442 × 300 |
+| [Montech King 95](https://www.montechpc.com/king-95) | 475 × 442 × 300 |
+| [Montech King 95 Pro](https://www.montechpc.com/king-95-pro) | 475 × 442 × 300 |
+| [Montech Sky Two](https://www.montechpc.com/sky-two) | 430 × 490 × 215 |
+| [MSI MAG Forge 100M](https://www.msi.com/PC-case/MAG-FORGE-100M/Specification) | 421 × 499 × 210 |
+| [MSI MPG Gungnir 110R](https://www.msi.com/PC-Case/MPG-GUNGNIR-110R/Specification) | 430 × 450 × 215 |
+| [NZXT H5 Flow](https://support.nzxt.com/hc/en-us/articles/40225168535451-H5-Flow-2024-Specs) | 430 × 465 × 225 |
+| [NZXT H5 Flow (2022)](https://support.nzxt.com/hc/en-us/articles/37734705208347-H5-2022-Series-Specs) | 446 × 464 × 227 |
+| [NZXT H510](https://support.nzxt.com/hc/en-us/articles/37464879064347-H510-Series-Specs) | 428 × 460 × 210 |
+| [NZXT H6 Flow](https://support.nzxt.com/hc/en-us/articles/40183529624347-H6-Flow-2023-Specs) | 415 × 435 × 287 |
+| [NZXT H7 Flow](https://support.nzxt.com/hc/en-us/articles/40379376386203-H7-Flow-2024-Specs) | 468 × 544 × 244 |
+| [NZXT H7 Flow (2022)](https://nzxt.com/en-IT/product/h7-flow?variant=1) | 480 × 505 × 230 |
+| [NZXT H9 Elite](https://nzxt.com/en-intl/products/h9-elite) | 466 × 495 × 290 |
+| [NZXT H9 Flow](https://support.nzxt.com/hc/en-us/articles/37159688790171-H9-Flow-2025-Specs) | 481 × 506 × 315 |
+| [Phanteks Eclipse G360A](https://legacy.phanteks.com/Eclipse-G360A.html) | 455 × 465 × 200 |
+| [Phanteks Eclipse P400A](https://legacy.phanteks.com/Eclipse-P400A.html) | 470 × 465 × 210 |
+| [Phanteks NV7](https://phanteks.com/product/nv7-black/) | 532 × 586 × 253 |
+| [Phanteks XT Pro](https://phanteks.com/product/xt-pro-black/) | 450 × 500 × 230 |
+| [Thermaltake View 71](https://www.thermaltake.com/view-71-tempered-glass-edition.html) | 592 × 577 × 274 |
+
+</details>
+
+### Largo de las placas de video
+
+Ningún programa ve cuánto mide una placa. Solo se sabe cuando la vende la propia NVIDIA, porque hay un único modelo de cada una: sale de sus páginas de las series [50](https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5090/), [40](https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4080-family/) y [30](https://nvidia.com/en-eu/geforce/graphics-cards/30-series/compare), y de su [comparador](https://www.nvidia.com/en-us/geforce/graphics-cards/compare/) para las anteriores. En las demás el dibujo usa un largo de ejemplo según sus ventiladores (172, 236 o 300 mm), y se puede escribir el verdadero.
 
 ## Equivalencias del historial
 

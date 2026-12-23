@@ -146,35 +146,43 @@ const Pc3d = (() => {
   /* ---------- cases ---------- */
   const FAN = 24, RADIATOR = 27, STEP = 124; // thickness of a fan and of a radiator, and from one fan to the next
   const row = (n, from, step, other) => times(n, (k) => [from + k * step, other]);
-  /** `top`: from the case to the motherboard. `walls`: what holds fans; `at` has the centre of each place along the other two axes. */
-  const CASES = {
-    mid: { size: [450, 480, 215], back: 0, top: 40, walls: {
-      rear: { axis: 0, wall: 4, into: 1, at: [[360, 115]], out: [-130, 30, 0] },
-      top: { axis: 1, wall: 474, into: -1, at: row(3, 90, STEP, 115), out: [0, 120, 0] },
-      bottom: { axis: 1, wall: 107, into: 1, at: row(2, 90, STEP, 115), out: [0, -190, 150] },
-      front: { axis: 0, wall: 444, into: -1, at: row(3, 360, -STEP, 115), out: [130, 0, 0] },
-    } },
-    full: { size: [530, 570, 235], back: 0, top: 60, walls: {
-      rear: { axis: 0, wall: 4, into: 1, at: [[440, 125]], out: [-130, 30, 0] },
-      top: { axis: 1, wall: 564, into: -1, at: row(3, 125, STEP, 125), out: [0, 120, 0] },
-      bottom: { axis: 1, wall: 107, into: 1, at: row(3, 90, STEP, 125), out: [0, -190, 150] },
-      front: { axis: 0, wall: 524, into: -1, at: row(4, 450, -STEP, 125), out: [130, 0, 0] },
-    } },
-    dual: { size: [470, 470, 215], back: -112, top: 100, walls: {
-      rear: { axis: 0, wall: 4, into: 1, at: row(2, 395, -127, 115), out: [-130, 30, 0] },
-      top: { axis: 1, wall: 464, into: -1, at: row(3, 124, STEP, 146), out: [0, 120, 0] },
-      bottom: { axis: 1, wall: 6, into: 1, at: row(3, 124, STEP, 146), out: [0, -130, 0] },
-      side: { axis: 2, wall: 3, into: 1, at: times(3, (k) => [400, 359 - k * STEP]), out: [120, 0, 70] },
-    } },
-    // Only the smallest motherboard, with the supply in front of it.
-    mini: { size: [384, 344, 192], back: 0, top: 66, radiators: ["top", "rear"], walls: {
-      rear: { axis: 0, wall: 4, into: 1, at: [[190, 117]], out: [-130, 30, 0] },
-      top: { axis: 1, wall: 338, into: -1, at: row(2, 106, STEP, 117), out: [0, 120, 0] },
-      bottom: { axis: 1, wall: 7, into: 1, at: row(2, 92, STEP, 117), out: [0, -130, 0] },
-      front: { axis: 0, wall: 378, into: -1, at: row(2, 200, -STEP, 117), out: [130, 0, 0] },
-    } },
-  };
-  const radiatorsOf = (box) => CASES[box].radiators ?? Object.keys(CASES[box].walls);
+  const AROUND = { mid: [462, 494, 218], full: [542, 584, 238], dual: [475, 484, 330] }; // what a usual one measures outside, as `[depth, height, width]`
+  // Only the smallest motherboard, with the supply in front of it. Each small case is arranged in its own way, so all are drawn like this one.
+  const MINI = { box: "mini", size: [384, 344, 192], back: 0, top: 278, stand: 0, radiators: ["top", "rear"], walls: {
+    rear: { axis: 0, wall: 4, into: 1, at: [[190, 117]], out: [-130, 30, 0] },
+    top: { axis: 1, wall: 338, into: -1, at: row(2, 106, STEP, 117), out: [0, 120, 0] },
+    bottom: { axis: 1, wall: 7, into: 1, at: row(2, 92, STEP, 117), out: [0, -130, 0] },
+    front: { axis: 0, wall: 378, into: -1, at: row(2, 200, -STEP, 117), out: [130, 0, 0] },
+  } };
+  /**
+   * The case: its `size` inside and `outside`, how far `back` it goes behind the motherboard, the height of the
+   * `top` of the motherboard and where an upright card would `stand`. `walls`: what holds fans; `at`
+   * has the centre of each place along the other two axes. `real`: what the maker says that it measures,
+   * `[depth, height, width]`. It is never drawn smaller than the parts that it has to hold.
+   */
+  function shape(box, real) {
+    if (box === "mini") return MINI;
+    const [deep, high, wide] = real ?? AROUND[box], within = (v, low, most) => Math.min(Math.max(Math.round(v), low), most), fits = (room) => Math.floor(room / STEP);
+    if (box === "dual") {
+      const W = within(deep - 5, 438, 640), H = within(high - 14, 434, 760), all = within(wide - 3, 279, 420), back = -within(all * 0.343, 102, 130), D = all + back;
+      const top = H < 470 ? Math.min(370, H - 86) : 370 + Math.round((H - 470) / 2), z = D - 69, first = Math.round(W / 2) - 111, close = H < 470; // in a low one the two of the back touch, and the motherboard goes lower
+      return { box, size: [W, H, D], outside: [W + 5, H + 14, all + 3], back, top, stand: Math.min(78, H - 389), radiators: ["rear", "top", "bottom", "side"], walls: {
+        rear: { axis: 0, wall: 4, into: 1, at: row(2, H - (close ? 66 : 75), close ? -121 : -127, Math.min(z, 115)), out: [-130, 30, 0] },
+        top: { axis: 1, wall: H - 6, into: -1, at: row(3, Math.max(first, 118), STEP, z), out: [0, 120, 0] },
+        bottom: { axis: 1, wall: 6, into: 1, at: row(3, first, STEP, z), out: [0, -130, 0] },
+        side: { axis: 2, wall: -15, into: 1, at: times(3, (k) => [W - 70, Math.min(Math.round(H / 2) + STEP, H - 103) - k * STEP]), out: [120, 0, 70] }, // the card passes in front of them
+      } };
+    }
+    const W = within(deep - 12, 408, 700), H = within(high - 14, 452, 760), D = within(wide - 3, 200, 400), top = H - within(H - 440, 31, 60), z = within(D / 2 + 7.5, 113, 135);
+    const above = Math.min(W < 448 ? 2 : fits(W - 76), 4), first = Math.min(90 + Math.max(Math.round((W - 450) * 0.44), 0), W - 110 - (above - 1) * STEP), ahead = Math.min(fits(H - 55), 5);
+    const highest = Math.min(H - 109, Math.max(H - 120, 330, 64 + (ahead - 1) * STEP));
+    return { box, size: [W, H, D], outside: [W + 12, H + 14, D + 3], back: 0, top, stand: 136, radiators: ["rear", "top", ...(top < 440 ? [] : ["bottom"]), "front"], walls: {
+      rear: { axis: 0, wall: 4, into: 1, at: [[H - 119, z]], out: [-130, 30, 0] },
+      top: { axis: 1, wall: H - 6, into: -1, at: row(above, first, STEP, z), out: [0, 120, 0] },
+      bottom: { axis: 1, wall: 107, into: 1, at: row(Math.min(fits(W - 124), 3), 90, STEP, z), out: [0, -190, 150] },
+      front: { axis: 0, wall: W - 6, into: -1, at: row(ahead, highest, -STEP, z), out: [130, 0, 0] },
+    } };
+  }
   const BOARDS = { atx: [244, 305], matx: [244, 244], itx: [170, 170] };
   /** Where an M.2 drive goes: from the left of the board, and down from its top. */
   const M2 = { atx: [[34, 134], [34, 188], [34, 246], [128, 272]], matx: [[34, 134], [34, 188]], itx: [[34, 134]] };
@@ -185,13 +193,14 @@ const Pc3d = (() => {
   ];
   const DARK = "#232629", WHITE = "#bcc0be", STEEL = "#8f9497", INK = "#e6e8e8";
 
-  /** The name that this case gives to a place: beside the motherboard there is a front only in a tower. */
-  const placeIn = (box, place) => CASES[box].walls[place] ? place : place === "front" ? "side" : place === "side" ? "front" : place;
+  /** The name that a kind of case gives to a place: beside the motherboard there is a front only in a tower. */
+  const placeIn = (box, place) => box === "dual" ? place === "front" ? "side" : place : place === "side" ? "front" : place;
 
   /**
-   * `pc`: `{ form, box, board, water, radiator, white, ram: [slot], gpus: [name], cards: [{ fans, thick }], glow, upright, disks: [kind], psu, cores: [slow], fans: [{ place, count, lit, unknown, flow, colour }], strips, open }`.
+   * `pc`: `{ form, box, size, board, water, radiator, white, ram: [slot], gpus: [name], cards: [{ fans, thick }], glow, upright, disks: [kind], psu, cores: [slow], fans: [{ place, count, lit, unknown, flow, colour }], strips, open }`.
    * `form`: `desktop`, `mini`, `aio` or `laptop`. Only the first one is built by the user. `cores`: whether each one is of the efficient kind.
-   * `cards`: how many fans each video card has, from 1 to 3, and the slots it takes, from 2 to 4. `glow`: its lights, `off`, `fans` or only along its edge.
+   * `size`: what the case measures outside, if it is known: see `shape`.
+   * `cards`: how many fans each video card has, from 1 to 3, the slots it takes, from 2 to 4, and how `long` it is, if it is known. `glow`: its lights, `off`, `fans` or only along its edge.
    * `upright`: it shows its fans behind the glass.
    * `open` leaves room for the fans that could still be added.
    * Returns the pieces, the free places, how many fans fit in each wall and whether the video card could be upright.
@@ -234,15 +243,26 @@ const Pc3d = (() => {
   }
 
   function tower(pc) {
-    const body = CASES[pc.box], [W, H, D] = body.size, { back, walls } = body, dual = pc.box === "dual", mini = pc.box === "mini";
+    const body = shape(pc.box, pc.size), { size: [W, H, D], back, top } = body, dual = pc.box === "dual", mini = pc.box === "mini";
     if (mini) pc = { ...pc, board: "itx" };
-    const [bw, bh] = BOARDS[pc.board], top = H - body.top, small = pc.board === "itx";
+    const [bw, bh] = BOARDS[pc.board], small = pc.board === "itx";
     const cx = 119, cy = top - 88; // the processor
+    const cooled = pc.water ? radiatorIn(body, pc.radiator) : null, wanted = {}; // how many fans go in each place
+    const placeOf = (g) => g.place === "cooler" ? (pc.water ? cooled : "cooler") : placeIn(pc.box, g.place);
+    for (const g of pc.fans) wanted[placeOf(g)] = (wanted[placeOf(g)] ?? 0) + g.count;
+    // A fan on each side of the radiator, where there is room. At the back it goes behind its fan.
+    const twice = (place) => place === cooled && place !== "rear" && (dual || place !== "bottom") && !mini;
+    const deep = pc.water && twice(cooled) && (pc.open || wanted[cooled] > body.walls[cooled].at.length), inside = deep || cooled === "rear" ? FAN + 1 : 0; // where the radiator starts
+    // The side of a fish tank sinks as much as what it holds, and the card passes in front.
+    const walls = { ...body.walls };
+    if (dual && cooled === "side") walls.side = { ...walls.side, wall: deep ? -67 : -43 };
+    if (dual && cooled === "rear" && H < 470) walls.rear = { ...walls.rear, at: [[H - 75, walls.rear.at[0][1]]] };
+    if (cooled === "top") walls.top = { ...walls.top, at: walls.top.at.slice(0, 3) }; // its hoses come out where the fourth would go
     const pieces = [], free = [];
     const put = (key, solid, away = [0, 0, 0], more = {}) => { const piece = { key, solid, away, base: STILL, ...more }; pieces.push(piece); return piece; };
 
-    put(null, caseOf(pc, top), undefined, { shell: true });
-    put(null, meshOf(pc), undefined, { shell: true, sheer: true });
+    put(null, caseOf(pc, body, walls), undefined, { shell: true });
+    put(null, meshOf(pc, body), undefined, { shell: true, sheer: true });
     // The cover of the second chamber turns into glass for whoever looks from behind.
     if (dual) put(null, new Solid().look(pc.white ? WHITE : DARK, 0.4).box(0, 0, back - 2, W, H, 2, 0.5), undefined, { shell: true, cover: true });
     const glass = new Solid().look("#a9b1b4", 1).box(2, 2, D, W - 2, H - 4, 3, 1);
@@ -264,12 +284,14 @@ const Pc3d = (() => {
       put("ram", s, [10 + n * 14, 60, 80], { i });
     });
 
-    const cards = pc.gpus.slice(0, small ? 1 : 2), cooled = pc.water ? radiatorIn(pc.box, pc.radiator) : null;
+    const cards = pc.gpus.slice(0, small ? 1 : 2);
     // Upright it needs the whole height under the processor for itself, and two of them have to leave room for each other.
-    const stands = cards.length === 1 && !mini && cooled !== "bottom", upright = pc.upright && stands, thickness = { 2: 38, 4: cards.length < 2 ? 68 : cooled === "bottom" ? 48 : 58 };
+    const stands = cards.length === 1 && !mini && cooled !== "bottom", upright = pc.upright && stands, thickness = { 2: 38, 4: cards.length < 2 ? 68 : 58 };
+    const most = cards.length < 2 ? 68 : top - 232 - (dual ? cooled === "bottom" ? 85 : 32 : cooled === "bottom" ? 160 : 133); // two of them share what there is under the first one
+    const longest = W - 34 - (dual ? cooled === "bottom" && D < 200 ? 96 : 0 : cooled === "front" ? 78 : 26); // how long a card can be before it touches what is in front of it
     cards.forEach((name, i) => {
-      const { fans, thick } = pc.cards?.[i] ?? {}, T = thickness[thick] ?? 48;
-      card(put, name, i, top - 166 - i * 66, [0, -26 - i * 90, 175], T, fans ?? 3, pc.glow, upright && { y: dual ? 78 : 136, z: D - 14 - T });
+      const { fans = 3, thick, long = [172, 236, 300][fans - 1] } = pc.cards?.[i] ?? {}, T = Math.min(thickness[thick] ?? 48, most);
+      card(put, name, i, top - 166 - i * 66, [0, -26 - i * 90, 175], T, Math.max(Math.min(long, longest), [150, 210, 280][fans - 1]), fans, dual ? Math.min(298, W - 150) : 298, pc.glow, upright && { y: body.stand, z: D - 14 - T });
     });
 
     // Cables: the wide one of the motherboard goes through the tray, and the one of the processor over its corner.
@@ -293,19 +315,12 @@ const Pc3d = (() => {
     put("psu", supply, pulled, { pin: dual ? [p[0] + 130, p[1] + 128, -14] : mini ? [p[0] + 112, p[1] + 52, p[2] + 104.4] : [p[0] + 128, p[1] + 62, 174] });
     if (pc.psu) put("psu", null, pulled, { label: { text: pc.psu, at: [p[0] + (mini ? 8 : 43), p[1] + (mini ? 6 : 12), p[2] + p[5] + (face ? 1 : 0.4)], w: mini ? 48 : 78, h: mini ? 15 : 24 } });
 
-    drives(put, pc, top, [W, H, D]);
+    drives(put, pc, body);
 
     /* Fans, and the places that are still free. */
     const at = (wall, k, depth) => { const q = [...wall.at[k]]; q.splice(wall.axis, 0, wall.wall + wall.into * (1 + depth)); return q; };
-    const wanted = {}; // how many go in each place
-    const placeOf = (g) => g.place === "cooler" ? (pc.water ? cooled : "cooler") : placeIn(pc.box, g.place);
-    for (const g of pc.fans) wanted[placeOf(g)] = (wanted[placeOf(g)] ?? 0) + g.count;
-    // A fan on each side of the radiator, where there is room. At the back it goes behind its fan.
-    const twice = (place) => place === cooled && place !== "rear" && (dual || place !== "bottom") && !mini;
     const room = Object.fromEntries(Object.entries(walls).map(([place, w]) => [place, w.at.length * (twice(place) ? 2 : 1)]));
     if (!pc.water) room.cooler = 2;
-    const deep = pc.water && twice(cooled) && (pc.open || wanted[cooled] > walls[cooled].at.length);
-    const inside = deep || cooled === "rear" ? FAN + 1 : 0; // where the radiator starts
     /** The place number `k` of a wall: first the ones that show, on the inner side of the radiator. */
     const spot = (place, k) => {
       if (place === "cooler") {
@@ -341,7 +356,7 @@ const Pc3d = (() => {
     });
     for (const place in room) for (let k = taken[place] ?? 0; k < room[place]; k++) { const { from, to, ...where } = spot(place, k); free.push({ ...where, place, bounds: [[...from, ...to]] }); }
 
-    if (pc.water) loop(put, walls[cooled], cooled, inside, [cx, cy, 18], at, mini);
+    if (pc.water) loop(put, walls[cooled], cooled, inside, [cx, cy, 18], at, body.size, mini);
     else {
       const t = new Solid().look("#9a9ea0", 0.85).box(cx - 24, cy - 24, 18, 48, 48, 12, 2);
       t.look("#b3b7b9", 0.75); for (let k = 0; k < 38; k++) t.box(cx - 26 + k % 2 * 3, cy - 61, 40 + k * 2.9, 52 - k % 2 * 6, 122, 0.9, 0);
@@ -356,7 +371,7 @@ const Pc3d = (() => {
     const lamps = pieces.filter((p) => p.mesh === "halo").map((p) => ({ at: through(p.base, [0, 0, 24]), hue: p.hue, away: p.away, colour: p.colour, of: p }));
     if (pc.water) lamps.push({ at: [cx, cy, 92], hue: 0.1, away: PUMP_AWAY, of: pieces.find((p) => p.key === "cpu" && p.pin) });
     if (strips) lamps.unshift({ at: [W * 0.5, H - 30, D - 24], hue: 0.3, away: [0, 0, 0], of: strips });
-    return { pieces, free, room, missing, lamps, vents, stands, grilles: { front: dual ? [W / 2, 0, 140] : [W, H / 2, D / 2], rear: [0, top - 230, 74] }, box: [[0, -14, back], [W, H, D]], floor: -14, home: dual ? [0.5, 0.24] : [-0.38, 0.2], middle: [W / 2, H / 2 - 8, dual ? 40 : D / 2], sides: dual ? [["board", "disks", "psu", "gpu"], ["cpu", "ram", "fans"]] : [["board", "cpu", "gpu", "psu"], ["ram", "fans", "disks"]] };
+    return { pieces, free, room, missing, radiators: body.radiators, spots: Object.fromEntries(Object.entries(walls).map(([place, w]) => [place, w.at.length])), lamps, vents, stands, grilles: { front: dual ? [W / 2, 0, 140] : [W, H / 2, D / 2], rear: [0, top - 230, 74] }, box: [[0, -14, back], [W, H, D]], floor: -14, home: dual ? [0.5, 0.24] : [-0.38, 0.2], middle: [W / 2, H / 2 - 8, dual ? 40 : D / 2], sides: dual ? [["board", "disks", "psu", "gpu"], ["cpu", "ram", "fans"]] : [["board", "cpu", "gpu", "psu"], ["ram", "fans", "disks"]] };
   }
 
   /** Which way the air goes through each wall, until the user says something else. */
@@ -437,26 +452,32 @@ const Pc3d = (() => {
   /** Two USB ports on top of the case, or one for each stick that is plugged in. */
   const portsOf = (pc) => Math.min(Math.max(pc.disks.filter((kind) => kind === "USB").length, 2), 5);
   /** The radiator where it was asked for, or on top if it does not fit there. */
-  const radiatorIn = (box, place) => { const there = placeIn(box, place); return radiatorsOf(box).includes(there) ? there : "top"; };
+  const radiatorIn = ({ box, radiators }, place) => { const there = placeIn(box, place); return radiators.includes(there) ? there : "top"; };
 
+  /** How far the cover of the supply goes: up to what the front holds. */
+  const shroudOf = (W) => W - 96;
   /** Bent steel around, a mesh where the air comes in, and the tray that holds the motherboard. */
-  function caseOf(pc, top) {
-    const body = CASES[pc.box], [W, H, D] = body.size, back = body.back, dual = pc.box === "dual", shroud = !dual && pc.box !== "mini";
+  function caseOf(pc, { size: [W, H, D], back, top }, walls) {
+    const dual = pc.box === "dual", shroud = !dual && pc.box !== "mini";
     const c = new Solid().look(pc.white ? WHITE : DARK, 0.4), bar = (...b) => c.box(...b, 1.5);
     c.box(0, 0, back, W, 4, D - back, 1);
     bar(0, H - 6, back, W, 6, 14); bar(0, H - 6, D - 12, W, 6, 12); bar(0, H - 5, back + 14, 10, 5, D - back - 26); bar(W - 10, H - 5, back + 14, 10, 5, D - back - 26);
     if (dual) c.box(10, H - 5, back + 14, W - 20, 5, -back - 4, 0.5);
     bar(0, 4, D - 10, 4, H - 10, 10); bar(0, 4, back, 4, H - 10, 10); bar(W - 6, 4, back, 6, H - 10, 12);
     if (!dual) bar(W - 6, 4, D - 10, 6, H - 10, 10);
-    c.box(4, 4, 1, W - (dual ? 8 : 12), H - 10, 2, 0.5);
+    c.box(4, 4, 1, W - (dual ? 140 : 12), H - 10, 2, 0.5);
+    if (dual) { // the side, where the fans sink
+      const deep = walls.side.wall - 3;
+      c.box(W - 136, 4, deep, 128, H - 10, 2, 0.5).box(W - 138, 4, deep, 2, H - 10, 4 - deep, 0.3).box(W - 2.5, 4, back + 12, 2.5, H - 10, -back - 10, 0.5);
+    }
     // The back: a grille on each fan and a cover on each free slot.
-    for (const [y, z] of body.walls.rear.at) { for (const r of [14, 28, 42, 56]) c.round([0.5, y, z], 0, r + 1, 1.5, r - 1); c.box(0.5, y - 57, z - 1.5, 1.5, 114, 3, 0.3).box(0.5, y - 1.5, z - 57, 1.5, 3, 114, 0.3); }
+    for (const [y, z] of walls.rear.at) { for (const r of [14, 28, 42, 56]) c.round([0.5, y, z], 0, r + 1, 1.5, r - 1); c.box(0.5, y - 57, z - 1.5, 1.5, 114, 3, 0.3).box(0.5, y - 1.5, z - 57, 1.5, 3, 114, 0.3); }
     const cards = Math.min(pc.gpus.length, 2) * 3;
     for (let k = cards; k < 7 && top - 172 - k * 20.3 > 14; k++) c.box(0, top - 188 - k * 20.3, 14, 2, 16, 118, 0.5);
-    c.box(0, 4, 176, 2, H - 10, D - 186, 0.5);
+    if (D > 192) c.box(0, 4, 176, 2, H - 10, D - 186, 0.5);
     for (const x of [26, W - 66]) for (const z of [back + 22, D - 44]) c.box(x, -14, z, 40, 14, 22, 3);
     // Rubber where the cables go through, and what the front offers.
-    c.look("#0f1112", 0.2).box(268, top - 158, 3, 16, 58, 0.5, 0.2); if (W > 400) c.box(294, top - 158, 3, 24, 58, 0.5, 0.2);
+    c.look("#0f1112", 0.2).box(268, top - 158, 3, 16, 58, 0.5, 0.2); if (W > (dual ? 460 : 330)) c.box(294, top - 158, 3, 24, 58, 0.5, 0.2);
     const ports = portsOf(pc);
     c.look("#0c0e10", 0.5).box(W - 60 - (ports - 1) * PORT, H - 0.4, 29, 46 + (ports - 1) * PORT, 1.2, 24, 0.4);
     for (let k = 0; k < ports; k++) {
@@ -473,7 +494,7 @@ const Pc3d = (() => {
       c.box(0.5, 4, back + 10, 1.5, 34, -back - 12, 0.3).box(0.5, 194, back + 10, 1.5, H - 204, -back - 12, 0.3);
     }
     if (shroud) { // the cover of the supply, with a window that lets it show
-      const end = W - 96;
+      const end = shroudOf(W);
       c.box(4, 104, 4, end, 3, D - 12, 1);
       for (const [x, y, w, h] of [[4, 4, end, 6], [4, 94, end, 10], [4, 10, 10, 84], [180, 10, 12, 84], [end - 6, 10, 10, 84]]) c.box(x, y, D - 8, w, h, 2.5, 0.8);
     }
@@ -484,11 +505,11 @@ const Pc3d = (() => {
   }
 
   /** What lets the air through: thin steel with holes. */
-  function meshOf(pc) {
-    const [W, H, D] = CASES[pc.box].size, m = new Solid().look(pc.white ? WHITE : DARK, 0.4).holes(6.4), dual = pc.box === "dual";
+  function meshOf(pc, { size: [W, H, D] }) {
+    const m = new Solid().look(pc.white ? WHITE : DARK, 0.4).holes(6.4), dual = pc.box === "dual";
     m.box(10, H - 3.4, 14, W - 20, 1.4, D - 26, 0);
     if (!dual) m.box(W + 7, 18, 8, 1.6, H - 36, D - 16, 0);
-    if (!dual && pc.box !== "mini") m.holes(5.2).box(192, 10, D - 7, W - 294, 84, 1.2, 0);
+    if (!dual && pc.box !== "mini") m.holes(5.2).box(192, 10, D - 7, shroudOf(W) - 198, 84, 1.2, 0);
     return m;
   }
 
@@ -543,9 +564,9 @@ const Pc3d = (() => {
     return m;
   }
 
-  /** A video card, whose name is the real one. `T`: its thickness. `n`: its fans. `up`: `{ y, z }`, where it stands when it shows them behind the glass. */
-  function card(put, name, i, y, away, T, n, glow, up) {
-    const long = { 1: 172, 2: 236 }[n] ?? 300, g = new Solid(26, y, 12), key = `gpu${i}`, fans = times(n, (k) => long * (0.5 + (k - (n - 1) / 2) * (n === 2 ? 0.44 : 0.33)));
+  /** A video card, whose name is the real one. `T`: its thickness. `long`: how long it is. `n`: its fans. `hole`: where its cable goes through the tray. `up`: `{ y, z }`, where it stands when it shows them behind the glass. */
+  function card(put, name, i, y, away, T, long, n, hole, glow, up) {
+    const g = new Solid(26, y, 12), key = `gpu${i}`, fans = times(n, (k) => long * (0.5 + (k - (n - 1) / 2) * (n === 2 ? 0.44 : 0.33)));
     // Its fins and the board they cool, between the plate at the back and the cover of the fans.
     g.look("#0b0d0f", 0.3).box(4, 14 - T, 10, long - 8, T - 20, 108, 0);
     g.look("#727a7d", 0.8); for (let k = 0; k * 3.4 < long - 14; k++) g.box(7 + k * 3.4, 12 - T, 8, 1.1, T - 20, 112 + k % 2 * 3, 0);
@@ -590,15 +611,15 @@ const Pc3d = (() => {
     const feed = new Solid(), x = 26 + plug + 3, short = n === 1; // a short one has its connector at the end, and its cable goes around the cooler
     for (let k = 0; k < 8; k++) {
       feed.look(k % 3 ? "#202427" : STEEL, 0.3);
-      if (up) feed.hose([x + k * 4, up.y + 122, up.z + 6], [x + k * 4, up.y + 150, up.z - 10], [298 + k * 2, y + 50, 80], [298 + k * 2, y + 42, 5], 1.9, 7, 18);
-      else feed.hose([x + k * 4, y + 4, 131], [x + k * 4 + (short ? 50 : 0), y + (short ? 14 : 44), 140], [298 + k * 2, y + 50, 80], [298 + k * 2, y + 42, 5], 1.9, 7, 18);
+      if (up) feed.hose([x + k * 4, up.y + 122, up.z + 6], [x + k * 4, up.y + 142, up.z - 10], [hole + k * 2, y + 50, 80], [hole + k * 2, y + 42, 5], 1.9, 7, 18);
+      else feed.hose([x + k * 4, y + 4, 131], [x + k * 4 + (short ? 50 : 0), y + (short ? 14 : 44), 140], [hole + k * 2, y + 50, 80], [hole + k * 2, y + 42, 5], 1.9, 7, 18);
       // The ribbon that brings the slot of the board to it.
       if (up) feed.look("#14181a", 0.4).hose([44 + k * 10, y - 1, 26], [44 + k * 10, y - 1, 70], [44 + k * 10, up.y + 10, up.z - 50], [44 + k * 10, up.y + 10, up.z + 2], 5, 6, 14);
     }
     put(key, feed, away, { fades: true });
   }
 
-  function drives(put, pc, top, [W, H]) {
+  function drives(put, pc, { size: [W, H], back, top }) {
     const slots = [...M2[pc.board]], dual = pc.box === "dual", mini = pc.box === "mini";
     let shelf = 0, sticks = 0;
     pc.disks.forEach((kind, i) => {
@@ -618,19 +639,22 @@ const Pc3d = (() => {
         s.look("#a4a8aa", 0.85).box(2.8, 0, 1, 4, 9, 12, 0.4).look("#33393c", 0.5).box(-0.8, 8, -0.5, 9, 32, 15, 2).look("#c9cccb", 0.6).box(-0.8, 14, 1, 9.4, 1.4, 12, 0.2);
         put("disks", s, [0, 60, 0], { i });
       } else {
-        const disk = kind === "HDD", [w, h, d] = disk ? [147, 26, 101] : [100, 7, 70];
+        // Lying down, except where the cover of the supply is short or the back is narrow.
+        const disk = kind === "HDD", across = !dual && shroudOf(W) < 350, flat = dual && back > -112, size = disk ? [147, 26, 101] : [100, 7, 70], [w, h, d] = across ? [size[2], size[1], size[0]] : flat ? [size[0], size[2], size[1]] : size;
         if (mini) { // there is room for a single one, against the tray
           if (disk || shelf++) return;
           s.o = [276, 24, 4];
           s.look("#2f3639", 0.65).box(0, 0, 0, 70, 100, 7, 1.5).look("#c9cccb", 0.25).box(12, 20, 7, 46, 60, 0.4, 0.1);
           return put("disks", s, [40, -20, 150], { i, pin: [330, 106, 11.6] });
         }
-        if (shelf + h > (dual ? 230 : 86)) return;
-        s.o = dual ? [70, 204 + shelf, -8 - d] : [196, 9 + shelf, 40]; // over the supply, or beside it
+        if (shelf + h > (dual ? H - 240 : 86)) return;
+        s.o = dual ? [70, 204 + shelf, -8 - d] : [196, 9 + shelf, across ? 24 : 40]; // over the supply, or beside it
         shelf += h + (dual ? 12 : 5);
         s.look(disk ? "#8f9497" : "#2f3639", 0.65).box(0, 0, 0, w, h, d, 1.5);
-        s.look("#c9cccb", 0.25).box(w * 0.16, h, d * 0.18, w * 0.6, 0.4, d * 0.6, 0.1);
-        if (disk) s.look("#b3b7b9", 0.85).round([w * 0.4, h, d * 0.5], 1, 38, 0.7, 34).look("#17302a", 0.4).box(4, -0.6, 6, w - 30, 0.6, d - 12, 0.1);
+        s.look("#c9cccb", 0.25);
+        if (flat) s.box(w * 0.16, h * 0.18, -0.4, w * 0.6, h * 0.6, 0.4, 0.1); else s.box(w * 0.16, h, d * 0.18, w * 0.6, 0.4, d * 0.6, 0.1);
+        if (disk) s.look("#b3b7b9", 0.85).round(flat ? [w * 0.4, h * 0.5, -0.7] : [w * 0.4, h, d * 0.5], flat ? 2 : 1, 38, 0.7, 34);
+        if (disk && !flat) s.look("#17302a", 0.4).box(4, -0.6, 6, w - 30, 0.6, d - 12, 0.1);
         put("disks", s, dual ? [-345, 130, -40] : [70, -90, 190], { i, pin: add(s.o, [w * 0.6, h * 0.5, d]) });
       }
     });
@@ -638,8 +662,9 @@ const Pc3d = (() => {
 
   const PUMP_AWAY = [-10, 30, 200];
   /** The closed loop: a radiator on its wall, the pump on the processor and two hoses between them. In a `tight` case they go by the back, away from the supply. */
-  function loop(put, wall, place, inside, [cx, cy, z], at, tight) {
-    const n = Math.min(wall.at.length, place === "rear" ? 1 : 3), tank = place === "rear" ? 7 : 18, along = wall.axis === 1 ? 0 : 1, over = 3 - wall.axis - along;
+  function loop(put, wall, place, inside, [cx, cy, z], at, [W, , D], tight) {
+    const n = Math.min(wall.at.length, place === "rear" ? 1 : 3), along = wall.axis === 1 ? 0 : 1, over = 3 - wall.axis - along;
+    const tank = place === "rear" ? 7 : along ? 18 : Math.min(18, W - 62 - wall.at[n - 1][0]), near = Math.max(215 - D, 0); // how much closer the glass is than usual
     const from = at(wall, 0, inside), last = at(wall, n - 1, inside), o = [0, 0, 0], s = [0, 0, 0], long = n * STEP - 4;
     o[along] = Math.min(from[along], last[along]) - 60; s[along] = long;
     o[over] = from[over] - 60; s[over] = 120;
@@ -652,7 +677,7 @@ const Pc3d = (() => {
     const pin = o.map((v, i) => v + s[i] / 2);
     pin[wall.axis] = wall.into > 0 ? o[wall.axis] + RADIATOR : o[wall.axis];
     pin[along] = o[along] + (place === "rear" ? long * 0.8 : tight ? -tank * 0.66 : long + tank * 0.66);
-    if (place === "bottom") pin[over] = Math.min(pin[over] + 40, 155); // in front of the video card
+    if (place === "bottom") pin[over] = Math.min(pin[over] + 40, D - 60); // in front of the video card
     put("cpu", r, wall.out);
 
     const pump = new Solid().look("#282d30", 0.5).box(cx - 34, cy - 34, z, 68, 68, 9, 6).look("#8f9497", 0.85);
@@ -667,8 +692,8 @@ const Pc3d = (() => {
     for (const k of [0, 1]) {
       const end = [...pin], start = [cx + (left ? -31 : 31), cy + (left ? 8 : -10) + k * 18, z + 42];
       end[over] += k ? 14 : -14;
-      const bend = tight && place === "top" ? [-40, 0, 90] : { top: [70, 0, 110], front: [70, 0, 90], side: [80, 0, 120], bottom: [130, 0, 170], rear: [-26, 0, 50] }[place];
-      const reach = tight && place === "top" ? [6, -60, 0] : { top: [14, -130, 0], front: [-120, 16, 0], side: [0, 8, 100], bottom: [0, 170, 60], rear: [40, 0, 0] }[place];
+      const bend = tight && place === "top" ? [-40, 0, 90] : { top: [70, 0, 110], front: [70, 0, 90], side: [80, 0, 120], bottom: [130, 0, 170 - near * 1.5], rear: [-26, 0, 50] }[place];
+      const reach = tight && place === "top" ? [6, -60, 0] : { top: [14, -130, 0], front: [-120, 16, 0], side: [0, 8, 100], bottom: [0, 170, 60 - near], rear: [40, 0, 0] }[place];
       hoses.hose(start, add(start, bend), add(end, reach), end, 6, 16, 34);
     }
     put("cpu", hoses, undefined, { fades: true });
@@ -1448,5 +1473,5 @@ void main() {
     return near < far ? near : null;
   }
 
-  return { layout, airflow, beamsOf, cellsOf, start, placeIn, radiatorIn, usualFlow: (place) => AIR[place], linear, eased, radiators: radiatorsOf, spots: (box, place) => CASES[box].walls[place].at.length };
+  return { layout, shape, airflow, beamsOf, cellsOf, start, placeIn, radiatorIn, usualFlow: (place) => AIR[place], linear, eased };
 })();

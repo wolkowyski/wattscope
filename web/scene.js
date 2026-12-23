@@ -39,15 +39,17 @@ function ramSlots() {
 }
 /**
  * How many fans a video card has and how many slots it takes, as the ones that use as much usually do:
- * no program can see it. The ones that NVIDIA itself sells have fewer. What was chosen comes first.
+ * no program can see it. The ones that NVIDIA itself sells have fewer, and what they measure is known.
+ * What was chosen comes first.
  */
 function cardShape(i) {
   const { maker, watts } = meta.cards?.[i] ?? {}, name = meta.gpus[i], [, series, last] = name.match(/(\d{1,2})(\d0)\b/) ?? [];
   // A Radeon says it in the hundreds, like the RX 7900, except the last ones, like the RX 9070.
   const tier = /\bRX \d{3}\b/.test(name) ? 60 : last === "00" ? `${series.at(-1)}0` : last;
   const usual = watts ?? Number(meta.config.gpu_w || { 90: 350, 80: 300, 70: 220, 60: 170, 50: 75 }[tier] || 170), own = maker === "NVIDIA" && series;
+  const [long, slots] = (own && FOUNDERS[name.match(/\b[RG]TX \d{4}( Ti| SUPER)?/i)?.[0].toUpperCase()]) || [];
   const fans = Number(meta.config.card_fans) || (own ? (series >= 20 ? 2 : 1) : usual <= 80 ? 1 : usual <= 235 ? 2 : 3);
-  return { fans, thick: Number(meta.config.slots) || Math.min(usual <= 200 || own ? 2 : usual < 400 ? 3 : 4, fans + 1) };
+  return { fans, thick: Number(meta.config.slots) || slots || Math.min(usual <= 200 || own ? 2 : usual < 400 ? 3 : 4, fans + 1), long: Number(meta.config.card_long) || long };
 }
 /** What there is in the PC and how it was built, as `Pc3d.layout` wants it. */
 function describePc(s) {
@@ -55,7 +57,7 @@ function describePc(s) {
   const fans = groups.map((g) => ({ place: g.place, count: g.place === "pump" ? 0 : g.count, lit: isLit(g), colour: g.colour, flow: g.flow }));
   const sample = ["cooler", "front", "rear"].map((place) => ({ place, count: 1, lit: config.lights !== "off", unknown: true }));
   return {
-    form: meta.form, box: config.case || "mid", board: boardSize(), water: config.cooler === "water", radiator: config.radiator || "top", white: config.skin === "white",
+    form: meta.form, box: config.case || "mid", size: caseSize() ?? undefined, board: boardSize(), water: config.cooler === "water", radiator: config.radiator || "top", white: config.skin === "white",
     ram: ramSlots(), gpus: meta.gpus.map(shortName), disks: meta.disks.map((d) => d.kind === "SD" ? "USB" : d.kind), psu: meta.psu ? `${nf0.format(meta.psu.watts)} W` : "",
     cores: meta.cores.slice(0, 64).map(([kind]) => (kinds.get(kind) ?? "P") !== "P"), fans: fans.length || !meta.desktop ? fans : sample, cards: meta.gpus.map((_, i) => cardShape(i)), glow: config.card_lights, upright: config.card === "upright", strips: config.strips === "on",
     desk: scene.desk && !scene.building ? meta.monitors : null, // building it, the PC needs all the room
@@ -503,7 +505,7 @@ function airNote() {
   const about = L("Es un dibujo de por dónde pasa el aire según el sentido y las RPM de cada ventilador, no una simulación. Se calienta al pasar junto al procesador y la placa de video, según lo que gastan ahora.", "It is a drawing of where the air goes by the direction and the RPM of each fan, not a simulation. It warms up beside the processor and the video card, by what they use right now.");
   const blown = { in: 0, out: 0 }, inPlace = {};
   for (const g of scene.groups ?? []) if (g.place !== "pump" && wallOf(g) !== "cooler") {
-    const wall = wallOf(g), way = flowOf(g), spots = Pc3d.spots(meta.config.case || "mid", wall) - (inPlace[wall] ?? 0), count = Math.min(g.count, spots); // the second fan of a radiator pushes the same air
+    const wall = wallOf(g), way = flowOf(g), spots = scene.layout.spots[wall] - (inPlace[wall] ?? 0), count = Math.min(g.count, spots); // the second fan of a radiator pushes the same air
     inPlace[wall] = (inPlace[wall] ?? 0) + count;
     blown[way] += count * (g.rpm ?? 700);
   }
@@ -720,7 +722,7 @@ function choose(values) {
 /** Where a group hangs in the case that is chosen now. */
 function wallOf(g) {
   const { cooler, radiator } = meta.config, box = meta.config.case || "mid";
-  return g.place !== "cooler" ? Pc3d.placeIn(box, g.place) : cooler === "water" ? Pc3d.radiatorIn(box, radiator || "top") : "cooler";
+  return g.place !== "cooler" ? Pc3d.placeIn(box, g.place) : cooler === "water" ? Pc3d.radiatorIn(Pc3d.shape(box, caseSize()), radiator || "top") : "cooler";
 }
 /** Changes the fans of a header, `change` gets its groups and returns the new ones. The ones that nobody touched stay as they were. */
 function setFans(header, change) {
@@ -813,19 +815,24 @@ function renderBuilder(s) {
   const model = act(el("input", { type: "text", maxLength: 60, value: config.case_name ?? "", autocomplete: "off", spellcheck: false, placeholder: L("Lian Li O11, NZXT H5…", "Lian Li O11, NZXT H5…") }), "model");
   model.setAttribute("list", "case-models");
   model.addEventListener("change", () => {
-    const name = model.value.trim(), kind = kindOfCase(name);
-    builderSay = kind != null ? L("Listo: el dibujo toma su forma. Los ventiladores los ponés vos.", "Done: the drawing takes its shape. You put the fans.") : name ? L("Ese no está en la lista: queda el nombre, y la forma la elegís abajo.", "That one is not on the list: the name stays, and you choose the shape below.") : "";
+    const name = model.value.trim(), [kind] = modelOf(name) ?? [];
+    builderSay = kind != null ? modelOf(name)[1] ? L("Listo: el dibujo toma su forma y sus medidas. Los ventiladores los ponés vos.", "Done: the drawing takes its shape and what it measures. You put the fans.") : L("Listo: el dibujo toma su forma. Los ventiladores los ponés vos.", "Done: the drawing takes its shape. You put the fans.") : name ? L("Ese no está en la lista: queda el nombre, y la forma la elegís abajo.", "That one is not on the list: the name stays, and you choose the shape below.") : "";
     choose({ case_name: name, ...(kind != null ? { case: kind } : {}) });
   });
+  const size = caseSize(), larger = size && Pc3d.shape(box, size).outside.some((mm, k) => mm > size[k] + 15);
+  const long = act(el("input", { type: "number", min: 150, max: 400, step: 1, inputMode: "numeric", placeholder: cardShape(0).long ?? "Auto", value: config.card_long ?? "" }), "long");
+  long.addEventListener("change", () => { if (long.validity.valid) choose({ card_long: long.value }); });
   builder.replaceChildren(
     el("label", { className: "field" }, el("span", {}, L("Modelo del gabinete, si lo sabés", "Model of the case, if you know it")), model),
+    ...(size ? [el("p", { className: "aside" }, `${sizeText(size)}, ${L("de profundidad, alto y ancho, según su fabricante.", "in depth, height and width, as its maker says.")}${larger ? L(" El dibujo es un poco más grande, para que entren las partes.", " The drawing is somewhat bigger, so that the parts fit.") : ""}`)] : []),
     pick("case", L("Gabinete", "Case"), [["", "Mid tower"], ["full", "Full tower"], ["dual", L("Pecera", "Fish tank")], ["mini", L("Chico", "Small")]], config.case),
     ...(box === "mini" ? [el("p", { className: "aside" }, L("En el chico entra una placa madre Mini-ITX y una sola placa de video, acostada.", "In the small one there is room for a Mini-ITX motherboard and a single video card, lying down."))] : [pick("board", L("Placa madre", "Motherboard"), [["itx", "Mini-ITX"], ["matx", "Micro-ATX"], ["atx", "ATX"]], boardSize())]),
     pick("cooler", L("Cooler del procesador", "Processor cooler"), [["", L("De aire", "Air")], ["water", L("Líquida", "Liquid")]], config.cooler),
-    ...(water ? [pick("radiator", L("Su radiador", "Its radiator"), Pc3d.radiators(box).map((place) => [place, place === "side" ? L("Costado", "Side") : capital(WHERE[place])]), Pc3d.radiatorIn(box, config.radiator || "top"))] : []),
+    ...(water ? [pick("radiator", L("Su radiador", "Its radiator"), scene.layout.radiators.map((place) => [place, place === "side" ? L("Costado", "Side") : capital(WHERE[place])]), wallOf({ place: "cooler" }))] : []),
     ...(cards ? [
       pick("card_fans", L("Ventiladores de la placa de video", "Fans of the video card"), [["", "Auto"], ["1", "1"], ["2", "2"], ["3", "3"]], config.card_fans),
       pick("slots", L("Su grosor, en ranuras", "How thick it is, in slots"), [["", "Auto"], ["2", "2"], ["3", "3"], ["4", "4"]], config.slots),
+      el("label", { className: "field" }, el("span", {}, L("Su largo en milímetros, si lo sabés", "How long it is in millimetres, if you know it")), long),
       ...(config.card_fans && config.slots ? [] : [el("p", { className: "aside" }, autoCard())]),
       pick("card_lights", L("Luces de la placa de video", "Lights of the video card"), [["", L("Borde", "Edge")], ["fans", L("Borde y ventiladores", "Edge and fans")], ["off", L("No tiene", "None")]], config.card_lights),
     ] : []),

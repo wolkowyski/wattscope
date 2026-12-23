@@ -147,7 +147,7 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
   const plain = globalThis.fetch.bind(globalThis);
   const ready = plain("readings.json").then((res) => res.json()).then((json) => {
     data = json;
-    data.meta.config = { card_fans: "", card_lights: "", strips: "", case_name: "", form: "", ...data.meta.config }; // newer than the recording
+    data.meta.config = { card_fans: "", card_lights: "", strips: "", case_name: "", card_long: "", form: "", ...data.meta.config }; // newer than the recording
     Object.assign(data.meta.config, { lang: es() ? "es" : "en", every: "1", tariff: es() ? "150" : "0.17", currency: es() ? "ARS" : "USD", programs: "on", welcome: sessionStorage.getItem("wattscope.demo") ? "done" : "" });
     sessionStorage.setItem("wattscope.demo", "seen");
     flags.push([thisHour() - 16 * DAY + 1500, es() ? "Cambié la pasta térmica (ejemplo)" : "Changed the thermal paste (example)"]);

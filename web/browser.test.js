@@ -1,125 +1,15 @@
 // The page in a real browser: that it opens without a mistake, fits, can be read and does what it
-// says, in both languages and from a phone to a big monitor. It uses the demo, which has the same
-// page and does not need the collector, and the Chrome or the Edge that is installed: it talks to
-// it by the protocol of its own tools, so there is nothing to download.
+// says, in both languages and from a phone to a big monitor. It uses the demo and the Chrome or the
+// Edge that is installed: see scripts/browser.js.
 // Run it with `node --test web/browser.test.js`.
 const { describe, test, before, after } = require("node:test");
 const assert = require("node:assert");
-const { spawn, execFileSync } = require("node:child_process");
-const { createReadStream, existsSync, mkdtempSync, rmSync, statSync } = require("node:fs");
-const { createServer } = require("node:http");
-const { extname, join } = require("node:path");
-const { tmpdir } = require("node:os");
+const { program, start, stop, open, wait } = require("../scripts/browser.js");
 
-const programs = [process.env.PROGRAMFILES, process.env["PROGRAMFILES(X86)"], process.env.LOCALAPPDATA].filter(Boolean);
-const program = [process.env.BROWSER, ...programs.flatMap((dir) => [join(dir, "Google/Chrome/Application/chrome.exe"), join(dir, "Microsoft/Edge/Application/msedge.exe")])].find((path) => path && existsSync(path));
 const skip = !program && "there is no Chrome nor Edge here";
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png", ".txt": "text/plain; charset=utf-8" };
 const PAGES = { es: ["ahora", "historial", "tu-pc", "bienvenida", "pantalla", "obs"], en: ["now", "history", "your-pc", "welcome", "screen", "obs"] };
-const PHONE = "127.0.0.3";
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const folder = mkdtempSync(join(tmpdir(), "wattscope-page-"));
-let servers = [], port, browser, socket, last = 0;
-const waiting = new Map(), listeners = new Map();
-/** Asks the browser for something, in one of its pages if there is a session. */
-function ask(method, params = {}, sessionId) {
-  const id = ++last;
-  socket.send(JSON.stringify({ id, method, params, sessionId }));
-  return new Promise((resolve, reject) => waiting.set(id, { resolve, reject, method }));
-}
-
-before(async () => {
-  if (skip) return;
-  execFileSync(process.execPath, [join(__dirname, "../demo/build.mjs"), join(folder, "demo")]);
-  const answer = (req, res) => {
-    const name = new URL(req.url, "http://x").pathname.slice(1) || "index.html", file = join(folder, "demo", name);
-    if (name.includes("..") || !existsSync(file) || !statSync(file).isFile()) return res.writeHead(404).end();
-    res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream" });
-    createReadStream(file).pipe(res);
-  };
-  // Two addresses that never leave this PC: the second one is how a phone would see it.
-  for (const address of ["127.0.0.1", PHONE]) {
-    const server = createServer(answer).listen(port ?? 0, address);
-    await new Promise((resolve) => server.once("listening", resolve));
-    port = server.address().port;
-    servers.push(server);
-  }
-  // Its own profile, so that it knows nothing of whoever runs this, and the video card is a drawn one.
-  browser = spawn(program, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${join(folder, "profile")}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-  const address = await new Promise((resolve, reject) => {
-    let said = "";
-    browser.stderr.on("data", (data) => { said += data; const found = said.match(/ws:\/\/\S+/); if (found) resolve(found[0]); });
-    browser.once("exit", () => reject(new Error(`The browser did not open: ${said}`)));
-  });
-  socket = new WebSocket(address);
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-  socket.onmessage = ({ data }) => {
-    const { id, result, error, method, params, sessionId } = JSON.parse(data);
-    if (!id) return listeners.get(sessionId)?.(method, params);
-    const { resolve, reject, method: asked } = waiting.get(id);
-    waiting.delete(id);
-    if (error) reject(new Error(`${asked}: ${error.message}`)); else resolve(result);
-  };
-});
-after(async () => {
-  socket?.close();
-  if (browser && browser.exitCode === null) { const gone = new Promise((resolve) => browser.once("exit", resolve)); browser.kill(); await gone; }
-  for (const server of servers) { server.closeAllConnections(); server.close(); }
-  for (let i = 0; i < 10; i++) try { rmSync(folder, { recursive: true, force: true }); break; } catch { await wait(300); } // Windows lets go of its files a moment later
-});
-
-/**
- * A tab of its own. `keep` goes to the storage of the page before it opens, `phone` makes it come in
- * from another address, like a phone does. `drawn`: with WebGL, which here the processor draws, so it
- * is only for what needs it and with everything still. The rest goes as in a browser without it.
- */
-async function open({ width = 1600, height = 1000, keep = {}, phone = false, drawn = false } = {}) {
-  const { browserContextId } = await ask("Target.createBrowserContext"), { targetId } = await ask("Target.createTarget", { url: "about:blank", browserContextId });
-  const { sessionId } = await ask("Target.attachToTarget", { targetId, flatten: true }), send = (method, params) => ask(method, params, sessionId), wrong = [];
-  let loaded = null;
-  listeners.set(sessionId, (method, params) => {
-    if (method === "Page.loadEventFired") loaded?.();
-    if (method === "Runtime.exceptionThrown") wrong.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
-    if (method === "Runtime.consoleAPICalled" && params.type === "error") wrong.push(params.args.map((arg) => arg.value ?? arg.description).join(" "));
-    if (method === "Log.entryAdded" && params.entry.level === "error" && !/app\.json|favicon|hwinfo\.ico/.test(params.entry.url ?? "")) wrong.push(`${params.entry.text} ${params.entry.url ?? ""}`);
-  });
-  for (const domain of ["Page", "Runtime", "Log"]) await send(`${domain}.enable`);
-  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: phone });
-  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  if (drawn) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-  const start = `for (const [k, v] of Object.entries(${JSON.stringify({ "wattscope.welcomed": "yes", "wattscope.lang": "es", ...keep })})) if (localStorage.getItem(k) == null) localStorage.setItem(k, v);
-    sessionStorage.setItem("wattscope.demo", "seen");
-    ${phone ? 'Object.defineProperty(globalThis, "wattscopeDemo", { get: () => false, set() {} });' : ""}
-    const usual = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (kind, options) { return kind === "webgl2" && (!${drawn} || this.id === "ground") ? null : usual.call(this, kind, options && { ...options, failIfMajorPerformanceCaveat: false }); };`;
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: start });
-  const tab = {
-    wrong,
-    /** Runs a function in the page and brings back what it returns. */
-    async run(what, ...args) {
-      const { result, exceptionDetails } = await send("Runtime.evaluate", { expression: `(${what})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true });
-      if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-      return result.value;
-    },
-    async go(slug) {
-      const done = new Promise((resolve) => { loaded = resolve; });
-      await send("Page.navigate", { url: `http://${phone ? PHONE : "127.0.0.1"}:${port}/?${++last}#${slug}` });
-      await done;
-      await tab.until(() => document.body.dataset.state === "live" && samples.length > 0 && hoursState === "ready");
-      await wait(400); // what arrives in the next picture
-    },
-    async until(what, ...args) {
-      for (let i = 0; i < 100; i++) { if (await tab.run(what, ...args)) return; await wait(100); }
-      throw new Error(`It never happened: ${what}`);
-    },
-    type: (text) => send("Input.insertText", { text }),
-    async press(key, code = key) { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: { Enter: 13, Escape: 27, ArrowDown: 40 }[key], text: key === "Enter" && type === "keyDown" ? "\r" : undefined }); },
-    async resize(w, h = height) { await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: phone }); await wait(250); },
-    async close() { listeners.delete(sessionId); await ask("Target.closeTarget", { targetId }); await ask("Target.disposeBrowserContext", { browserContextId }).catch(() => {}); },
-  };
-  return tab;
-}
+before(() => skip ? null : start());
+after(stop);
 
 /** What is on the page and should never be: a figure that could not be worked out, or an object where a text goes. */
 const LEFTOVERS = /\bundefined\b|\bNaN\b|\[object |\bnull\b|Infinity/;
@@ -274,6 +164,9 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
     await tab.run(() => openBuilder(true));
     const chosen = await tab.run(async () => { for (const act of ["case-", "cooler-", "skin-white"]) { builder.querySelector(`[data-act="${act}"]`).click(); await new Promise((done) => setTimeout(done, 200)); } return [meta.config.case, meta.config.cooler, meta.config.skin, scene.layout.box[1][0]]; });
     assert.deepEqual(chosen, ["", "", "white", 450]);
+    // A known model brings its own shape and what it measures.
+    await tab.run(() => { const model = builder.querySelector('[data-act="model"]'); model.value = "nzxt h510"; model.dispatchEvent(new Event("change")); });
+    assert.deepEqual(await tab.run(() => [meta.config.case, caseSize(), Pc3d.shape("mid", caseSize()).outside[0], scene.layout.box[1][0]]), ["", [428, 460, 210], 428, 416]);
     await tab.until(() => !unsaved);
     await tab.run(() => openBuilder(false));
     assert.deepEqual(tab.wrong, []);
