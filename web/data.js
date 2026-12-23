@@ -24,10 +24,12 @@ function sheetOf(rows) {
   const [apart, point] = L([";", ","], [",", "."]), names = L(["Fecha", "Hora", "Medido (Wh)", "Enchufe mínimo (Wh)", "Enchufe máximo (Wh)", "CPU (Wh)", "GPU (Wh)", "RAM (Wh)", "Resto y fuente (Wh)", "Sin separar (Wh)", "Prendida (min)", "Sin usar (min)", "Costo de lo medido", "Marca"],
     ["Date", "Time", "Measured (Wh)", "Outlet least (Wh)", "Outlet most (Wh)", "CPU (Wh)", "GPU (Wh)", "RAM (Wh)", "Rest and supply (Wh)", "Not told apart (Wh)", "On (min)", "Not in use (min)", "Cost of what was measured", "Flag"]);
   const number = (value, digits) => value == null ? "" : value.toFixed(digits).replace(".", point);
-  const cell = (text) => text && `"${text.replaceAll('"', '""')}"`;
+  // Each flag goes in its hour, or in the next one that there is if the PC was off.
+  const cell = (text) => text && `"${text.replaceAll('"', '""')}"`, noted = new Map();
+  for (const [t, text] of flags) if (t >= rows[0]?.[0]) { const at = rows.find(([hour]) => hour + 3600 > t)?.[0]; noted.set(at, [...(noted.get(at) ?? []), text]); }
   const lines = rows.map((row) => {
     const all = Ledger.sum([row], rates), at = new Date(row[0] * 1000);
-    return [Ledger.dayOf(at), clock(at.getTime()), number(all.measured, 2), all.estimated ? number(all.least, 2) : "", all.estimated ? number(all.most, 2) : "", ...all.parts.map((wh) => number(wh, 2)), number(all.on / 60, 0), number(all.alone / 60, 0), rates.price ? number(all.cost.measured, 4) : "", cell(flags.filter(([t]) => hourOf(t) === row[0]).map(([, text]) => text).join(". "))].join(apart);
+    return [Ledger.dayOf(at), clock(at.getTime()), number(all.measured, 2), all.estimated ? number(all.least, 2) : "", all.estimated ? number(all.most, 2) : "", ...all.parts.map((wh) => number(wh, 2)), number(all.on / 60, 0), number(all.alone / 60, 0), rates.price ? number(all.cost.measured, 4) : "", cell((noted.get(row[0]) ?? []).join(". "))].join(apart);
   });
   return `\uFEFF${[names.join(apart), ...lines].join("\r\n")}\r\n`; // the mark tells Excel that it is UTF-8
 }
