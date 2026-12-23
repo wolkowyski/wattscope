@@ -63,6 +63,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `finish` | Darse cuenta de que la PC terminó lo que hacía, por su consumo |
 | `uptime` | Cuándo estuvo prendida, suspendida o apagada, según el registro de Windows |
 | `peers` | Preguntarles a las otras PC de la casa cómo están |
+| `phones` | Qué equipos pueden entrar por la puerta de los celulares, cada uno con su clave |
 | `lang` | Idioma del ícono, los avisos y los errores |
 | `http` | Página, flujo en vivo, historial, lista de fuentes, configuración e informe; y la puerta de solo lectura para celulares |
 | `tray`, `badge` | Ícono, menú e inicio con Windows; y los watts dibujados como ícono |
@@ -80,9 +81,10 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `web/hello.js`, `web/guide.js`, `web/pocket.js` | La bienvenida; la guía de los primeros ajustes con el aviso de versión nueva; y lo que cambia en un celular |
 | `web/ledger.js` | Las cuentas del historial: qué suma cada período y cuánto costó. No toca la página, así que tiene sus propias pruebas |
 | `web/motion.js` | El reloj de las animaciones y el relieve del fondo |
-| `web/pc.js`, `web/cases.js` | La PC en 3D: dónde va cada pieza y cómo se dibuja; y los modelos de gabinete que reconoce |
+| `web/pc.js`, `web/cases.js` | La PC en 3D: dónde va cada pieza y cómo se dibuja; y los modelos de gabinete que reconoce, con lo que miden |
 | `web/pair.html`, `web/pair.js` | Lo que ve un celular hasta que muestra su clave |
 | `demo/` | La página sin wattscope detrás, para publicarla: unos minutos grabados y un historial de ejemplo |
+| `scripts/browser.js`, `scripts/pictures.js` | La demo en un navegador sin ventana, para las pruebas; y las capturas del README |
 | `packaging/` | Los manifiestos de winget |
 
 ## 4. Decisiones
@@ -226,7 +228,7 @@ La PC en 3D solo se mueve si está a la vista y la ventana tiene el foco; si no,
 
 Es WebGL 2 sin bibliotecas, en `web/pc.js`. Tiene dos partes separadas a propósito:
 
-- **`layout`** decide qué piezas hay y dónde va cada una, en milímetros y sin dibujar nada. Como es pura geometría, `web/pc.test.js` arma 768 PCs (cuatro gabinetes, tres tamaños de placa, aire o líquida con el radiador en cada pared, una placa de video de 2, 3 o 4 ranuras acostada o parada, o dos, con y sin ventiladores) y comprueba que ninguna pieza atraviese a otra. En el primer boceto la placa de video chocaba con los ventiladores, y a ojo no se encuentran todos los casos.
+- **`layout`** decide qué piezas hay y dónde va cada una, en milímetros y sin dibujar nada. Como es pura geometría, `web/pc.test.js` arma cientos de PCs (los cuatro tipos de gabinete en el tamaño más chico, el habitual y el más grande, y cada modelo conocido con sus medidas; tres tamaños de placa; aire o líquida con el radiador en cada pared; una placa de video de 2, 3 o 4 ranuras acostada o parada, o dos; con y sin ventiladores) y comprueba que ninguna pieza atraviese a otra. En el primer boceto la placa de video chocaba con los ventiladores, y a ojo no se encuentran todos los casos.
 - **`start`** la dibuja, de dos maneras. La vista **Real** imita una foto de estudio; las de consumo, temperatura y uso siguen siendo un plano pintado con el dato. Las piezas son cajas biseladas, planchas, discos y mangueras hechos por código; no se descarga ningún modelo.
 
 La luz de la vista Real sale de cuatro cosas, todas propias:
@@ -251,7 +253,9 @@ Otras decisiones:
 
 **Encendido.** Al abrir la página y cuando la PC vuelve, las partes se prenden en el orden de una PC real: la placa, el procesador, la memoria, la placa de video y los ventiladores uno por uno, que al principio soplan más fuerte. Cada pieza sabe cuán prendida está, así que su luz, su halo y lo que ilumina alrededor suben juntos.
 
-**El modelo del gabinete** solo elige la forma del dibujo entre las cuatro que hay, y queda como nombre en la ficha. No cambia medidas ni pone ventiladores: esos datos no están comprobados modelo por modelo.
+**El modelo del gabinete** elige la forma del dibujo entre las cuatro que hay y, si se sabe, lo que mide por fuera, según su fabricante. De eso salen el alto de la placa madre, dónde va cada pared y cuántos ventiladores entran en ella. No dice cuántos tiene la persona: esos los pone ella. Por dentro sigue siendo un esquema, y nunca se dibuja más chico que sus partes: si el gabinete real lo es, la página lo aclara. Los de formato Mini-ITX quedan afuera, porque cada uno se arma a su manera. En las peceras el costado se hunde lo que ocupan sus ventiladores y su radiador, así la placa de video pasa por delante, como en las de verdad.
+
+**El largo de la placa de video** no lo ve ningún programa. Se sabe solo en las que vende NVIDIA, que tienen un único modelo de cada una; en las demás es de ejemplo, según sus ventiladores, y se puede escribir.
 
 **El escritorio** pone al lado los monitores que ve Windows, con su nombre y los watts de ese momento en la pantalla. Se suma aparte porque la cámara tiene que alejarse, y la PC se ve más chica.
 
@@ -267,11 +271,11 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 - **Manejar las sesiones es un permiso aparte,** apagado. Alcanza para empezar, terminar y nombrar; borrar se puede solo desde la PC. **Suspender la PC es otro**, también apagado: quien tiene el celular en la mano puede frenar lo que esté trabajando.
 - **Quién está mirando.** La PC muestra cada equipo con su IP, desde cuándo y si llega por Tailscale. El tipo es el que dice su navegador: un iPad se presenta como una Mac, y la página lo aclara.
 - **Otra puerta.** El celular entra por otro puerto (el de siempre más 10) que existe solo mientras el usuario lo quiere. Lo que llega por ahí puede leer y, si el usuario lo permite, manejar las sesiones: no cambia la configuración, no pide el informe técnico y no recibe la clave, la IP del enchufe ni los programas.
-- **Clave de 80 bits** con el generador de Windows. Viaja en el código QR después del `#`, la parte de la dirección que el navegador no manda, y se cambia por una cookie que ningún script puede leer. Cambiarla corta también a los que ya estaban mirando.
+- **Una clave por equipo.** Lo que lleva el código QR es una invitación que sirve una sola vez: viaja después del `#`, la parte de la dirección que el navegador no manda, y se cambia por una clave propia, en una cookie que ningún script puede leer. En ese momento aparece otra invitación, y wattscope avisa quién entró: si alguien usó el código antes que uno, se ve. Las dos son de 80 bits, del generador de Windows, y están en `phones.txt`, fuera de los respaldos. Sacar a un equipo corta lo que estuviera mirando y no toca a los demás. Los que habían entrado con la clave compartida de antes de la 0.14 siguen entrando, y cada uno recibe la suya la próxima vez que abre la página.
 - **En casa va sin cifrar** (HTTP), porque un certificado para una IP privada haría que todos los navegadores muestren una advertencia. Alguien conectado al mismo wifi que supiera interceptarlo podría ver el consumo y la clave. La página lo dice antes de activarlo, y propone Tailscale para quien quiera que vaya cifrado también en su casa.
 - **Fuera de casa, con Tailscale.** Une los equipos en una red privada cifrada con WireGuard. wattscope no habla con ese servicio: solo se fija si la PC tiene una dirección de esa red y arma el código con ella. Un servidor propio en el medio habría significado pagarlo, mantenerlo y hacer pasar por ahí los datos de la gente.
 - **El firewall de Windows** bloquea lo que llega a un programa sin permiso. Si sus avisos están apagados, lo hace sin decir nada y el teléfono queda cargando para siempre. wattscope lee las reglas (para eso no hace falta ningún permiso) y, si falta la suya, lo explica y ofrece un botón. Recién ahí Windows pide confirmación y el programa se abre un instante como administrador, solo para agregarla: este ejecutable, este puerto, redes privadas, y desde la misma red o la de Tailscale. En una red pública no se ofrece, porque ahí conviene que esté cerrado.
-- **En la pantalla de inicio** el iPhone trata a la página como una app aparte, sin las cookies del navegador. Por eso su dirección de inicio lleva la clave: cuando se abre, entra sola.
+- **En la pantalla de inicio** el iPhone trata a la página como una app aparte, sin las cookies del navegador. Por eso su dirección de inicio lleva la clave de ese equipo: cuando se abre, entra sola.
 - **Código QR propio**, de unas 50 líneas, para no sumar una dependencia. Se comparó cuadro por cuadro con otro generador en las cinco versiones que usa.
 
 ### 4.9 Seguridad
@@ -321,10 +325,21 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D32 | La línea del día sale del registro de Windows | Ya está escrito, no agrega actividad de disco y cubre el tiempo en que wattscope estaba cerrado | Un archivo propio, que empezaría vacío y no vería los cortes |
 | D33 | La vista Real con luz de estudio, y las demás como un plano | La luz y los materiales acercan el dibujo a una PC de verdad sin sumar un solo archivo, y una escala de colores se lee mejor sin reflejos | Modelos 3D de cada producto (licencias, y 19 MB por una sola placa de video frente a los 3 MB del programa); reflejos en todas las vistas |
 | D34 | Comparar temperaturas solo entre horas con los mismos watts | Es lo que aísla el cambio del uso, con datos que ya estaban guardados | El promedio a secas (sube si se jugó más); pedir una prueba guiada antes y otra después (exacta, pero hay que acordarse de hacer la primera) |
-| D33 | A las otras PC les pregunta el recolector y no la página | La página solo habla con su propio servidor (CSP). La clave de cada una queda en esta PC y el celular no la ve | Que la página se conecte a todas, abriendo la CSP y CORS |
-| D34 | Suspender desde el celular, apagado de fábrica y con permiso propio | Es la única acción que cambia algo en la PC. No alcanza con el de las sesiones, y desde otro sitio web se rechaza | Incluirlo en el permiso de las sesiones |
+| D35 | A las otras PC les pregunta el recolector y no la página | La página solo habla con su propio servidor (CSP). La clave de cada una queda en esta PC y el celular no la ve | Que la página se conecte a todas, abriendo la CSP y CORS |
+| D36 | Suspender desde el celular, apagado de fábrica y con permiso propio | Es la única acción que cambia algo en la PC. No alcanza con el de las sesiones, y desde otro sitio web se rechaza | Incluirlo en el permiso de las sesiones |
+| D37 | Una clave por equipo, a cambio de una invitación que se usa una vez | Se puede sacar a uno solo, y una foto del código ya usado no le sirve a nadie | Una clave para todos (para sacar a uno hay que volver a escanear en todos); usuario y contraseña (más pasos, y otra cosa que recordar) |
+| D38 | Probar la página en el Chrome o el Edge que haya, por el protocolo de sus herramientas | Es un navegador de verdad, ya está en Windows y en GitHub Actions, y son unas 100 líneas sin paquetes | Playwright o Puppeteer (cientos de megas y dependencias que actualizar); simular el DOM en Node (no ve ni el tamaño ni los colores) |
+| D39 | Las medidas de cada gabinete, de la página de su fabricante y con su enlace | Cualquiera las puede revisar, y son datos y no diseños | Las bases de datos de otros armadores de PC (sus licencias no dejan usarlas acá) |
 
-## 6. Próximos pasos posibles
+## 6. Cómo se prueba
+
+- **`cargo test`:** las cuentas, los archivos y lo que entiende cada módulo, sin tocar Windows.
+- **`web/ledger.test.js`, `web/pc.test.js`, `web/page.test.js`:** las cuentas del historial, la geometría del dibujo y que todo esté en los dos idiomas.
+- **`web/browser.test.js`:** abre la demo en un navegador y mira lo que vería una persona. Cada página en los dos idiomas sin errores ni datos rotos (`undefined`, `NaN`), de 340 a 2400 píxeles sin nada que sobresalga, el contraste AA de todos los textos con las cuatro tintas de día y de noche, lo que un celular no debe ver, el dibujo en 3D con cada pintura, y los caminos que más se usan: anotar una marca, buscar un ajuste y armar la PC.
+
+GitHub Actions corre todo en cada cambio, y además compila.
+
+## 7. Próximos pasos posibles
 
 1. Probar en una placa AMD, y comparar los rangos de notebooks, mini PC y todo en uno con equipos reales.
 2. El ejecutable firmado, y publicarlo en winget.

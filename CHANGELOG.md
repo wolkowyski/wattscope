@@ -2,6 +2,20 @@
 
 Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wolkowyski/wattscope/releases).
 
+## 0.14.0
+
+Cada celular con su clave, y el dibujo con las medidas de tu gabinete.
+
+- **Una clave por equipo.** El código que escaneás deja entrar a un solo celular: después aparece otro, y Windows te avisa quién entró. En Tu PC → Celular y pantallas está la lista de los que pueden entrar. A cada uno le ponés un nombre, o lo sacás sin tocar a los demás.
+- **No hace falta volver a escanear.** Los celulares que ya entraban siguen entrando, y cada uno recibe su clave la próxima vez que abre la página. Las otras PC también siguen.
+- **El gabinete con sus medidas reales.** En Armar, 74 modelos conocidos traen la profundidad, el alto y el ancho que da su fabricante, y el dibujo se acomoda: a qué altura va la placa madre y cuántos ventiladores entran en cada lado.
+- **El largo de la placa de video** se puede cargar en milímetros. Las que vende NVIDIA ya lo traen.
+- En las peceras, los ventiladores del costado se hunden y la placa de video pasa por delante, como en las de verdad.
+- Para Home Assistant y otros programas, el código se cambia por una clave propia: el README dice cómo. Los que ya estaban andando no cambian.
+- Una marca nueva del historial se compara apenas se anota. Antes, a veces quedaba a la vista la anterior.
+- El README está completo en inglés, con sus propias capturas.
+- Por dentro, la página se prueba sola en un navegador de verdad antes de cada versión.
+
 ## 0.13.0
 
 Para saber si un cambio sirvió, y cuánto creerle a cada número.
