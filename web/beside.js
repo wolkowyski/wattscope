@@ -34,6 +34,7 @@ $("flag-form").addEventListener("submit", async (e) => {
   pickedFlag = time;
   text.value = "";
   when.value = when.max = localNow();
+  renderBeside(true); // the new list may have come before the answer
 });
 
 function flagRow([t, text]) {
