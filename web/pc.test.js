@@ -72,7 +72,16 @@ test("in a fish tank the supply is behind the motherboard, away from the radiato
 
 for (const form of ["laptop", "mini", "aio"]) test(`${form}: nothing goes through anything`, () => {
   const mixed = [...Array(8).fill(false), ...Array(16).fill(true)]; // an i9-13980HX
-  assert.deepEqual(clashes(Pc3d.layout({ ...PC, form, cores: mixed, fans: [{ place: "front", count: 1 }] })), []);
+  for (const desk of [null, ["A", "B"]]) assert.deepEqual(clashes(Pc3d.layout({ ...PC, form, desk, cores: mixed, fans: [{ place: "front", count: 1 }] })), []);
+});
+
+test("the desk goes beside any PC, with as many monitors as there are", () => {
+  for (const box of ["mid", "full", "dual", "mini"]) for (const count of [0, 1, 3, 5]) {
+    const names = Array.from({ length: count }, (_, i) => `M${i}`), made = Pc3d.layout({ ...PC, box, desk: names }), [, [W, H, D]] = made.box;
+    assert.deepEqual(clashes(made), []);
+    assert.equal(made.pieces.filter((p) => p.key === "monitor" && p.solid).length, Math.min(count, 3));
+    for (const p of made.pieces) for (const b of boxesOf(p)) assert(b[3] <= W + 60 && b[4] <= H + 60 && b[5] <= D + 60, "the camera would leave it out");
+  }
 });
 
 test("every core has its place, and the efficient ones are smaller", () => {

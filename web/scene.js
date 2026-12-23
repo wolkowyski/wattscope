@@ -11,7 +11,7 @@ function wakeScene() {
   if (pc3d) pc3d.onback = () => { scene.made = ""; render(); }; // the driver restarted and took the pieces with it
 }
 const TILT = [-0.12, 1.35], ZOOM = [0.7, 2.6];
-const scene = { layout: null, leaders: new Map(), spots: new Map(), apart: reducedMotion.matches ? 0 : 1, near: 0, focus: null, air: localStorage.getItem("wattscope.air") === "on" ? 1 : 0, power: 1, gone: new Float32Array(17), yaw: 0, pitch: 0, zoom: 1, time: 0, made: "", moving: {}, hover: null, hot: null, flares: new Map(), building: false, header: null };
+const scene = { layout: null, leaders: new Map(), spots: new Map(), apart: reducedMotion.matches ? 0 : 1, near: 0, focus: null, air: localStorage.getItem("wattscope.air") === "on" ? 1 : 0, desk: localStorage.getItem("wattscope.desk") === "on", power: reducedMotion.matches ? 1 : 0, gone: new Float32Array(17), yaw: 0, pitch: 0, zoom: 1, time: 0, made: "", moving: {}, hover: null, hot: null, flares: new Map(), building: false, header: null };
 if (!pocket) wakeScene();
 const svg = (tag, attributes = {}, ...children) => {
   const node = document.createElementNS(SVG, tag);
@@ -19,7 +19,7 @@ const svg = (tag, attributes = {}, ...children) => {
   node.append(...children);
   return node;
 };
-const COLORS = { cpu: "--cpu", gpu: "--gpu", ram: "--ram", disks: "--others", fans: "--others", board: "--others", psu: "--others" };
+const COLORS = { cpu: "--cpu", gpu: "--gpu", ram: "--ram", disks: "--others", fans: "--others", board: "--others", psu: "--others", monitor: "--others" };
 const signOf = (key) => key.replace(/\d+$/, "");
 const shortName = (name) => name.replace(/^(NVIDIA|AMD|Intel(\(R\))?)\s+/i, "").replace(/^(GeForce|Radeon)\s+(?=[RG]TX?|RX)/i, "");
 
@@ -58,6 +58,7 @@ function describePc(s) {
     form: meta.form, box: config.case || "mid", board: boardSize(), water: config.cooler === "water", radiator: config.radiator || "top", white: config.skin === "white",
     ram: ramSlots(), gpus: meta.gpus.map(shortName), disks: meta.disks.map((d) => d.kind === "SD" ? "USB" : d.kind), psu: meta.psu ? `${nf0.format(meta.psu.watts)} W` : "",
     cores: meta.cores.slice(0, 64).map(([kind]) => (kinds.get(kind) ?? "P") !== "P"), fans: fans.length || !meta.desktop ? fans : sample, cards: meta.gpus.map((_, i) => cardShape(i)), glow: config.card_lights, upright: config.card === "upright", strips: config.strips === "on",
+    desk: scene.desk && !scene.building ? meta.monitors : null, // building it, the PC needs all the room
   };
 }
 /** Lays the PC out again when something in it changed. */
@@ -84,7 +85,7 @@ function drawScene(seconds = 0, detail = quality) {
   const k = seconds ? Math.min(seconds * 5, 1) : 1;
   scene.heating = false;
   for (const p of layout.pieces) {
-    if (p.spins) p.turn = ((p.turn ?? 0) + (p.turns ?? 0) * scene.power * seconds * 2 * Math.PI) % (2 * Math.PI);
+    if (p.spins) p.turn = ((p.turn ?? 0) + (p.turns ?? 0) * spinOf(p) * seconds * 2 * Math.PI) % (2 * Math.PI);
     if (!p.goal) continue;
     p.heat = p.heat.map((v, i) => v + (p.goal[i] - v) * k);
     scene.heating ||= p.goal.some((v, i) => Math.abs(v - p.heat[i]) > 0.01);
@@ -93,7 +94,7 @@ function drawScene(seconds = 0, detail = quality) {
   const groups = scene.groups ?? [], tone = scene.building ? "--ink" : COLORS[signOf(scene.hot ?? "")] ?? "--ink";
   pc3d.draw({
     yaw: scene.yaw, pitch: scene.pitch, zoom: scene.zoom, apart: scene.apart, area: areaOf(size), time: scene.time, open: scene.building,
-    focus: { key: scene.focus, near: scene.near }, air: scene.air * scene.power > 0 && { alpha: scene.air * scene.power, gone: scene.gone, heats: scene.warmth ?? [0, 0], tones: scaleTones().flat() },
+    focus: { key: scene.focus, near: scene.near }, power: poweredOn, air: scene.air * scene.power > 0 && { alpha: scene.air * scene.power, gone: scene.gone, heats: scene.warmth ?? [0, 0], tones: scaleTones().flat() },
     ...(isReal() ? lightsNow() : { lights: 3, dye: "#ffffff" }), tint: toneOf(tone),
     hot: (p) => scene.building ? p.key === "fans" && groups[p.i]?.header === scene.header : scene.photo ? 0 : Math.max(scene.hot && p.key === scene.hot ? 1 : 0, flareOf(p.key)),
   }, detail);
@@ -107,6 +108,22 @@ function drawScene(seconds = 0, detail = quality) {
     if (planLeaders(size)) scene.seenFrom = ""; // the names changed places: the lines have to follow them
     else drawLeaders(size);
   }
+}
+/* Turning on: not everything at once, but as a PC does. First the motherboard, then what hangs from
+   it, and the fans one after the other, which blow hard for a moment before they settle. */
+const WAKES = { board: 0, psu: 0, cpu: 0.08, ram: 0.2, disks: 0.3, gpu: 0.36, fans: 0.46, monitor: 0.5 }, RISING = 0.3; // when each one begins and how long it takes, in shares of the whole
+function poweredOn(p) {
+  if (scene.power === 1 || scene.power === 0) return scene.power;
+  const late = p.key === "fans" || !p.key ? (p.hue ?? 0) * 0.24 : (p.i ?? 0) * 0.05;
+  return Math.min(Math.max((scene.power - (WAKES[signOf(p.key ?? "fans")] ?? 0.46) - late) / RISING, 0), 1);
+}
+/** Going off they all slow down together, and going on each one follows its light. */
+const spinOf = (p) => gone ? scene.power : poweredOn(p) * (1 + 1.6 * (1 - scene.power));
+/** The whole of it: the lights, the fans and the cables of the diagram. */
+function turnOn() {
+  if (scene.moving.power || scene.power === 1) return;
+  settle({ power: 1 }, 3200);
+  if (goesByItself()) (wiring?.parts ?? []).forEach(({ key, kind }, i) => { if (kind !== "none") setTimeout(() => cables.has(key) && sendPulse(key), 200 + i * 160); });
 }
 /** How much a part still shines after its use rose at once, from 1 to 0. */
 function flareOf(key) {
@@ -310,6 +327,10 @@ const READINGS = {
     name: psuTitle() ?? (meta.portable ? L("Cargador", "Charger") : PART_NAMES.psu), watts: s.loss && (s.loss[0] + s.loss[1]) / 2, said: s.loss && `≈ ${fmtRange(s.loss)} ${L("en calor", "as heat")}`,
     use: meta.psu && s.total ? ((s.total[0] + s.total[1]) / 2 / meta.psu.watts) * 100 : null,
   }),
+  monitor: (i, s) => {
+    const name = meta.monitors[i], [, normal] = readMonitors().find(([other]) => other === name) ?? [], known = !!normal && s.monitor;
+    return { name, watts: known ? half(s.monitor) / Math.max(readMonitors().filter(([other]) => meta.monitors.includes(other)).length, 1) : null, said: known ? `≈ ${fmtRange(s.monitor)}${meta.monitors.length > 1 ? L(" entre todos", " among all") : ""}` : null, hint: known ? "" : L("Con los watts de su ficha, que se cargan en Tu PC, también se cuenta.", "With the watts of its specifications, filled in in Your PC, it counts too.") };
+  },
   battery: (i, s) => ({ name: L("Batería", "Battery"), watts: s.battery?.[0], hint: s.battery ? L(`Cargada al ${s.battery[1]} %`, `Charged to ${s.battery[1]} %`) : "" }),
 };
 const busiest = (g) => Math.max(0, ...g.engines.map((e) => e[1]));
@@ -366,6 +387,7 @@ function renderScene(s) {
       if (scene.fresh && p.goal) p.heat = p.goal;
       continue;
     }
+    if (p.live) pc3d?.write(p, gone ? " " : wattsNow(s) || "—");
     const id = `${p.key} ${p.i ?? 0}`;
     if (!known.has(id)) known.set(id, READINGS[signOf(p.key)](p.i ?? 0, s));
     const r = known.get(id), k = gone || p.unknown || p.key === "battery" ? null : of(r);
@@ -446,6 +468,17 @@ function approach(key) {
   if (key) scene.focus = key;
   settle({ near: key ? 1 : 0 }, 800);
 }
+
+$("plan-desk").setAttribute("aria-pressed", scene.desk);
+$("plan-desk").addEventListener("click", () => {
+  scene.desk = !scene.desk;
+  $("plan-desk").setAttribute("aria-pressed", scene.desk);
+  localStorage.setItem("wattscope.desk", scene.desk ? "on" : "");
+  approach(null);
+  const home = scene.layout?.home, atHome = home && scene.yaw === home[0] && scene.pitch === home[1];
+  if (samples.length) renderScene(samples.at(-1));
+  if (!atHome && scene.layout) settle({ yaw: scene.layout.home[0], pitch: scene.layout.home[1], zoom: 1 });
+});
 
 /* The air: which way each fan blows it, and what comes out of that. */
 /** Lines that pass in a second. Without a figure, an ordinary speed; the last place is for the grilles. */
@@ -576,6 +609,7 @@ const assemble = () => {
   if (!scene.layout || !scene.seen || scene.whole) return;
   scene.whole = true;
   settle({ apart: 0 }, 1500);
+  setTimeout(() => { if (!gone) turnOn(); }, reducedMotion.matches ? 0 : 900);
 };
 new IntersectionObserver(([entry]) => { scene.seen ||= entry.isIntersecting; assemble(); animate(); }, { threshold: 0.3 }).observe(view);
 
@@ -761,7 +795,15 @@ function renderBuilder(s) {
     return el("label", { className: "field" }, el("span", {}, text), input);
   });
   const cards = meta.gpus.length;
+  const model = act(el("input", { type: "text", maxLength: 60, value: config.case_name ?? "", autocomplete: "off", spellcheck: false, placeholder: L("Lian Li O11, NZXT H5…", "Lian Li O11, NZXT H5…") }), "model");
+  model.setAttribute("list", "case-models");
+  model.addEventListener("change", () => {
+    const name = model.value.trim(), kind = kindOfCase(name);
+    builderSay = kind != null ? L("Listo: el dibujo toma su forma. Los ventiladores los ponés vos.", "Done: the drawing takes its shape. You put the fans.") : name ? L("Ese no está en la lista: queda el nombre, y la forma la elegís abajo.", "That one is not on the list: the name stays, and you choose the shape below.") : "";
+    choose({ case_name: name, ...(kind != null ? { case: kind } : {}) });
+  });
   builder.replaceChildren(
+    el("label", { className: "field" }, el("span", {}, L("Modelo del gabinete, si lo sabés", "Model of the case, if you know it")), model),
     pick("case", L("Gabinete", "Case"), [["", "Mid tower"], ["full", "Full tower"], ["dual", L("Pecera", "Fish tank")], ["mini", L("Chico", "Small")]], config.case),
     ...(box === "mini" ? [el("p", { className: "aside" }, L("En el chico entra una placa madre Mini-ITX y una sola placa de video, acostada.", "In the small one there is room for a Mini-ITX motherboard and a single video card, lying down."))] : [pick("board", L("Placa madre", "Motherboard"), [["itx", "Mini-ITX"], ["matx", "Micro-ATX"], ["atx", "ATX"]], boardSize())]),
     pick("cooler", L("Cooler del procesador", "Processor cooler"), [["", L("De aire", "Air")], ["water", L("Líquida", "Liquid")]], config.cooler),

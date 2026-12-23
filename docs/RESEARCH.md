@@ -75,6 +75,10 @@ Consultado el 2026-12-22. Las fichas de SilverStone y Cooler Master no dejaron l
 
 El dibujo pone dos, 0,8 m en total: de 0,3 W con un color tenue a 9,6 W. Se suman a la placa madre, de donde cuelgan.
 
+### Modelos de gabinete
+
+Consultado el 2026-12-23. De cada uno se usa solo su tipo. Los buscadores confirmaron como de doble cámara los [Corsair 2500X y 6500X](https://www.corsair.com/explorer/diy-builder/cases/3500x-vs-25006500-series-corsair-fishbowl-cases-explained/), el [Phanteks NV7](https://www.kitguru.net/components/cases/james-dawson/phanteks-nv7-case-review-just-add-fans), los NZXT H6 y H9, los Lian Li O11, el Montech King 95 Pro y el ASUS GT502; como full tower, los [Corsair 7000](https://www.corsair.com/explorer/diy-builder/cases/corsair-4000-5000-and-7000-series-pc-cases/), el Define 7 XL y el Thermaltake View 71; y como Mini-ITX, los NR200P, Q58, Terra, A4-H2O y CH160. El resto sigue la clasificación conocida de su fabricante, sin volver a comprobarla.
+
 ## Equivalencias del historial
 
 | Dato | Valor | De dónde sale |

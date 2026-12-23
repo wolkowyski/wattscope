@@ -319,6 +319,8 @@ const WINDOWS: [(&str, bool); 2] = [("own", true), ("tab", false)];
 const PLAIN_ICON: &str = "icon";
 const WELCOMED: &str = "done";
 
+/// Letters in the name of the case.
+const MAX_NAME: usize = 60;
 /// Enough for a house, and few enough to ask all of them at once.
 const MAX_PEERS: usize = 8;
 
@@ -358,6 +360,8 @@ pub struct Config {
     pub monitors: Vec<Monitor>,
     /// The processor has a closed loop instead of a heatsink.
     pub water: bool,
+    /// The model of the case, only to call it by its name.
+    case_name: Option<String>,
     /// In the order of `LOOKS`.
     looks: [String; LOOKS.len()],
     every: Option<u8>,
@@ -450,6 +454,7 @@ impl Config {
                     config.monitors = Option::ok_or_else(all, unknown)?;
                 }
                 "cooler" => config.water = value == "water",
+                "case_name" => config.case_name = Some(value.chars().take(MAX_NAME).collect()),
                 "every" => {
                     let name = say!("Segundos entre lecturas", "Seconds between readings");
                     config.every = Some(number(name, 1.0, 10.0)? as u8);
@@ -667,6 +672,7 @@ impl Config {
                 self.plug.map_or(String::new(), |(_, ip)| ip.to_string()),
             ),
             ("cooler", if self.water { "water" } else { "" }.into()),
+            ("case_name", self.case_name.clone().unwrap_or_default()),
             ("fans", fans.join(";")),
             ("monitors", monitors.join(";")),
             ("every", self.every().as_secs().to_string()),
@@ -755,7 +761,7 @@ mod tests {
     #[test]
     fn what_is_saved_reads_back_the_same() {
         let text = "form=mini\ncpu_w=28\npsu=platinum\npsu_w=850\ngpu_w=\nplug=tasmota\nplug_ip=192.168.0.50\n\
-                    cooler=water\nfans=System 1|3|top|1;System 1|2|rear|#2fa8ff|in;|6|side|0|out|0.18|2000|0.4;Hub|1|top|1||0.2\n\
+                    cooler=water\ncase_name=Lian Li O11 Vision Compact\nfans=System 1|3|top|1;System 1|2|rear|#2fa8ff|in;|6|side|0|out|0.18|2000|0.4;Hub|1|top|1||0.2\n\
                     monitors=LG ULTRAGEAR|32.5|48;Dell|20|\nevery=5\nlang=en\ntariff=112.5\nbands=18-23w:150,23-6:80.5\nold_tariffs=2026-10-01|80;2026-12-01|98.5|0-6:50\ncurrency=ARS\n\
                     programs=on\nauto=cs2.exe|game two.exe\nhot_cpu=90\nhot_gpu=84.5\nwarn_alone=60\nwarn_resting=on\nbudget=12000\n\
                     window=own\ntray=icon\nupdates=on\nwelcome=done\nweekly=2026-12-21\npeers=Living|192.168.0.20:8797|abcdefgh23456789;PC de Ana|100.80.1.2:8797|zzzzefgh23456789\nphone_control=on\nphone_sleep=on\nphone=abcdefgh23456789\n\
@@ -769,7 +775,7 @@ mod tests {
         assert_eq!(
             Config::default().text(),
             "form=\ncpu_w=\npsu=\npsu_w=\ngpu_w=\nplug=\nplug_ip=\n\
-             cooler=\nfans=\nmonitors=\nevery=1\nlang=\ntariff=\nbands=\nold_tariffs=\ncurrency=\n\
+             cooler=\ncase_name=\nfans=\nmonitors=\nevery=1\nlang=\ntariff=\nbands=\nold_tariffs=\ncurrency=\n\
              programs=\nauto=\nhot_cpu=\nhot_gpu=\nwarn_alone=\nwarn_resting=\nbudget=\nwindow=\ntray=\nupdates=\nwelcome=\nweekly=\npeers=\nphone_control=\nphone_sleep=\nphone=\n\
              radiator=\ncase=\nboard=\nskin=\nlights=\nslots=\ncard=\ncard_fans=\ncard_lights=\nstrips=\n"
         );

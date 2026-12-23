@@ -1465,7 +1465,8 @@ fn sampler(hub: &Hub) {
         } else {
             total.map_or(0.0, Range::middle)
         };
-        let rest = s.usual.alone;
+        let [cpu, gpu] = s.usual.quietest;
+        let rest = s.usual.alone.or(cpu.map(|cpu| cpu + gpu.unwrap_or(0.0)));
         if let Some(done) = s.finish.1.follow(moment.now, seconds, shown, rest) {
             s.finish.0 = seq;
             s.bedtime = done.sleep.then(|| tick + LAST_CALL);

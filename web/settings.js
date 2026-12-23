@@ -318,7 +318,7 @@ function renderForm() {
   if (!remote) renderMonitors();
   const fans = countFans(readFans(meta.config.fans)), { cooler } = meta.config, box = { "": "Mid tower", full: "Full tower", dual: L("Pecera", "Fish tank"), mini: L("Gabinete chico", "Small case") }[meta.config.case];
   setText($("cooling-say"), !fans && !cooler && !meta.config.case ? L("Todavía sin armar: el dibujo es de ejemplo.", "Not built yet: the drawing is an example.")
-    : [box, cooler === "water" ? L("refrigeración líquida", "liquid cooling") : L("cooler de aire", "air cooler"), fans && L(`${fans} ventiladores`, `${fans} fans`)].filter(Boolean).join(", "));
+    : [meta.config.case_name || box, cooler === "water" ? L("refrigeración líquida", "liquid cooling") : L("cooler de aire", "air cooler"), fans && L(`${fans} ventiladores`, `${fans} fans`)].filter(Boolean).join(", "));
 }
 /* The monitors that Windows sees, with the watts that only their specifications say. */
 const readMonitors = () => (meta.config.monitors || "").split(";").filter(Boolean).map((one) => one.split("|"));

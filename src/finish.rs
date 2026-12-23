@@ -2,7 +2,9 @@
 //! Nobody asks the programs: it is known because the consumption drops and stays down.
 
 /// How long it has to stay down: a render rests between two pictures.
-pub const STILL: u64 = 60;
+const STILL: u64 = 60;
+/// The same when it only came half of the way back, because something else is working too.
+const HALFWAY: u64 = 180;
 /// What follows is smoothed over this many seconds, so that a peak does not count.
 const SMOOTH: f64 = 15.0;
 /// Less than this between working and resting is not enough to tell them apart, in watts.
@@ -13,13 +15,15 @@ const LEAST: f64 = 12.0;
 pub struct Finish {
     armed: Option<Armed>,
     pub last: Option<Done>,
+    /// The watts, smoothed, and the least that they have been since wattscope was opened.
+    watts: f64,
+    least: f64,
 }
 
 struct Armed {
     since: u64,
     /// Then the PC goes to sleep.
     sleep: bool,
-    watts: f64,
     high: f64,
     /// Watt-hours and seconds of work until it last dropped.
     used: f64,
@@ -45,7 +49,6 @@ impl Finish {
         self.armed = Some(Armed {
             since: now,
             sleep,
-            watts: 0.0,
             high: 0.0,
             used: 0.0,
             worked: 0.0,
@@ -61,7 +64,7 @@ impl Finish {
         self.armed.is_some()
     }
 
-    /// `rest`: what this PC uses with nobody there, if it is known.
+    /// `rest`: what this PC uses with nobody there, if its history knows it.
     pub fn follow(
         &mut self,
         now: u64,
@@ -69,21 +72,23 @@ impl Finish {
         watts: f64,
         rest: Option<f64>,
     ) -> Option<Done> {
-        let a = self.armed.as_mut()?;
-        if a.watts == 0.0 {
-            a.watts = watts;
+        if self.watts == 0.0 {
+            (self.watts, self.least) = (watts, watts);
         }
-        a.watts += (watts - a.watts) * (seconds / SMOOTH).min(1.0);
-        a.high = a.high.max(a.watts);
-        // Down is close to its rest, or without knowing it, half of the most that it used.
-        let rest = rest.unwrap_or(0.0).min(a.high);
-        let limit = if rest > 0.0 {
-            rest + (a.high - rest) * 0.3
+        self.watts += (watts - self.watts) * (seconds / SMOOTH).min(1.0);
+        self.least = self.least.min(self.watts);
+        let (level, least) = (self.watts, self.least);
+        let a = self.armed.as_mut()?;
+        a.high = a.high.max(level);
+        // Down is close to its rest. If it was never seen at rest, half of the most that it used.
+        let rest = rest.unwrap_or(least);
+        let [near, halfway] = if rest < a.high * 0.8 {
+            [0.3, 0.5].map(|share| rest + (a.high - rest) * share)
         } else {
-            a.high * 0.5
+            [a.high * 0.5; 2]
         };
         let wh = watts * seconds / 3600.0;
-        if a.watts > limit || a.high - a.watts < LEAST {
+        if level > halfway || a.high - level < LEAST {
             let (_, meanwhile) = a.low.take().unwrap_or((now, 0.0));
             a.used += wh + meanwhile;
             a.worked = now.saturating_sub(a.since) as f64;
@@ -91,7 +96,8 @@ impl Finish {
         }
         let (since, meanwhile) = a.low.get_or_insert((now, 0.0));
         *meanwhile += wh;
-        if now.saturating_sub(*since) < STILL {
+        let still = if level <= near { STILL } else { HALFWAY };
+        if now.saturating_sub(*since) < still {
             return None;
         }
         let done = Done {
@@ -101,7 +107,7 @@ impl Finish {
             } else {
                 a.high
             },
-            after: a.watts,
+            after: level,
             seconds: a.worked,
             wh: a.used,
             sleep: a.sleep,
@@ -162,9 +168,30 @@ mod tests {
         let paused = [(300, 300.0), (45, 70.0), (300, 300.0)];
         assert_eq!(run(&mut finish, None, &paused), None);
         // A game loads the processor and then settles: far from its rest, it goes on.
-        let settled = [(60, 400.0), (900, 190.0)];
+        let settled = [(60, 400.0), (900, 250.0)];
         assert_eq!(run(&mut finish, Some(70.0), &settled), None);
         assert!(finish.is_armed());
+    }
+
+    #[test]
+    fn with_something_else_working_it_takes_longer_to_be_sure() {
+        // The development PC, with a video on, while the processor was at full work.
+        let mut finish = Finish::default();
+        let used = [(45, 205.0), (170, 131.0)];
+        assert_eq!(run(&mut finish, Some(67.0), &used), None);
+        let used = [(45, 205.0), (260, 131.0)];
+        assert!(run(&mut finish, Some(67.0), &used).is_some());
+    }
+
+    #[test]
+    fn a_pc_that_uses_a_lot_at_rest_also_ends() {
+        // Nothing in its history, and at rest it uses more than half of what it does at work.
+        let mut finish = Finish::default();
+        let work = [(60, 75.0), (300, 135.0), (200, 76.0)];
+        assert!(run(&mut finish, None, &work).is_some());
+        // Without having seen it at rest, a softer stretch says nothing.
+        let mut finish = Finish::default();
+        assert_eq!(run(&mut finish, None, &[(300, 135.0), (200, 110.0)]), None);
     }
 
     #[test]

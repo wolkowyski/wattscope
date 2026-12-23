@@ -23,8 +23,13 @@ Cuando la PC se va, la página lo dice.
 - Si nada mide el procesador, como en una PC vieja o con Windows 10, se estima por cuánto trabaja. Con su TDP, que se carga en Tu PC, el margen se achica.
 - Las mini PC y las todo en uno tienen su dibujo y sus rangos. El tipo de PC se detecta solo y se puede corregir en Tu PC.
 
+**PC en 3D**
+- **Se prende como una PC:** primero la placa, después el procesador, la memoria, la placa de video y los ventiladores uno por uno. Pasa al abrir la página y cuando la PC vuelve.
+- **Escritorio:** tus monitores al lado de la PC, con su nombre y los watts de ese momento en la pantalla, y el teclado y el mouse.
+- **Modelo del gabinete:** escribís el tuyo y el dibujo toma su forma. Reconoce unos 85, y el nombre queda en la ficha de la PC.
+
 **Funciones nuevas**
-- **«Avisame cuando termine»:** para un render o una compilación. Cuando el consumo baja y sigue bajo un minuto, avisa en Windows y en el celular con lo que tardó y lo que usó. Si querés, después suspende la PC.
+- **«Avisame cuando termine»:** para un render o una compilación. Cuando el consumo baja y se queda abajo, avisa en Windows y en el celular con lo que tardó y lo que usó. Si querés, después suspende la PC.
 - **Cuándo estuvo prendida:** cada día en una tira, con las suspensiones y los cortes de luz. Sale del registro de Windows, así que también muestra las semanas anteriores a instalar wattscope.
 - **Qué cambió:** cada período contra el anterior, en frases: si estuvo más tiempo prendida o si trabajó más, qué parte lo explica y cuál fue el día más alto.
 - **Resumen de la semana:** un aviso los lunes. Viene apagado, y se activa en Avisos.

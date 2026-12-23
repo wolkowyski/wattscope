@@ -78,7 +78,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `web/hello.js`, `web/guide.js`, `web/pocket.js` | La bienvenida; la guía de los primeros ajustes con el aviso de versión nueva; y lo que cambia en un celular |
 | `web/ledger.js` | Las cuentas del historial: qué suma cada período y cuánto costó. No toca la página, así que tiene sus propias pruebas |
 | `web/motion.js` | El reloj de las animaciones y el relieve del fondo |
-| `web/pc.js` | La PC en 3D: dónde va cada pieza y cómo se dibuja |
+| `web/pc.js`, `web/cases.js` | La PC en 3D: dónde va cada pieza y cómo se dibuja; y los modelos de gabinete que reconoce |
 | `web/pair.html`, `web/pair.js` | Lo que ve un celular hasta que muestra su clave |
 | `demo/` | La página sin wattscope detrás, para publicarla: unos minutos grabados y un historial de ejemplo |
 | `packaging/` | Los manifiestos de winget |
@@ -155,7 +155,7 @@ El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y
 - Un arranque sin un apagado antes es un corte de luz o un cuelgue. El evento 6008 dice hasta cuándo se la vio prendida.
 - Con el inicio rápido de Windows, apagar es hibernar. Para la PC es lo mismo, así que se muestra apagada.
 
-**Que terminó** se sabe por el consumo, sin preguntarle nada a ningún programa: baja a menos de un tercio del camino entre su reposo habitual y lo más alto que llegó, y se queda ahí un minuto. Si no se conoce el reposo, alcanza con la mitad. Una descarga casi no cambia el consumo, así que no se nota. Si se pidió que después se suspenda, espera un minuto más y solo lo hace si nadie tocó el teclado ni el mouse.
+**Que terminó** se sabe por el consumo, sin preguntarle nada a ningún programa: baja a menos de un tercio del camino entre su reposo habitual y lo más alto que llegó, y se queda ahí un minuto. Si hay otra cosa trabajando, como un video, alcanza con la mitad del camino durante tres minutos. Si nunca se la vio en reposo, cuenta la mitad de lo más alto. Una descarga casi no cambia el consumo, así que no se nota. Si se pidió que después se suspenda, espera un minuto más y solo lo hace si nadie tocó el teclado ni el mouse.
 
 **Respaldo.** Es un archivo de texto con el historial, las sesiones, los programas y la configuración, sin la clave del celular ni las de las otras PC: quien tenga el archivo no debe poder entrar con ellas. Al restaurar se revisa entero antes de tocar nada, y lo que había queda al lado con la terminación `.bak`. Borrar lo medido borra también esa copia.
 
@@ -237,6 +237,12 @@ Otras decisiones:
 - **La cámara que se acerca** usa la caja de la parte elegida para saber a qué distancia parar, y oscurece el resto.
 - **La foto y la tarjeta** se arman en un lienzo, con el mismo dibujo a más resolución. La tarjeta usa un segundo dibujo que existe solo mientras se copia, porque está en otra página. Sus watts son medidos; si falta alguno, se dice cómo conseguirlo.
 - **Sin WebGL 2,** o si lo haría con el procesador, no hay dibujo: los nombres y sus datos ocupan su lugar.
+
+**Encendido.** Al abrir la página y cuando la PC vuelve, las partes se prenden en el orden de una PC real: la placa, el procesador, la memoria, la placa de video y los ventiladores uno por uno, que al principio soplan más fuerte. Cada pieza sabe cuán prendida está, así que su luz, su halo y lo que ilumina alrededor suben juntos.
+
+**El modelo del gabinete** solo elige la forma del dibujo entre las cuatro que hay, y queda como nombre en la ficha. No cambia medidas ni pone ventiladores: esos datos no están comprobados modelo por modelo.
+
+**El escritorio** pone al lado los monitores que ve Windows, con su nombre y los watts de ese momento en la pantalla. Se suma aparte porque la cámara tiene que alejarse, y la PC se ve más chica.
 
 ### 4.7 Dos idiomas
 

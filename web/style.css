@@ -408,7 +408,7 @@ button.primary:disabled { background: var(--ink); color: var(--paper); }
 
 /* Without WebGL there is no drawing: the parts themselves fill its place. */
 .flat { height: auto; } .flat :is(#plan, #leaders, .relief) { display: none; }
-.flat + .block :is(.paint, #plan-apart, #plan-air, #plan-photo, .near, #plan-home) { display: none; }
+.flat + .block :is(.paint, #plan-apart, #plan-air, #plan-desk, #plan-photo, .near, #plan-home) { display: none; }
 .flat .builder-box { position: static; width: auto; border: 0; } .flat.building .tabs { display: none; }
 .flat .tabs { position: static; padding: var(--s4); gap: var(--s4); } .flat .column { flex: 1; width: auto; gap: var(--s2); justify-content: start; }
 
@@ -450,7 +450,7 @@ button.primary:disabled { background: var(--ink); color: var(--paper); }
 .scale i { grid-column: 1 / -1; height: .5rem; margin-bottom: 2px; background: linear-gradient(90deg in oklab, var(--cold), var(--warm), var(--glow)); }
 .scale p { grid-column: 1 / -1; }
 .moves { display: flex; flex-wrap: wrap; gap: var(--s2); align-content: center; max-width: 21rem; }
-.moves button { padding: .375rem var(--s2); } .moves .near { width: 2.25rem; font-size: var(--t-base); line-height: 1; } .moves > :is(#plan-build, #plan-apart, #plan-air, #plan-photo) { flex: 1 0 auto; }
+.moves button { padding: .375rem var(--s2); } .moves .near { width: 2.25rem; font-size: var(--t-base); line-height: 1; } .moves > :is(#plan-build, #plan-apart, #plan-air, #plan-desk, #plan-photo) { flex: 1 0 auto; }
 .moves button:disabled { opacity: .4; }
 .block .note { align-self: center; max-width: 62ch; }
 
@@ -1097,7 +1097,7 @@ footer .icon { width: 1.25rem; height: 1.25rem; color: var(--ink-2); }
   .block { grid-template-columns: 1fr; margin: 0; border-width: 1px 0; }
   .block > * + * { border-left: 0; }
   .block > :not(:first-child) { padding-top: 0; }
-  .moves { max-width: none; } .moves > :is(#plan-build, #plan-apart, #plan-air, #plan-photo) { flex: none; }
+  .moves { max-width: none; } .moves > :is(#plan-build, #plan-apart, #plan-air, #plan-desk, #plan-photo) { flex: none; }
   .panel { padding: var(--s3); }
   .split { grid-template-columns: 1fr; gap: var(--s4); }
   .drive { grid-template-columns: 4rem 1fr 3rem; }

@@ -66,7 +66,7 @@ function goAway(why, at) {
 function comeBack() {
   gone = null;
   renderAway();
-  if (pc3d && scene.layout) settle({ power: 1 }, 1500);
+  if (pc3d && scene.layout) turnOn();
 }
 addEventListener("online", () => gone && connect());
 addEventListener("offline", () => gone && renderAway());

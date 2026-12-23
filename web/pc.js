@@ -153,7 +153,30 @@ const Pc3d = (() => {
    * Returns the pieces, the free places, how many fans fit in each wall and whether the video card could be upright.
    */
   function layout(pc) {
-    return { laptop, mini: smallPc, aio: allInOne }[pc.form]?.(pc) ?? tower(pc);
+    const made = { laptop, mini: smallPc, aio: allInOne }[pc.form]?.(pc) ?? tower(pc);
+    return pc.desk ? withDesk(made, pc.desk) : made;
+  }
+  /** The monitors, the keyboard and the mouse beside the PC. `names`: the ones of the monitors, up to three. */
+  function withDesk(made, names) {
+    const { pieces, floor } = made, [[, , back], [W, , D]] = made.box, put = (key, solid, more = {}) => pieces.push({ key, solid, away: [0, 0, 0], base: STILL, ...more });
+    const wide = 560, high = 322, gap = 26, from = W + 90, count = Math.max(Math.min(names.length, 3), 1);
+    for (let i = 0; i < names.slice(0, 3).length; i++) {
+      const x = from + i * (wide + gap), y = floor + 128, z = back + 20;
+      const m = new Solid().look("#1b1e20", 0.5).box(x, y, z, wide, high, 16, 3).look("#0f1a26", 0.95).box(x + 6, y + 14, z + 16, wide - 12, high - 20, 1, 0.3);
+      m.look("#26292c", 0.55).box(x + wide / 2 - 22, floor + 8, z - 12, 44, 190, 11, 2).box(x + wide / 2 - 110, floor, z - 60, 220, 8, 170, 3);
+      put("monitor", m, { i, pin: [x + wide * 0.5, y + high - 30, z + 17] });
+      put("monitor", null, { i, live: true, label: { text: " ", at: [x + 40, y + high * 0.42, z + 17.6], w: wide - 80, h: 96, middle: true } });
+      put("monitor", null, { i, label: { text: names[i], at: [x + 40, y + 34, z + 17.6], w: wide - 80, h: 22, middle: true } });
+    }
+    const middle = from + (count * (wide + gap) - gap) / 2, kx = middle - 250, kz = Math.max(back + 230, D + 40);
+    put(null, new Solid().look("#17191b", 0.15).box(kx - 40, floor, kz - 24, 640, 2.4, 230, 1), { shell: true });
+    const keys = new Solid().look("#2a2e31", 0.5).box(kx, floor + 2.4, kz, 390, 15, 128, 4);
+    for (let r = 0; r < 5; r++) for (let k = 0; k < 15; k++) { if (r === 4 && k > 3 && k < 10) continue; keys.look(r === 4 ? "#3a3f43" : "#33383c", 0.3).box(kx + 10 + k * 24.8, floor + 17.4, kz + 9 + r * 22.4, 21.6, 7, 19.4, 2); }
+    keys.box(kx + 10 + 4 * 24.8, floor + 17.4, kz + 9 + 4 * 22.4, 6 * 24.8 - 3.2, 7, 19.4, 2);
+    put(null, keys, { shell: true });
+    put(null, new Solid().look("#2a2e31", 0.5).box(kx + 450, floor + 2.4, kz + 14, 62, 32, 108, 14).look("#101214", 0.4).box(kx + 478, floor + 34.6, kz + 26, 6, 3, 18, 1), { shell: true });
+    const right = Math.max(from + count * (wide + gap) - gap, kx + 600), front = kz + 206;
+    return { ...made, box: [made.box[0], [right, Math.max(made.box[1][1], floor + 128 + high), Math.max(D, front)]], middle: [(made.box[0][0] + right) / 2, made.middle[1], made.middle[2]], home: [0.16, made.home[1]] };
   }
   /** Where each core goes on a chip of `w` by `h`, as `[x, y, w, h]`: four of the efficient ones take the place of a fast one. */
   function tiles(cores, w, h) {
@@ -282,7 +305,7 @@ const Pc3d = (() => {
       put("cpu", t, [-20, 40, 215], { pin: [cx - 6, cy + 34, 156.5] });
     }
 
-    const lamps = pieces.filter((p) => p.mesh === "halo").map((p) => ({ at: through(p.base, [0, 0, 24]), hue: p.hue, away: p.away, colour: p.colour }));
+    const lamps = pieces.filter((p) => p.mesh === "halo").map((p) => ({ at: through(p.base, [0, 0, 24]), hue: p.hue, away: p.away, colour: p.colour, of: p }));
     if (pc.water) lamps.push({ at: [cx, cy, 92], hue: 0.1, away: PUMP_AWAY });
     if (pc.strips) lamps.unshift({ at: [W * 0.5, H - 30, D - 24], hue: 0.3, away: [0, 0, 0] }); // the first one always counts
     return { pieces, free, room, missing, lamps, vents, stands, grilles: { front: dual ? [W / 2, 0, 140] : [W, H / 2, D / 2], rear: [0, top - 230, 74] }, box: [[0, -14, back], [W, H, D]], floor: -14, home: dual ? [0.5, 0.24] : [-0.38, 0.2], middle: [W / 2, H / 2 - 8, dual ? 40 : D / 2], sides: dual ? [["board", "disks", "psu", "gpu"], ["cpu", "ram", "fans"]] : [["board", "cpu", "gpu", "psu"], ["ram", "fans", "disks"]] };
@@ -716,7 +739,7 @@ void main() { vec4 w = model * vec4(p, 1); at = w.xyz; own = p; normal = mat3(mo
 precision highp float; precision highp sampler2DShadow;
 in vec3 at, normal, own; in vec4 tone, shade; in float led; out vec4 color;
 const int GLASS = 1, HALO = 2, LABEL = 3, FLOOR = 4, GLOW = 5;
-uniform vec3 eye, dye; uniform float time, alpha, hue0, dim, level; uniform int mode, lights, lampCount;
+uniform vec3 eye, dye; uniform float time, alpha, hue0, dim, level, power; uniform int mode, lights, lampCount;
 uniform vec4 heat, pick; uniform sampler2DShadow map; uniform sampler2D text; uniform vec4 lamps[8]; uniform vec3 dyes[8]; uniform vec2 ground;
 vec3 rainbow(float h) { return clamp(abs(fract(h + vec3(0, 2. / 3., 1. / 3.)) * 6. - 3.) - 1., 0., 1.); }
 float hash(vec3 p) { p = fract(p * .3183 + vec3(.71, .113, .419)) * 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -736,7 +759,7 @@ vec3 painted(vec3 c, vec3 n, vec3 v) {
   vec3 shell = vec3(.42, .5, .55) * (.008 + lum * .13 + edge * .16);
   return mix(part, shell, clamp(-level, 0., 1.));
 }
-vec3 lamp(float h) { return lights == 2 ? pow(mix(vec3(1), rainbow(h - time * .07), .92), vec3(1.6)) : lights == 1 ? dye : vec3(0); }
+vec3 lamp(float h) { return power * (lights == 2 ? pow(mix(vec3(1), rainbow(h - time * .07), .92), vec3(1.6)) : lights == 1 ? dye : vec3(0)); }
 float shadow(vec3 n, vec3 l) { vec3 s = shade.xyz / shade.w * .5 + .5; s.z -= .0016 + .003 * (1. - max(dot(n, l), 0.)); float v = 0.; for (int i = 0; i < 9; i++) v += texture(map, s + vec3(vec2(i % 3 - 1, i / 3 - 1) / 1400., 0)); return v / 9.; }
 void main() {
   vec3 l = normalize(vec3(.45, .8, .75));
@@ -760,7 +783,7 @@ void main() {
   c += glint * (pow(max(dot(n, h), 0.), power) * lit * mix(.6, 3.2, gloss) + pow(max(dot(n, normalize(l2 + v)), 0.), power * .5) * .5) + rim * vec3(.12, .125, .13) * (.4 + gloss);
   vec3 spill = vec3(0); if (lights > 0) for (int i = 0; i < lampCount; i++) spill += lampAt(i, n, 2400.);
   if (lights < 3) c += spill * (base + .03);
-  if (led > .5) c = lights == 1 || lights == 2 ? lamp(led - 1. + hue0) * 1.7 + .12 : base * .5;
+  if (led > .5) c = lights == 1 || lights == 2 ? mix(base * .5, lamp(led - 1. + hue0) * 1.7 + .12, power) : base * .5;
   if (heat.a > 0.) c = mix(c, painted(c, n, v), heat.a);
   if (lights == 3) c += spill * (base + .06) * .8; // what the hot parts leave on the ones beside them
   c += pick.rgb * (pow(1. - max(dot(n, v), 0.), 1.6) * 1.1 + .1) * pick.a;
@@ -848,15 +871,23 @@ void main() {
       [[3, 0], [3, 12], [4, 24], [2, 40]].forEach(([size, from], k) => { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, size, gl.FLOAT, false, 48, from); });
       return { vao, buffer, count: v.length / 12 };
     }
+    /** Writes another text on a piece that has one, like the screen of a monitor. */
+    function write(p, words) {
+      if (!p.drawn || p.label.text === words) return;
+      p.label.text = words;
+      gl.deleteTexture(p.drawn.texture);
+      p.drawn.texture = written(p.label);
+    }
     /** A text as a texture, as big as its place on the part allows. */
-    function written({ text: words, w, h }) {
+    function written({ text: words, w, h, middle = false }) {
       const paper = document.createElement("canvas"), pen = paper.getContext("2d");
       [paper.width, paper.height] = [Math.round(w * 4), Math.round(h * 4)];
       const font = (px) => { pen.font = `600 ${px}px Bahnschrift, "DIN Alternate", system-ui, sans-serif`; };
       font(paper.height * 0.8);
       font(Math.min(paper.height * 0.8, paper.height * 0.8 * paper.width / pen.measureText(words).width));
       pen.textBaseline = "middle";
-      pen.fillText(words, 0, paper.height * 0.54);
+      pen.textAlign = middle ? "center" : "left";
+      pen.fillText(words, middle ? paper.width / 2 : 0, paper.height * 0.54);
       const texture = gl.createTexture();
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -923,6 +954,7 @@ void main() {
     /**
      * `look`: `{ yaw, pitch, zoom, apart, area: [left, top, right, bottom], lights, dye, time, hot, tint, open, air, focus }`, with the area in fractions of the canvas.
      * `lights`: 0 none, 1 the colour `dye`, 2 all of them, 3 each part shines with the colour of its figure, `heat`: `[r, g, b, how much, height]`.
+     * `power`: how much a piece is on, from 0 to 1, without which all of them are.
      * `air`: `{ alpha, gone, heats, tones }`. `table`: how much of the lights shows on it, 0 where it is as light as paper. `focus`: `{ key, near }`, the part that the camera is going to and how much of the way it has gone.
      * Without `quality`, 1, it draws with all the detail of the screen.
      */
@@ -987,8 +1019,9 @@ void main() {
       gl.uniform2f(u("ground"), scene.middle[0], scene.middle[2]);
       // Eight lamps light the rest well enough: with more fans, one for every few.
       const every = Math.ceil(scene.lamps.length / 8), scaled = look.lights === 3 ? glows(open) : [];
+      const powerOf = (p) => look.power && p ? look.power(p) : 1, dimmed = (colour, k) => k === 1 ? colour : colour.map((v) => v * k);
       const lit = look.lights === 3 ? scaled.map(({ at, level, colour }) => [at, colour.map((v) => v * level * 1.6)])
-        : scene.lamps.filter((_, i) => i % every === 0).map((lamp) => [add(lamp.at, lamp.away, open), lamp.colour ? linear(lamp.colour) : look.lights === 1 ? linear(look.dye) : rainbow(lamp.hue - look.time * 0.07)]);
+        : scene.lamps.filter((_, i) => i % every === 0).map((lamp) => [add(lamp.at, lamp.away, open), dimmed(lamp.colour ? linear(lamp.colour) : look.lights === 1 ? linear(look.dye) : rainbow(lamp.hue - look.time * 0.07), powerOf(lamp.of))]);
       gl.uniform1i(u("lampCount"), lit.length);
       if (lit.length) {
         gl.uniform4fv(u("lamps[0]"), lit.flatMap(([at]) => [...at, 0]));
@@ -1005,6 +1038,7 @@ void main() {
         gl.uniform1f(u("level"), p.heat[4]);
         gl.uniform4f(u("pick"), ...tint, Number(look.hot?.(p) ?? 0) * (look.open ? 0.4 : 1));
         gl.uniform1f(u("dim"), p.key === chosen ? 0 : approach * 0.72);
+        gl.uniform1f(u("power"), powerOf(p));
         const m = place(p, apart);
         send(main, p.drawn, m);
         if (p.mesh === "frame") { gl.uniform1f(u("hue0"), p.hue); lightUp(p); send(main, meshes.ring, m); lightUp({}); gl.uniform1f(u("hue0"), 0); }
@@ -1026,7 +1060,7 @@ void main() {
         for (const { at, reach, level, colour } of scaled) { mode(5, 0.34 * level * (1 - approach)); gl.uniform3fv(u("dye"), colour); send(main, meshes.glow, basis(right.map((v) => v * reach * 1.7), up.map((v) => v * reach * 1.7), out, at)); }
         gl.enable(gl.DEPTH_TEST);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      } else if (look.lights && approach < 0.5) { mode(2); gl.blendFunc(gl.ONE, gl.ONE); for (const p of scene.pieces) if (p.mesh === "halo") { gl.uniform1f(u("hue0"), p.hue); lightUp(p); send(main, p.drawn, place(p, apart)); } lightUp({}); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(u("hue0"), 0); }
+      } else if (look.lights && approach < 0.5) { mode(2); gl.blendFunc(gl.ONE, gl.ONE); for (const p of scene.pieces) if (p.mesh === "halo") { gl.uniform1f(u("hue0"), p.hue); gl.uniform1f(u("power"), powerOf(p)); lightUp(p); send(main, p.drawn, place(p, apart)); } lightUp({}); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(u("hue0"), 0); }
       if (open < 0.98 && !look.open) { mode(1, 0.035 * (1 - open)); for (const p of scene.pieces) if (clear(p)) send(main, p.drawn, place(p, apart)); }
       if (look.air && open < 0.5) {
         air ??= prepareAir();
@@ -1068,7 +1102,7 @@ void main() {
     }
     canvas.addEventListener("webglcontextlost", (e) => e.preventDefault()); // the driver restarted
     canvas.addEventListener("webglcontextrestored", () => { prepare(); api.onback?.(); });
-    const api = { build, draw, project, ray, hit, extent, eye: () => eye, onback: null };
+    const api = { build, write, draw, project, ray, hit, extent, eye: () => eye, onback: null };
     return api;
   }
   /** How far along the way a box begins, or null if it is not there. */
