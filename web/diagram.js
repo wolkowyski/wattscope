@@ -2,7 +2,7 @@
 // One strand per part leaves the supply, side by side, and each one turns towards its part.
 // Thicker and faster means more power; the square root keeps a 2 W RAM visible next to a 350 W GPU.
 const SVG = "http://www.w3.org/2000/svg";
-const STRAND_GAP = 3, TIP = 9;
+const STRAND_GAP = 3, TIP = 9, BUNDLE = 48;
 const narrow = matchMedia("(max-width: 860px)"); // the diagram turns vertical
 const cables = new Map();
 let wiring = null; // what drawCables has to draw: { feed, parts }
@@ -23,9 +23,9 @@ function cable(key) {
   }
   return c;
 }
-/** `line` is the path without its arrowhead, whose point is at `x`, `y`. `way`: where it points, 1 for down and -1 for up. */
-function layCable(key, part, line, x, y, way = 0) {
-  const c = cable(key), w = cableWidth(part), h = w / 2 + 3.5;
+/** `w`: how thick. `line` is the path without its arrowhead, whose point is at `x`, `y`. `way`: where it points, 1 for down and -1 for up. */
+function layCable(key, part, w, line, x, y, way = 0) {
+  const c = cable(key), h = w / 2 + 3.5;
   c.kind = part.kind;
   c.speed = 6 + Math.sqrt(Math.max(part.watts ?? 0, 0)) * 3;
   c.group.dataset.kind = part.kind;
@@ -68,8 +68,9 @@ function drawCables() {
   if (!wiring) return;
   const { feed, parts } = wiring, vertical = narrow.matches, origin = rectOf($("diagram"));
   $("cables").setAttribute("viewBox", `0 0 ${origin.w} ${origin.h}`);
-  const widths = parts.map(cableWidth);
-  const total = widths.reduce((a, b) => a + b, 0) + STRAND_GAP * (parts.length - 1);
+  // With several cards at full work, all of them get thinner to fit in the same bundle.
+  const wide = parts.map(cableWidth), sum = (list) => list.reduce((a, b) => a + b, 0), thin = Math.min(1, BUNDLE / sum(wide)), widths = wide.map((w) => w * thin);
+  const total = sum(widths) + STRAND_GAP * (parts.length - 1);
   $("out-run").style.setProperty("--run", `${Math.max(40, Math.ceil(total / 8) * 8 + 8) / 16}rem`); // in steps, to keep it still
 
   const box = (node) => {
@@ -80,12 +81,12 @@ function drawCables() {
   const spine = (outlet.l + outlet.r) / 2;
   // Where the bundle leaves the supply: its middle, across the direction of travel.
   const middle = vertical ? Math.max(spine, psu.l + total / 2 + 8) : (run.t + run.b) / 2;
-  if (vertical) layCable("feed", feed, `M${spine} ${outlet.b + 2}V${psu.t - TIP}`, spine, psu.t, 1);
-  else layCable("feed", feed, `M${outlet.r + 2} ${middle}H${psu.l - TIP}`, psu.l, middle);
+  if (vertical) layCable("feed", feed, cableWidth(feed), `M${spine} ${outlet.b + 2}V${psu.t - TIP}`, spine, psu.t, 1);
+  else layCable("feed", feed, cableWidth(feed), `M${outlet.r + 2} ${middle}H${psu.l - TIP}`, psu.l, middle);
 
   // The monitor hangs from the outlet too, and not from the supply. On a narrow window its figure is enough.
   const { screen } = wiring;
-  if (screen && !vertical) { const end = box($("screen-box")).b + 6; layCable("screen", screen, `M${spine} ${outlet.t - 2}V${end + TIP}`, spine, end, -1); }
+  if (screen && !vertical) { const end = box($("screen-box")).b + 6; layCable("screen", screen, cableWidth(screen), `M${spine} ${outlet.t - 2}V${end + TIP}`, spine, end, -1); }
 
   // Going down, the first part takes the outer strand on the right, so none cross.
   let edge = vertical ? middle + total / 2 : middle - total / 2;
@@ -96,12 +97,15 @@ function drawCables() {
     return { part, at, w: widths[i], x: sign.l - 6, y: (sign.t + sign.b) / 2 };
   });
   // The outer strands turn first, so neighbours do not touch where they run steep.
-  const turn = (list) => list.reduce((from, k) => (k.from = from, from + k.w + STRAND_GAP), run.r);
+  const turn = (list) => {
+    const room = (Math.min(...list.map((k) => k.x)) - TIP - run.r) / 2, near = Math.min(1, room / sum(list.map((k) => k.w + STRAND_GAP)));
+    list.reduce((from, k) => (k.from = from, from + (k.w + STRAND_GAP) * near), run.r);
+  };
   turn(strands.filter((k) => k.y < k.at));
   turn(strands.filter((k) => k.y >= k.at).reverse());
-  for (const { part, at, x, y, from } of strands) {
+  for (const { part, at, w, x, y, from } of strands) {
     const end = x - TIP, bend = (end - from) / 2;
-    layCable(part.key, part, vertical
+    layCable(part.key, part, w, vertical
       ? `M${at} ${psu.b}V${y - 10}Q${at} ${y} ${at + 10} ${y}H${end}`
       : `M${psu.r} ${at}H${from}C${from + bend} ${at} ${from + bend} ${y} ${end} ${y}`, x, y);
   }
@@ -129,7 +133,7 @@ function grouped(names) {
   return [...count].map(([n, c]) => c > 1 ? `${n} x${c}` : n).join(", ");
 }
 /** Names as people say them: without the legal ones or what the figures already tell. */
-const plainCpu = (name) => name?.replace(/\((R|TM)\)/gi, "").replace(/\s+(CPU\b.*|@.*|\d+-Core.*|(with|w\/) Radeon.*)$/i, "").replace(/\s+/g, " ").trim();
+const plainCpu = (name) => name?.replace(/\((R|TM)\)/gi, "").replace(/^\d+th Gen /i, "").replace(/\s+(CPU\b.*|@.*|\d+-Core.*|(with|w\/) Radeon.*)$/i, "").replace(/\s+/g, " ").trim();
 const plainBoard = (name) => name?.replace(/^ASUSTeK COMPUTER INC\.?/i, "ASUS").replace(/^Micro-Star International Co\.,? ?Ltd\.?/i, "MSI").replace(/\s*\b(Technology|Co\.,? ?Ltd\.?|Inc\.?|Corporation|Corp\.?)(?=\s|,|$)/gi, "").trim();
 
 /** One entry per cable of the tree: the figure, where it comes from in a few words (`origin`) and in full (`note`). */

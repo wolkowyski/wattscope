@@ -248,7 +248,7 @@ button.primary:disabled { background: var(--ink); color: var(--paper); }
 .fig { font-weight: 300; font-stretch: semi-condensed; line-height: 1; letter-spacing: -0.02em; white-space: nowrap; }
 .fig { font-size: var(--t-xl); transition: font-size .3s ease-out; }
 [data-hero="outlet"] #ac-fig, [data-hero="parts"] #dc-fig { font-size: var(--t-xxl); }
-.fig.range { font-size: 1.5rem; font-weight: 400; letter-spacing: -0.01em; }
+.fig.range { font-size: 1.5rem; font-weight: 400; letter-spacing: -0.01em; white-space: normal; text-wrap: balance; line-height: 1.1; }
 .unmeasured { align-self: end; padding: 0 var(--s2); color: var(--ink-2); font-size: var(--t-md); }
 .fig .u { font-size: .45em; font-weight: 400; margin-left: .15em; letter-spacing: 0; }
 

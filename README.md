@@ -94,7 +94,7 @@ En **Tu PC** elegís cuáles querés: temperatura alta, PC prendida sin que nadi
 
 ## Desde el celular
 
-En **Tu PC**, *En tu celular* activa el acceso desde el teléfono, que viene apagado. Se escanea un código y aparece una vista pensada para la mano: primero los watts, el costo y las temperaturas, y los dibujos cuando los tocás. Usa alrededor de 1 MB por hora. Desde ahí se mira y nada más, salvo que permitas que empiece, termine y nombre sesiones.
+En **Tu PC**, *En tu celular* activa el acceso desde el teléfono, que viene apagado. Se escanea un código y aparece una vista pensada para la mano: primero los watts, el costo y las temperaturas, y los dibujos cuando los tocás. Usa alrededor de 1 MB por hora. Desde ahí se mira y nada más, salvo que permitas que empiece, termine y nombre sesiones. Si la PC se apaga, se suspende o se corta la luz, el celular lo dice y muestra a qué hora fue, en vez de quedarse con el último número.
 
 ![La página en un celular: las cifras grandes primero, y la PC en 3D al abrirla](docs/img/phone.png)
 
@@ -214,7 +214,7 @@ La lista de fuentes sale de la [exportación oficial de 80 PLUS](https://www.cle
 
 `node demo/build.mjs target/demo` arma la misma página con unos minutos grabados en la PC de desarrollo y un historial de ejemplo, sin nada detrás: cualquier servidor de archivos la muestra. El workflow *Demo* la publica en GitHub Pages.
 
-`packaging/winget.ps1 -Version 0.10.0` escribe y valida los manifiestos de winget de una versión ya publicada.
+`packaging/winget.ps1 -Version 0.11.0` escribe y valida los manifiestos de winget de una versión ya publicada.
 
 Al subir una etiqueta `v*`, GitHub compila el ejecutable, comprueba que arranque y publica la versión con lo que dice de ella `CHANGELOG.md`.
 

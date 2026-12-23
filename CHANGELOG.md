@@ -17,6 +17,7 @@ Cuando la PC se va, la página lo dice.
 - Las placas de video de 1 GB aparecen. Antes hacían falta 1,5 GB.
 - En las notebooks Intel con el controlador RAID, los NVMe ya no figuran como SSD SATA.
 - La memoria eMMC de las notebooks chicas y las tarjetas SD se llaman por su nombre. Antes decían USB.
+- Con tres placas de video o más de 1.000 W, los cables y las cifras del diagrama ya no se pisan.
 - El informe técnico cuenta más del equipo, para poder ajustar lo que falte.
 
 ## 0.10.0

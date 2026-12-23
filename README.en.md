@@ -81,7 +81,7 @@ In **Your PC** you choose the ones you want: high temperature, PC left on with n
 
 ## On your phone
 
-In **Your PC**, *On your phone* turns on the access from a phone, which is off by default. Scan a code and you get a view made for the hand: first the watts, the cost and the temperatures, and the drawings when you open them. It uses around 1 MB per hour. From there you can only look, unless you let it begin, finish and name sessions.
+In **Your PC**, *On your phone* turns on the access from a phone, which is off by default. Scan a code and you get a view made for the hand: first the watts, the cost and the temperatures, and the drawings when you open them. It uses around 1 MB per hour. From there you can only look, unless you let it begin, finish and name sessions. If the PC turns off, goes to sleep or loses its power, the phone says so and when it was, instead of staying with the last figure.
 
 - **At home:** the phone has to be on the same wifi. The data is not encrypted: somebody who is already in your network could see it. The firewall of Windows blocks new programs, sometimes without a word: if that happens, the page says so and has a button to give it permission. It is the only thing that asks for administrator rights, once, and the permission is only for wattscope and for your network.
 - **Away from home:** with [Tailscale](https://tailscale.com/download) on the PC and the phone, signed in to the same account. It is a service of another company, free for personal use, that joins them in a private, encrypted network. No ports to open, and the PC is not published on the internet.

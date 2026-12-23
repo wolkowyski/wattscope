@@ -215,7 +215,7 @@ const Pc3d = (() => {
     }
     const pulled = dual ? [-345, 44, 40] : mini ? [120, 40, 120] : [-50, -8, 210];
     put("psu", supply, pulled, { pin: dual ? [p[0] + 130, p[1] + 128, -14] : mini ? [p[0] + 112, p[1] + 52, p[2] + 104.4] : [p[0] + 128, p[1] + 62, 174] });
-    if (pc.psu) put("psu", null, pulled, { label: { text: pc.psu, at: [p[0] + (mini ? 8 : 12), p[1] + (mini ? 6 : 12), p[2] + p[5] + (face ? 1 : 0.4)], w: mini ? 48 : 78, h: mini ? 15 : 24 } });
+    if (pc.psu) put("psu", null, pulled, { label: { text: pc.psu, at: [p[0] + (mini ? 8 : 43), p[1] + (mini ? 6 : 12), p[2] + p[5] + (face ? 1 : 0.4)], w: mini ? 48 : 78, h: mini ? 15 : 24 } });
 
     drives(put, pc, top, [W, H, D]);
 
