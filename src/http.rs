@@ -13,6 +13,7 @@ use crate::collector::{Hub, Visitor};
 use crate::diagnose;
 use crate::firewall;
 use crate::history::Energy;
+use crate::hwinfo_icon;
 use crate::json;
 use crate::psu;
 use crate::session::Sessions;
@@ -298,6 +299,10 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
         ("POST", "/phone/allow") => match firewall::ask(port + crate::PHONES) {
             Ok(()) => respond(&mut stream, "200 OK", TEXT, ""),
             Err(e) => respond(&mut stream, "409 Conflict", TEXT, &e),
+        },
+        ("GET", path) if path.starts_with("/hwinfo.ico") => match hwinfo_icon::read() {
+            Some(icon) => respond_with(&mut stream, "200 OK", "image/x-icon", "", &icon),
+            None => respond(&mut stream, "404 Not Found", TEXT, ""),
         },
         ("GET", "/psus") => respond(&mut stream, "200 OK", TEXT, psu::LIST),
         ("GET", "/diagnose") => respond(&mut stream, "200 OK", TEXT, &diagnose::report()),

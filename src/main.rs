@@ -19,6 +19,7 @@ mod estimate;
 mod firewall;
 mod history;
 mod http;
+mod hwinfo_icon;
 mod inventory;
 mod json;
 mod lang;

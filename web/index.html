@@ -40,6 +40,9 @@
   <symbol id="i-look" viewBox="0 0 48 48"><path d="M6 36c8-2 9-16 18-16s10 10 18 8M6 26c6-1 8-14 18-14 8 0 10 7 18 6M12 42c5-3 6-12 12-12 5 0 6 6 12 6"/></symbol>
   <symbol id="i-help" viewBox="0 0 48 48"><circle cx="24" cy="24" r="19"/><path d="M18 19c0-8 12-8 12-1 0 5-6 5-6 11M24 36h.01"/></symbol>
   <symbol id="i-monitor" viewBox="0 0 48 48"><rect x="4" y="7" width="40" height="26" rx="3"/><path d="M24 33v8M14 41h20"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 48 48"><path d="M8 38a20 20 0 1 1 32 0M24 27l8-11M10 26h3M24 12v3M35 26h3"/><circle cx="24" cy="28" r="2.5"/></symbol>
+  <symbol id="i-about" viewBox="0 0 48 48"><path d="M7 20c6-9 11-7 17-2s11 6 17-3M7 34c6-9 11-7 17-2s11 6 17-3"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 48 48"><rect x="13" y="4" width="22" height="40" rx="4"/><path d="M21 38h6"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 48 48"><path d="M14 37a9 9 0 0 1-1-18 12 12 0 0 1 23-1 9.5 9.5 0 0 1-1 19z"/></symbol>
 </svg>
 <canvas class="ground" id="ground" aria-hidden="true"></canvas>
@@ -107,37 +110,62 @@
           <p data-en="wattscope measures what each part of your PC uses and turns it into money. It needs no account, everything stays on this PC, and what cannot be measured is told as it is.">wattscope mide lo que usa cada parte de tu PC y lo pasa a plata. No pide cuenta, todo queda en esta PC, y lo que no se puede medir lo dice.</p>
           <p class="save"><a class="button primary" href="#hello-cpu" id="hello-go" data-en="Take the tour">Hacer el recorrido</a> <a class="button plain-link" href="#ahora" data-en-href="#now" data-en="Go straight to the figures">Ir directo a los datos</a></p>
         </section>
-        <section class="stop" id="hello-cpu" data-look="cpu" aria-labelledby="hello-cpu-title">
-          <h3 id="hello-cpu-title" data-en="Windows measures the processor">El procesador lo mide Windows</h3>
-          <p data-en="Windows 11 has an energy meter, <b>Windows Energy Meter</b>, that reads the counter that the processor itself keeps inside. It gives the watts of all of it and of each core, without administrator permissions.">Windows 11 trae un medidor de energía, <b>Windows Energy Meter</b>, que lee el contador que el propio procesador lleva adentro. Da los watts del total y de cada núcleo, sin permisos de administrador.</p>
-          <p class="hello-live" data-live="cpu"></p>
+        <section style="--c: var(--cpu)" class="stop" id="hello-cpu" data-look="cpu" aria-labelledby="hello-cpu-title">
+          <span class="stop-node"><svg class="icon" aria-hidden="true"><use href="#i-cpu"/></svg></span>
+          <div class="stop-card">
+            <div class="stop-head"><h3 id="hello-cpu-title" data-en="Windows measures the processor">El procesador lo mide Windows</h3><p class="stop-from">Windows Energy Meter</p></div>
+            <div class="stop-body">
+              <p data-en="Windows 11 has an energy meter, <b>Windows Energy Meter</b>, that reads the counter that the processor itself keeps inside. It gives the watts of all of it and of each core, without administrator permissions.">Windows 11 trae un medidor de energía, <b>Windows Energy Meter</b>, que lee el contador que el propio procesador lleva adentro. Da los watts del total y de cada núcleo, sin permisos de administrador.</p>
+            </div>
+            <div class="stop-live" data-live="cpu"><b></b><span></span></div>
+          </div>
         </section>
-        <section class="stop" id="hello-gpu" data-look="gpu0" aria-labelledby="hello-gpu-title">
-          <h3 id="hello-gpu-title" data-en="Its driver measures the video card">La placa de video la mide su driver</h3>
-          <p data-en="If it is an NVIDIA one, wattscope asks <b>NVML</b>, which comes with the driver, and if it is an AMD one, <b>ADL</b>. With the rest it is estimated: the share of its limit that Windows reports, times the limit that you fill in.">Si es NVIDIA, wattscope le pregunta a <b>NVML</b>, que viene con el driver, y si es AMD, a <b>ADL</b>. Con el resto se estima: el porcentaje de su límite que informa Windows, por el límite que cargás vos.</p>
-          <p class="hello-live" data-live="gpu"></p>
+        <section style="--c: var(--gpu)" class="stop" id="hello-gpu" data-look="gpu0" aria-labelledby="hello-gpu-title">
+          <span class="stop-node"><svg class="icon" aria-hidden="true"><use href="#i-gpu"/></svg></span>
+          <div class="stop-card">
+            <div class="stop-head"><h3 id="hello-gpu-title" data-en="Its driver measures the video card">La placa de video la mide su driver</h3><p class="stop-from" data-en="NVML or ADL">NVML o ADL</p></div>
+            <div class="stop-body">
+              <p data-en="If it is an NVIDIA one, wattscope asks <b>NVML</b>, which comes with the driver, and if it is an AMD one, <b>ADL</b>. With the rest it is estimated: the share of its limit that Windows reports, times the limit that you fill in.">Si es NVIDIA, wattscope le pregunta a <b>NVML</b>, que viene con el driver, y si es AMD, a <b>ADL</b>. Con el resto se estima: el porcentaje de su límite que informa Windows, por el límite que cargás vos.</p>
+            </div>
+            <div class="stop-live" data-live="gpu"><b></b><span></span></div>
+          </div>
         </section>
-        <section class="stop" id="hello-more" data-look="apart" aria-labelledby="hello-more-title">
-          <h3 id="hello-more-title" data-en="HWiNFO sees what Windows does not">HWiNFO ve lo que Windows no</h3>
-          <p data-en="The watts of DDR5 memory, the temperatures of the processor, the disks and the motherboard, and how fast the fans and the pump spin. It is another program, free for personal use, and here below is how to set it up. Without it wattscope works all the same, with fewer figures.">Los watts de la memoria DDR5, las temperaturas del procesador, de los discos y de la placa madre, y a cuánto giran los ventiladores y la bomba. Es otro programa, gratis para uso personal, y más abajo está cómo ponerlo. Sin él, wattscope anda igual, con menos datos.</p>
-          <p class="hello-live" data-live="hwinfo"></p>
+        <section style="--c: var(--ram)" class="stop" id="hello-more" data-look="apart" aria-labelledby="hello-more-title">
+          <span class="stop-node"><svg class="icon" aria-hidden="true"><use href="#i-gauge"/></svg><img class="hwinfo-logo" alt="" hidden></span>
+          <div class="stop-card">
+            <div class="stop-head"><h3 id="hello-more-title" data-en="HWiNFO sees what Windows does not">HWiNFO ve lo que Windows no</h3><p class="stop-from" data-en="HWiNFO, optional">HWiNFO, opcional</p></div>
+            <div class="stop-body">
+              <p data-en="The watts of DDR5 memory, the temperatures of the processor, the disks and the motherboard, and how fast the fans and the pump spin. It is another program, free for personal use, and here below is how to set it up. Without it wattscope works all the same, with fewer figures.">Los watts de la memoria DDR5, las temperaturas del procesador, de los discos y de la placa madre, y a cuánto giran los ventiladores y la bomba. Es otro programa, gratis para uso personal, y más abajo está cómo ponerlo. Sin él, wattscope anda igual, con menos datos.</p>
+            </div>
+            <div class="stop-live" data-live="hwinfo"><b></b><span></span></div>
+          </div>
         </section>
-        <section class="stop" id="hello-rest" data-look="apart" aria-labelledby="hello-rest-title">
-          <h3 id="hello-rest-title" data-en="What nobody measures is estimated, and it shows">Lo que nadie mide se estima, y se nota</h3>
-          <p data-en="Disks, fans and motherboards have no meter. They are worked out with published figures and always come with their margin, after a ≈. Each kind of figure has its line, on every drawing:">Los discos, los ventiladores y la placa madre no tienen medidor. Se calculan con datos publicados y siempre van con su margen, después de un ≈. Cada tipo de dato tiene su línea, en todos los dibujos:</p>
-          <ul class="key"><li><i></i><span data-en="Measured">Medido</span></li><li><i class="est"></i><span data-en="Estimated">Estimado</span></li><li><i class="none"></i><span data-en="No sensor">Sin sensor</span></li></ul>
-          <p class="hello-live" data-live="rest"></p>
+        <section style="--c: var(--others)" class="stop" id="hello-rest" data-look="apart" aria-labelledby="hello-rest-title">
+          <span class="stop-node"><svg class="icon" aria-hidden="true"><use href="#i-about"/></svg></span>
+          <div class="stop-card">
+            <div class="stop-head"><h3 id="hello-rest-title" data-en="What nobody measures is estimated, and it shows">Lo que nadie mide se estima, y se nota</h3><p class="stop-from" data-en="Published data">Datos publicados</p></div>
+            <div class="stop-body">
+              <p data-en="Disks, fans and motherboards have no meter. They are worked out with published figures and always come with their margin, after a ≈. Each kind of figure has its line, on every drawing:">Los discos, los ventiladores y la placa madre no tienen medidor. Se calculan con datos publicados y siempre van con su margen, después de un ≈. Cada tipo de dato tiene su línea, en todos los dibujos:</p>
+              <ul class="key"><li><i></i><span data-en="Measured">Medido</span></li><li><i class="est"></i><span data-en="Estimated">Estimado</span></li><li><i class="none"></i><span data-en="No sensor">Sin sensor</span></li></ul>
+            </div>
+            <div class="stop-live" data-live="rest"><b></b><span></span></div>
+          </div>
         </section>
-        <section class="stop" id="hello-psu" data-look="psu" aria-labelledby="hello-psu-title">
-          <h3 id="hello-psu-title" data-en="And the supply keeps a part for itself">Y la fuente se queda con una parte</h3>
-          <p data-en="Between the outlet and the parts, the power supply loses energy as heat. With its model it is known how much, because the 80 PLUS laboratory already measured it. If you have a Shelly or Tasmota smart plug, the total stops being an estimate.">Entre el enchufe y las partes, la fuente pierde energía en calor. Con su modelo se sabe cuánta, porque el laboratorio de 80 PLUS ya la midió. Si tenés un enchufe inteligente Shelly o Tasmota, el total deja de ser una estimación.</p>
-          <p class="hello-live" data-live="outlet"></p>
+        <section style="--c: var(--others)" class="stop" id="hello-psu" data-look="psu" aria-labelledby="hello-psu-title">
+          <span class="stop-node"><svg class="icon" aria-hidden="true"><use href="#i-psu"/></svg></span>
+          <div class="stop-card">
+            <div class="stop-head"><h3 id="hello-psu-title" data-en="And the supply keeps a part for itself">Y la fuente se queda con una parte</h3><p class="stop-from">80 PLUS</p></div>
+            <div class="stop-body">
+              <p data-en="Between the outlet and the parts, the power supply loses energy as heat. With its model it is known how much, because the 80 PLUS laboratory already measured it. If you have a Shelly or Tasmota smart plug, the total stops being an estimate.">Entre el enchufe y las partes, la fuente pierde energía en calor. Con su modelo se sabe cuánta, porque el laboratorio de 80 PLUS ya la midió. Si tenés un enchufe inteligente Shelly o Tasmota, el total deja de ser una estimación.</p>
+            </div>
+            <div class="stop-live" data-live="outlet"><b></b><span></span></div>
+          </div>
         </section>
       </div>
     </div>
 
     <section id="hwinfo" aria-labelledby="hwinfo-title">
-      <div class="title"><h2 id="hwinfo-title" data-en="Add HWiNFO in four steps">Sumá HWiNFO en cuatro pasos</h2></div>
+      <div class="title"><div class="titled"><svg class="icon" aria-hidden="true"><use href="#i-gauge"/></svg><img class="hwinfo-logo" alt="" hidden><h2 id="hwinfo-title" data-en="Add HWiNFO in four steps">Sumá HWiNFO en cuatro pasos</h2></div></div>
       <p class="plain" data-en="It takes about three minutes and it is optional. The names go in English because that is how HWiNFO shows them.">Lleva unos tres minutos y es opcional. Los nombres van en inglés porque HWiNFO los muestra así.</p>
       <ol class="steps">
         <li>
@@ -167,13 +195,13 @@
     </section>
 
     <section id="hello-yours" aria-labelledby="hello-yours-title">
-      <div class="title"><h2 id="hello-yours-title" data-en="Make it yours">Hacela tuya</h2></div>
+      <div class="title"><div class="titled"><svg class="icon" aria-hidden="true"><use href="#i-psu"/></svg><h2 id="hello-yours-title" data-en="Make it yours">Hacela tuya</h2></div></div>
       <p class="plain" data-en="What Windows cannot know. Everything can be skipped and changed later in Your PC.">Lo que Windows no puede saber. Todo se puede saltar y cambiar después en Tu PC.</p>
       <ul class="yours" id="yours"></ul>
     </section>
 
     <section id="hello-phone" aria-labelledby="hello-phone-title">
-      <div class="title"><h2 id="hello-phone-title" data-en="On your phone too">También en tu celular</h2></div>
+      <div class="title"><div class="titled"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg><h2 id="hello-phone-title" data-en="On your phone too">También en tu celular</h2></div></div>
       <div class="phone card">
         <div class="phone-text" id="hello-phone-text"></div>
         <div class="handset" id="hello-handset"></div>
@@ -776,6 +804,14 @@
           <div class="edge"><h2 id="looks-title" data-en="How it looks">Apariencia</h2><p data-en="Each browser keeps its own.">Cada navegador guarda la suya.</p></div>
           <div id="looks-box">
             <div class="set">
+              <div class="set-head"><h3 data-en="Light or dark">Claro u oscuro</h3><p data-en="It also changes with the button at the top.">También se cambia con el botón de arriba.</p></div>
+              <div class="set-body"><div class="choice">
+                <label><input type="radio" name="theme" value="auto"><span data-en="Like Windows">Como Windows</span></label>
+                <label><input type="radio" name="theme" value="light"><span data-en="Light">Claro</span></label>
+                <label><input type="radio" name="theme" value="dark"><span data-en="Dark">Oscuro</span></label>
+              </div></div>
+            </div>
+            <div class="set">
               <div class="set-head"><h3 data-en="Ink and paper">Tinta y papel</h3></div>
               <div class="set-body"><div class="palettes">
                 <label><input type="radio" name="palette" value="ink"><div class="sample" data-palette="ink"><i></i><i></i><i></i><i></i></div><span data-en="Ink">Tinta</span></label>
@@ -803,14 +839,6 @@
               </div>
             </div>
             <div class="set">
-            <div class="set">
-              <div class="set-head"><h3 data-en="Light or dark">Claro u oscuro</h3><p data-en="It also changes with the button at the top.">También se cambia con el botón de arriba.</p></div>
-              <div class="set-body"><div class="choice">
-                <label><input type="radio" name="theme" value="auto"><span data-en="Like Windows">Como Windows</span></label>
-                <label><input type="radio" name="theme" value="light"><span data-en="Light">Claro</span></label>
-                <label><input type="radio" name="theme" value="dark"><span data-en="Dark">Oscuro</span></label>
-              </div></div>
-            </div>
               <div class="set-head"><h3 data-en="To read better">Para leer mejor</h3></div>
               <div class="set-body">
                 <div class="row"><span data-en="Letters">Letra</span><div class="choice">

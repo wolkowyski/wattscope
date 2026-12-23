@@ -48,7 +48,7 @@ function drawTour(seconds) {
   const [yaw, pitch] = layout.home, lit = LIT[tour.stop?.id.slice(6)] ?? [], tint = getComputedStyle(helloCanvas);
   pc.draw({
     yaw: yaw + tour.turned, pitch, zoom: 1, apart: tour.apart, area: narrow.matches ? [0.02, 0.04, 0.98, 0.96] : [0.04, 0.08, 0.96, 0.92], time: tour.time,
-    focus: { key: tour.focus, near: tour.near }, ...lightsNow(), tint: tint.getPropertyValue("--ink").trim(), hot: (p) => lit.includes(p.key) ? 0.35 * tour.apart : 0,
+    focus: { key: tour.focus, near: tour.near }, ...lightsNow(), table: document.documentElement.dataset.theme === "dark" ? 1 : 0, tint: tint.getPropertyValue("--ink").trim(), hot: (p) => lit.includes(p.key) ? 0.35 * tour.apart : 0,
   });
   return tour.focus !== wanted || Math.abs(tour.near - (wanted ? look.near : 0)) > 0.002 || Math.abs(tour.apart - look.apart) > 0.002;
 }
@@ -67,19 +67,19 @@ function roll() {
 addEventListener("focus", roll);
 new ResizeObserver(roll).observe($("hello-stage"));
 
-/** What is said under each stop, with the line of its kind: `[kind, text]`. */
+/** What is said under each stop, with the line of its kind: `[kind, figure, text]`. */
 function liveOf(s) {
   const gpus = s.gpus.map((g, i) => [g, shortName(meta.gpus[i])]).filter(([g]) => g[0] != null), limit = meta.gpu_needs_limit && !meta.config.gpu_w;
   const estimated = s.total && [s.total[0] - s.sum, s.total[1] - s.sum], sees = hwinfoSees(s);
   return {
-    cpu: s.cpu[0] == null ? ["none", L("En esta PC, Windows no lo informa. Con HWiNFO abierto se mide igual.", "On this PC, Windows does not report it. With HWiNFO open it is measured all the same.")]
-      : ["meas", s.cpu[2] === "HWiNFO" ? L(`En esta PC lo mide HWiNFO: ${fmtW(s.cpu[0])} ahora.`, `On this PC HWiNFO measures it: ${fmtW(s.cpu[0])} now.`) : L(`Anda en esta PC: ${fmtW(s.cpu[0])} ahora.`, `It works on this PC: ${fmtW(s.cpu[0])} now.`)],
-    gpu: !meta.gpus.length ? ["none", L("Esta PC no tiene una placa de video aparte.", "This PC has no video card of its own.")]
-      : gpus.length ? [gpus[0][0][1], gpus.map(([[w, kind], name]) => `${name}: ${kind === "est" ? "≈ " : ""}${fmtW(w)}`).join(". ")]
-      : ["none", limit ? L("A la tuya le falta el límite: se carga en Tu PC.", "Yours needs its limit: it is filled in in Your PC.") : L("El driver de la tuya no lo informa.", "The driver of yours does not report it.")],
-    hwinfo: s.hwinfo === "on" ? ["meas", L(`Ya lo está leyendo: ${sees}.`, `It is already reading it: ${sees}.`)] : s.hwinfo === "silent" ? ["none", L("Está abierto, pero todavía no comparte sus datos.", "It is open, but it does not share its data yet.")] : ["none", L("Todavía no está abierto en esta PC.", "It is not open on this PC yet.")],
-    rest: estimated && estimated[1] > 0.5 ? ["est", L(`En esta PC, ≈ ${fmtRange(estimated)} entre todos.`, `On this PC, ≈ ${fmtRange(estimated)} among all of them.`)] : ["none", L("Todavía faltan datos para estimarlo.", "There is not enough data to estimate it yet.")],
-    outlet: s.plug != null ? ["meas", L(`Tu enchufe mide ${fmtW(s.plug)}.`, `Your plug measures ${fmtW(s.plug)}.`)] : s.outlet ? ["est", L(`Del enchufe salen ≈ ${fmtRange(s.outlet)}.`, `≈ ${fmtRange(s.outlet)} come from the outlet.`)] : ["none", L("En esta PC no hay con qué estimarlo.", "There is nothing to estimate it with on this PC.")],
+    cpu: s.cpu[0] == null ? ["none", "", L("En esta PC, Windows no lo informa. Con HWiNFO abierto se mide igual.", "On this PC, Windows does not report it. With HWiNFO open it is measured all the same.")]
+      : ["meas", fmtW(s.cpu[0]), s.cpu[2] === "HWiNFO" ? L("ahora. En esta PC lo mide HWiNFO.", "now. On this PC HWiNFO measures it.") : L("ahora, en esta PC", "now, on this PC")],
+    gpu: !meta.gpus.length ? ["none", "", L("Esta PC no tiene una placa de video aparte.", "This PC has no video card of its own.")]
+      : gpus.length ? [gpus[0][0][1], gpus.map(([[w, kind]]) => `${kind === "est" ? "≈ " : ""}${fmtW(w)}`).join(" + "), L(`ahora, tu ${gpus.map(([, name]) => name).join(L(" y tu ", " and your "))}`, `now, your ${gpus.map(([, name]) => name).join(" and your ")}`)]
+      : ["none", "", limit ? L("A la tuya le falta el límite: se carga en Tu PC.", "Yours needs its limit: it is filled in in Your PC.") : L("El driver de la tuya no lo informa.", "The driver of yours does not report it.")],
+    hwinfo: s.hwinfo === "on" ? ["meas", s.ram[1] === "meas" ? fmtW(s.ram[0]) : L("Listo", "Done"), s.ram[1] === "meas" ? L("ahora, tu memoria RAM", "now, your RAM") : L(`Ya lee ${sees}.`, `It already reads ${sees}.`)] : s.hwinfo === "silent" ? ["none", "", L("Está abierto, pero todavía no comparte sus datos.", "It is open, but it does not share its data yet.")] : ["none", "", L("Todavía no está abierto en esta PC.", "It is not open on this PC yet.")],
+    rest: estimated && estimated[1] > 0.5 ? ["est", `≈ ${fmtRange(estimated)}`, L("ahora, entre todos", "now, among all of them")] : ["none", "", L("Todavía faltan datos para estimarlo.", "There is not enough data to estimate it yet.")],
+    outlet: s.plug != null ? ["meas", fmtW(s.plug), L("ahora, en tu enchufe", "now, at your plug")] : s.outlet ? ["est", `≈ ${fmtRange(s.outlet)}`, L("ahora, desde el enchufe", "now, from the outlet")] : ["none", "", L("En esta PC no hay con qué estimarlo.", "There is nothing to estimate it with on this PC.")],
   };
 }
 /** What HWiNFO adds on this PC, in a few words. */
@@ -123,16 +123,28 @@ function renderHelloPhone() {
   );
 }
 
+/** Its icon is read from the copy on this PC, so it shows as soon as there is one. */
+let logoFor = "";
+function showLogo(state) {
+  if (logoFor === state) return;
+  logoFor = state;
+  for (const img of document.querySelectorAll(".hwinfo-logo")) {
+    img.onload = () => { img.hidden = false; img.parentNode.classList.add("with-logo"); };
+    img.src = `/hwinfo.ico?${state}`;
+  }
+}
 function renderHello(s) {
   if (!s) return;
   const some = s.measured > 0;
   setText($("hello-watts"), some ? `${nf0.format(s.measured)} W` : "");
   setText($("hello-say"), some ? L("usa tu PC ahora mismo", "is what your PC uses right now") : L("Cuánta electricidad usa tu PC", "How much electricity your PC uses"));
   for (const node of document.querySelectorAll("[data-live]")) {
-    const [kind, text] = liveOf(s)[node.dataset.live];
-    node.dataset.kind = kind;
-    setText(node, text);
+    const [kind, figure, text] = liveOf(s)[node.dataset.live];
+    node.closest(".stop").dataset.kind = kind;
+    setText(node.firstElementChild, figure);
+    setText(node.lastElementChild, text);
   }
+  showLogo(s.hwinfo);
   const check = $("hwinfo-check"), [title, text] = {
     on: [L("Listo", "Done"), L(`wattscope ya lee ${hwinfoSees(s)}.`, `wattscope already reads ${hwinfoSees(s)}.`)],
     silent: [L("Falta un paso", "One step to go"), L("HWiNFO está abierto, pero no comparte los datos. Activá «Shared Memory Support» en su configuración.", "HWiNFO is open but it does not share its data. Turn on “Shared Memory Support” in its settings.")],

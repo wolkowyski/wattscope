@@ -426,7 +426,7 @@ impl Hwinfo {
             .is_none_or(|t| now.duration_since(t) >= Self::SEARCH)
         {
             self.last_search = Some(now);
-            self.running = is_running("hwinfo");
+            self.running = find_program(HWINFO).is_some();
         }
         HwinfoReading {
             state: if self.running {
@@ -461,20 +461,23 @@ impl News {
     }
 }
 
-/// Whether a program whose .exe name starts like this is open.
-fn is_running(prefix: &str) -> bool {
+/// How the name of its .exe starts.
+pub const HWINFO: &str = "hwinfo";
+
+/// The process of an open program whose .exe name starts like this.
+pub fn find_program(prefix: &str) -> Option<u32> {
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snapshot == INVALID_HANDLE_VALUE {
-            return false;
+            return None;
         }
         let mut entry: PROCESSENTRY32W = std::mem::zeroed();
         entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
         let mut more = Process32FirstW(snapshot, &mut entry);
-        let mut found = false;
-        while more != 0 && !found {
+        let mut found = None;
+        while more != 0 && found.is_none() {
             let name = from_wide(&entry.szExeFile).to_ascii_lowercase();
-            found = name.starts_with(prefix);
+            found = name.starts_with(prefix).then_some(entry.th32ProcessID);
             more = Process32NextW(snapshot, &mut entry);
         }
         CloseHandle(snapshot);

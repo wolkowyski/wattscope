@@ -283,7 +283,7 @@ fn processes(list: &mut Vec<u64>) -> Vec<Process> {
 }
 
 /// The file of a process. None for the ones of the system, which no user can ask about.
-fn path_of(pid: u32) -> Option<String> {
+pub fn path_of(pid: u32) -> Option<String> {
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if process.is_null() {
         return None;
