@@ -248,7 +248,7 @@ const Pc3d = (() => {
     const glass = new Solid().look("#a9b1b4", 1).box(2, 2, D, W - 2, H - 4, 3, 1);
     if (dual) glass.box(W, 2, 2, 3, H - 4, D - 2, 1);
     put(null, glass, undefined, { glass: true });
-    if (pc.strips) put(null, stripsOf(body.size, dual || mini ? 10 : 111), undefined, { shell: true });
+    const strips = pc.strips && put(null, stripsOf(body.size, dual || mini ? 10 : 111), undefined, { shell: true });
     put("board", boardOf(bw, bh, top, small), undefined, { pin: [14 + bw * 0.74, top - bh * (small ? 0.04 : 0.9), 12] });
 
     // The processor itself: only seen when its cooler comes off.
@@ -354,8 +354,8 @@ const Pc3d = (() => {
     }
 
     const lamps = pieces.filter((p) => p.mesh === "halo").map((p) => ({ at: through(p.base, [0, 0, 24]), hue: p.hue, away: p.away, colour: p.colour, of: p }));
-    if (pc.water) lamps.push({ at: [cx, cy, 92], hue: 0.1, away: PUMP_AWAY });
-    if (pc.strips) lamps.unshift({ at: [W * 0.5, H - 30, D - 24], hue: 0.3, away: [0, 0, 0] }); // the first one always counts
+    if (pc.water) lamps.push({ at: [cx, cy, 92], hue: 0.1, away: PUMP_AWAY, of: pieces.find((p) => p.key === "cpu" && p.pin) });
+    if (strips) lamps.unshift({ at: [W * 0.5, H - 30, D - 24], hue: 0.3, away: [0, 0, 0], of: strips });
     return { pieces, free, room, missing, lamps, vents, stands, grilles: { front: dual ? [W / 2, 0, 140] : [W, H / 2, D / 2], rear: [0, top - 230, 74] }, box: [[0, -14, back], [W, H, D]], floor: -14, home: dual ? [0.5, 0.24] : [-0.38, 0.2], middle: [W / 2, H / 2 - 8, dual ? 40 : D / 2], sides: dual ? [["board", "disks", "psu", "gpu"], ["cpu", "ram", "fans"]] : [["board", "cpu", "gpu", "psu"], ["ram", "fans", "disks"]] };
   }
 
@@ -562,7 +562,7 @@ const Pc3d = (() => {
     g.look("#22262a", 0.4); for (const x of fans) g.opening([x, -T, 65], 1, 45.6, [61, span / 2], 8, -1);
     for (const [x, X] of [[0, start], [end, long]]) if (X - x > 0.5) g.box(x, -T, 4, X - x, 7, 122, 0.4);
     g.box(0, -T + 0.4, 124, long, 12, 4, 1.6).box(0, -T + 0.4, 3.8, long, 12, 4, 1.6).box(long - 3, -T + 0.4, 4, 3.6, T - 5, 122, 1.4);
-    g.look("#4a5154", 0.78); for (let k = 0; k < fans.length - 1; k++) { const x = (fans[k] + fans[k + 1]) / 2; for (const s of [1, -1]) g.prism([[65 + s * 60, x - 13], [65 + s * 60, x + 21], [65 + s * 35, x + 2.5], [65 + s * 35, x - 2.5]], 1, -T - 0.5, 0.8, 0.3); }
+    g.look("#4a5154", 0.78); for (let k = 0; k < fans.length - 1; k++) { const x = (fans[k] + fans[k + 1]) / 2; for (const s of [1, -1]) g.prism([[65 + s * 60, x - 13], [65 + s * 60, x + 21], [65 + s * 35, x + 2.5], [65 + s * 35, x - 2.5]], 1, -T - 0.5, 0.8, 0); }
     g.look("#a4a8aa", 0.85); for (const x of [6, long - 6]) for (const z of [10, 120]) g.round([x, -T - 0.4, z], 1, 2.2, 1, 0, 14);
     // The side that shows with the card lying down: two plates cut at an angle, and the fins between them.
     const low = 9 - T, high = -9, cut = long * 0.56, slant = (high - low) * 0.8;
@@ -1343,7 +1343,7 @@ void main() {
       }
       const scaled = real ? [] : glows(open), powerOf = (p) => look.power && p ? look.power(p) : 1;
       const colourOf = (lamp) => (lamp.colour ? linear(lamp.colour) : look.lights === 1 ? linear(look.dye) : rainbow(lamp.hue - look.time * 0.07)).map((v) => v * powerOf(lamp.of));
-      const lit = real ? scene.beams.map(({ at, away, own }) => [add(at, away, open), own.map(colourOf).reduce((a, b) => add(a, b))]) : scaled.map(({ at, level, colour }) => [at, colour.map((v) => v * level * 1.6)]);
+      const lit = real ? (look.lights ? scene.beams : []).map(({ at, away, own }) => [add(at, away, open), own.map(colourOf).reduce((a, b) => add(a, b))]) : scaled.map(({ at, level, colour }) => [at, colour.map((v) => v * level * 1.6)]);
       gl.uniform1i(u("lampCount"), lit.length);
       if (lit.length) {
         gl.uniform4fv(u("lamps[0]"), lit.flatMap(([at]) => [...at, 0]));

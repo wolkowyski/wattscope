@@ -45,7 +45,7 @@ Para actualizar alcanza con abrir el ejecutable nuevo: cierra el anterior y sigu
 | Notebook | Desenchufada, medido: lo que entrega la batería. Enchufada, estimado con lo que aprendió de ella | Cuánta carga queda, a cuánto carga y cuánto se pierde en el cargador |
 | Total en el enchufe | Medido con un enchufe inteligente; si no, estimado | Costo, historial, sesiones y máximos de cada parte |
 
-La PC se ve en 3D: se gira, se separan sus piezas y se pinta por consumo, temperatura o uso. El relieve de atrás muestra lo mismo: cuanto más alta la montaña, más consume esa parte. Las partes son las tuyas. Lo que Windows no informa se elige con **Armar**: el gabinete (mid tower, full tower, pecera o chico), el tamaño de la placa madre, el cooler, el grosor y la posición de la placa de video, las luces, y dónde va y para dónde sopla cada ventilador. Si escribís el modelo del gabinete, el dibujo toma su forma. **Aire** dibuja por dónde pasa, **Escritorio** pone tus monitores al lado y **Foto** guarda la PC como imagen. Las notebooks, las mini PC y las todo en uno tienen su propio dibujo.
+La PC se ve en 3D: se gira, se separan sus piezas y se pinta por consumo, temperatura o uso. La vista **Real** tiene luz de estudio, y la pantalla del cooler muestra la temperatura del procesador. El relieve de atrás muestra lo mismo: cuanto más alta la montaña, más consume esa parte. Las partes son las tuyas. Lo que Windows no informa se elige con **Armar**: el gabinete (mid tower, full tower, pecera o chico), el tamaño de la placa madre, el cooler, el grosor y la posición de la placa de video, las luces, y dónde va y para dónde sopla cada ventilador. Si escribís el modelo del gabinete, el dibujo toma su forma. **Aire** dibuja por dónde pasa, **Escritorio** pone tus monitores al lado y **Foto** guarda la PC como imagen. Las notebooks, las mini PC y las todo en uno tienen su propio dibujo.
 
 ![El aire de la PC: entra por los costados y por abajo, se calienta y sale por arriba y por atrás](docs/img/air.webp)
 
@@ -227,7 +227,7 @@ La lista de fuentes sale de la [exportación oficial de 80 PLUS](https://www.cle
 
 `node demo/build.mjs target/demo` arma la misma página con unos minutos grabados en la PC de desarrollo y un historial de ejemplo, sin nada detrás: cualquier servidor de archivos la muestra. El workflow *Demo* la publica en GitHub Pages.
 
-`packaging/winget.ps1 -Version 0.11.1` escribe y valida los manifiestos de winget de una versión ya publicada.
+`packaging/winget.ps1 -Version 0.12.0` escribe y valida los manifiestos de winget de una versión ya publicada.
 
 Al subir una etiqueta `v*`, GitHub compila el ejecutable, comprueba que arranque y publica la versión con lo que dice de ella `CHANGELOG.md`.
 

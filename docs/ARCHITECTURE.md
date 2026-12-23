@@ -210,7 +210,7 @@ Las animaciones comparten un reloj de 12 cuadros por segundo, y la PC en 3D tien
 
 El relieve del fondo lo dibuja un shader, porque en la GPU cuesta mucho menos que en el procesador. Tiene su propio ritmo, y cada uno lo elige: quieto, 3, 30 o 60 cuadros por segundo. Viene en 30, y en 3 en un celular. A 3, como hasta la 0.8, se veía a los saltos. Se detiene como todo lo demás, y si la placa no da abasto baja sola la resolución y después el ritmo; con la batería de una notebook no pasa de 10. Si el navegador no tiene WebGL, o lo haría con el procesador, no se dibuja y todo lo demás funciona igual.
 
-La PC en 3D solo se mueve si está a la vista y la ventana tiene el foco; si no, se redibuja cuando hay un dato nuevo. En la RTX 3090 cada cuadro lleva entre 0,9 y 1,7 ms, y a 30 por segundo no se notó diferencia en su consumo. En un equipo que no llega a ese ritmo baja sola la resolución, hasta el 40 %.
+La PC en 3D solo se mueve si está a la vista y la ventana tiene el foco; si no, se redibuja cuando hay un dato nuevo. En la RTX 3090 cada cuadro de la vista Real lleva entre 0,9 y 2,1 ms a pantalla completa, según la PC dibujada y la frecuencia de la placa en ese momento. En un equipo que no llega a ese ritmo primero se apaga solo el resplandor de las luces y después baja la resolución, hasta el 40 %. En **Tu PC → Apariencia** se puede fijar completo o liviano.
 
 **Tamaño.** Todas las medidas están en `rem`, y el `rem` crece con el ancho de la ventana (de 16 a 25 px). Los dibujos usan la misma unidad, así que la página llena la ventana igual en una notebook que en un monitor grande.
 
@@ -223,11 +223,18 @@ La PC en 3D solo se mueve si está a la vista y la ventana tiene el foco; si no,
 Es WebGL 2 sin bibliotecas, en `web/pc.js`. Tiene dos partes separadas a propósito:
 
 - **`layout`** decide qué piezas hay y dónde va cada una, en milímetros y sin dibujar nada. Como es pura geometría, `web/pc.test.js` arma 768 PCs (cuatro gabinetes, tres tamaños de placa, aire o líquida con el radiador en cada pared, una placa de video de 2, 3 o 4 ranuras acostada o parada, o dos, con y sin ventiladores) y comprueba que ninguna pieza atraviese a otra. En el primer boceto la placa de video chocaba con los ventiladores, y a ojo no se encuentran todos los casos.
-- **`start`** la dibuja: un sombreado con reflejos, un mapa de sombras que solo se rehace cuando algo cambia de lugar, y hasta ocho luces de color. Las piezas son cajas biseladas, discos y mangueras hechos por código; no se descarga ningún modelo.
+- **`start`** la dibuja, de dos maneras. La vista **Real** imita una foto de estudio; las de consumo, temperatura y uso siguen siendo un plano pintado con el dato. Las piezas son cajas biseladas, planchas, discos y mangueras hechos por código; no se descarga ningún modelo.
+
+La luz de la vista Real sale de cuatro cosas, todas propias:
+
+- **Un estudio a oscuras** que existe solo como fórmula: una luz grande arriba, una a cada lado y una tenue al frente. Cada superficie lo refleja según lo pulida que es.
+- **La PC en celdas de 11 mm,** con cuánto ocupa cada una y cuánto le llega de cada luz. Es lo que oscurece los rincones y hace que los LED den sombra. Se calcula en unos 15 ms cuando cambia la PC, y no en cada cuadro: dibujar solo lo consulta.
+- **Hasta ocho luces de color,** que juntan a los ventiladores vecinos. Alumbran como un aro y no como un punto.
+- **El resplandor:** la imagen se guarda con más brillo del que entra en una pantalla, lo que se pasa de blanco se difumina en cinco pasos y recién ahí se convierte en colores. Si la placa no puede guardar ese brillo, cada aro lleva un halo pintado.
 
 Otras decisiones:
 
-- **Qué es real:** cuántas partes hay y de qué tipo, las ranuras de la RAM, cada núcleo, el modelo de la placa de video, la velocidad de cada ventilador (25 veces más lenta, para que se vea) y lo que indica el color. El tamaño de la placa madre se deduce de su nombre. El gabinete, el cooler, las luces y el lugar de cada ventilador los elige el usuario en **Armar**; el resto es de ejemplo, y la página lo aclara.
+- **Qué es real:** cuántas partes hay y de qué tipo, las ranuras de la RAM, cada núcleo, el modelo de la placa de video, la velocidad de cada ventilador (25 veces más lenta, para que se vea) y lo que indica el color. El tamaño de la placa madre se deduce de su nombre. El gabinete, el cooler, las luces y el lugar de cada ventilador los elige el usuario en **Armar**; el resto es de ejemplo, y la página lo aclara. La pantalla del cooler muestra la temperatura del procesador, y queda vacía si nadie la mide.
 - **Una cadena de ventiladores puede pasar por varias paredes,** así que cada conector tiene uno o más grupos (lugar, cantidad, luces con su color, y si mete o saca aire). La estimación usa los mismos datos que el dibujo.
 - **Color:** con «Real» se ven los colores y las luces. Para el consumo, la temperatura o el uso hay una sola escala, de frío a caliente, y las luces se apagan porque la ensuciarían. Lo que no tiene ese dato queda gris.
 - **Relieve:** las curvas de nivel de atrás no son un adorno: cada parte es una montaña con la altura del mismo dato que da el color.
@@ -308,6 +315,7 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D30 | Aprender el resto de la notebook de su propia batería | Es una medición de ese equipo, sin preguntar nada. Un rango para todas va de 3 a 20 W | Una lista de modelos (no hay una con esos datos); pedir los watts de la pantalla, que casi nadie sabe |
 | D31 | Estimar la CPU sin medidor por su uso y su TDP | Sin eso, una PC vieja o con Windows 10 no tenía total. El margen queda a la vista | Pedir HWiNFO y no mostrar nada; un único número por TDP |
 | D32 | La línea del día sale del registro de Windows | Ya está escrito, no agrega actividad de disco y cubre el tiempo en que wattscope estaba cerrado | Un archivo propio, que empezaría vacío y no vería los cortes |
+| D33 | La vista Real con luz de estudio, y las demás como un plano | La luz y los materiales acercan el dibujo a una PC de verdad sin sumar un solo archivo, y una escala de colores se lee mejor sin reflejos | Modelos 3D de cada producto (licencias, y 19 MB por una sola placa de video frente a los 3 MB del programa); reflejos en todas las vistas |
 | D33 | A las otras PC les pregunta el recolector y no la página | La página solo habla con su propio servidor (CSP). La clave de cada una queda en esta PC y el celular no la ve | Que la página se conecte a todas, abriendo la CSP y CORS |
 | D34 | Suspender desde el celular, apagado de fábrica y con permiso propio | Es la única acción que cambia algo en la PC. No alcanza con el de las sesiones, y desde otro sitio web se rechaza | Incluirlo en el permiso de las sesiones |
 

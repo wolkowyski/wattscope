@@ -2,6 +2,17 @@
 
 Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wolkowyski/wattscope/releases).
 
+## 0.12.0
+
+La PC del dibujo, casi como en una foto.
+
+- **La vista Real tiene luz de estudio.** Los LED resplandecen, tiñen lo que tienen cerca y hacen sombra; el metal, el plástico y el vidrio reflejan distinto, y los rincones quedan más oscuros. El piso tiene un cuadrado cada 10 cm, para darse una idea del tamaño.
+- **Piezas con más detalle:** la placa de video con sus ventiladores, sus aletas y su tapa trasera; la placa madre con disipadores, bobinas y el chipset; las memorias, los ventiladores, el cooler, la bomba y los paneles perforados del gabinete.
+- **La pantalla del cooler muestra la temperatura de tu procesador** en ese momento. Si nadie la mide, queda vacía.
+- Las vistas de consumo, temperatura y uso siguen como un plano, con las piezas nuevas.
+- **Detalle del dibujo,** en Tu PC → Apariencia: automático, completo o liviano. Automático baja solo si la placa de video no llega.
+- Las fotos y la tarjeta de la PC salen con la misma luz.
+
 ## 0.11.1
 
 Lo más útil primero, y todo un poco más fácil de leer.
