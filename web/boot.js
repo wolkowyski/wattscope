@@ -14,8 +14,9 @@ applyTheme();
 // The collector knows which language was chosen; this is the one of the last visit.
 const lang = localStorage.getItem("wattscope.lang") ?? (navigator.language.startsWith("es") ? "es" : "en");
 document.documentElement.lang = lang;
-// A phone comes in through another address, and there the page can only look.
-const remote = !["127.0.0.1", "localhost"].includes(location.hostname);
+// A phone comes in through another address, and there the page can only look. The public demo has no
+// PC behind it, and shows everything.
+const remote = !globalThis.wattscopeDemo && !["127.0.0.1", "localhost"].includes(location.hostname);
 document.documentElement.classList.toggle("remote", remote);
 // In the hand, the page has another order: first a few big figures, and the drawings only if they are opened.
 const pocket = remote && matchMedia("(max-width: 860px)").matches;

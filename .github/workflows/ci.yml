@@ -17,4 +17,5 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: node --test web/ledger.test.js web/pc.test.js web/page.test.js
+      - run: node demo/build.mjs target/demo
       - run: cargo build --locked --release

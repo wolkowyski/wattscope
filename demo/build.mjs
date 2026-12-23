@@ -1,0 +1,23 @@
+// Puts the demo together in a folder: the same page of the program, with demo.js in the place of
+// the collector. `node demo/build.mjs target/demo`, and any static server shows it.
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const root = join(import.meta.dirname, ".."), out = process.argv[2] ?? join(root, "target", "demo"), read = (...path) => readFileSync(join(root, ...path), "utf8");
+mkdirSync(out, { recursive: true });
+/** Exactly one time: otherwise the page changed and this has to follow it. */
+function change(text, from, to) {
+  if (text.split(from).length !== 2) throw new Error(`Expected once: ${from}`);
+  return text.replace(from, () => to);
+}
+let html = read("web", "index.html");
+for (const name of ["icon.png", "style.css", "app.js"]) html = change(html, `"/${name}"`, `"${name}"`);
+html = change(html, 'id="backup" href="/backup"', 'id="backup" href="#data"');
+html = change(html, '<script src="/boot.js"></script>', '<script src="demo.js"></script>\n<script src="boot.js"></script>');
+writeFileSync(join(out, "index.html"), html);
+writeFileSync(join(out, "style.css"), `${read("web", "style.css")}\n.demo-say { margin: 0; padding: .375rem 1rem; background: var(--ink); color: var(--paper); font-size: var(--t-sm); text-align: center; }\n.demo-say a { text-decoration-color: currentColor; }\n`);
+// In the order of the program, which joins them in src/http.rs.
+const scripts = [...read("src", "http.rs").matchAll(/^ {4}include_str!\("..\/(web\/\w+\.js)"\)/gm)].map(([, name]) => read(name));
+if (scripts.length < 10) throw new Error("The scripts of the page were not found in src/http.rs");
+writeFileSync(join(out, "app.js"), scripts.join(""));
+for (const [from, to] of [["web/boot.js", "boot.js"], ["demo/demo.js", "demo.js"], ["demo/readings.json", "readings.json"], ["assets/icon.png", "icon.png"], ["assets/psus.txt", "psus.txt"]]) cpSync(join(root, from), join(out, to));

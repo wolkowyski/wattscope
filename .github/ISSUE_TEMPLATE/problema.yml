@@ -1,0 +1,33 @@
+name: Algo no anda / Something is wrong
+description: Un error, un dato que no cierra o algo que se ve mal. / A bug, a figure that does not add up or something that looks wrong.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Qué pasa / What happens
+      description: Qué hiciste, qué esperabas y qué pasó. Una captura ayuda mucho. / What you did, what you expected and what happened. A screenshot helps a lot.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión de wattscope / Version of wattscope
+      description: Está al pie de la página. / It is at the bottom of the page.
+      placeholder: 0.9.0
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Informe técnico / Technical report
+      description: "Tu PC → Ayuda → «Copiar informe técnico». No lleva números de serie ni datos personales. / Your PC → Help → “Copy technical report”. It has no serial numbers or personal data."
+      render: markdown
+  - type: dropdown
+    id: where
+    attributes:
+      label: Dónde / Where
+      options:
+        - La página en la PC / The page on the PC
+        - El celular / The phone
+        - El ícono al lado del reloj o los avisos / The icon next to the clock or the warnings
+        - No abre / It does not open

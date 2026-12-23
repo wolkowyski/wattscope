@@ -90,7 +90,7 @@ async function openMini() {
   Object.assign(other.documentElement.dataset, document.documentElement.dataset, { view: "mini" });
   other.documentElement.lang = lang;
   other.title = "wattscope";
-  other.head.append(Object.assign(other.createElement("link"), { rel: "stylesheet", href: new URL("/style.css", location.href).href }));
+  other.head.append(Object.assign(other.createElement("link"), { rel: "stylesheet", href: document.querySelector('link[rel="stylesheet"]').href }));
   other.body.append(document.querySelector("body > svg[hidden]").cloneNode(true)); // the drawings of the parts
   putGlance(other.body, one);
   mini.addEventListener("pagehide", () => { dropGlance(one); mini = null; });

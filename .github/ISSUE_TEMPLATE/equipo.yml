@@ -1,0 +1,27 @@
+name: Anda (o no) en mi equipo / It works (or not) on my PC
+description: wattscope se probó en pocas PCs. Tu informe ayuda aunque ande todo bien. / wattscope was tested on few PCs. Your report helps even if everything works.
+title: "[Equipo] "
+body:
+  - type: textarea
+    id: report
+    attributes:
+      label: Informe técnico / Technical report
+      description: "Tu PC → Ayuda → «Copiar informe técnico». No lleva números de serie ni datos personales. / Your PC → Help → “Copy technical report”. It has no serial numbers or personal data."
+      render: markdown
+    validations:
+      required: true
+  - type: checkboxes
+    id: kind
+    attributes:
+      label: Lo que más falta probar / What most needs testing
+      options:
+        - label: Placa de video AMD / AMD video card
+        - label: Placa de video Intel / Intel video card
+        - label: Notebook con batería / Laptop with a battery
+        - label: Procesador Intel / Intel processor
+        - label: Enchufe inteligente / Smart plug
+  - type: textarea
+    id: notes
+    attributes:
+      label: Algo que no cierra / Something that does not add up
+      description: Si otro programa o un medidor de enchufe dice otra cosa, contalo acá. / If another program or a plug meter says something else, tell it here.
