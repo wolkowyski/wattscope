@@ -4,6 +4,8 @@
 
 Shows how much electricity your Windows PC uses right now: what each part draws, how much energy it adds up to and what it costs. **What is measured and what is estimated never mix:** a part with a sensor shows its reading; a part without one shows a range with ≈ that comes from published data.
 
+**[See the demo in your browser](https://wolkowyski.github.io/wattscope/)**, with recorded readings and nothing to install.
+
 ![Live diagram: from the outlet to the power supply, and from there to each part, with the watts of each one](docs/img/flow.png)
 
 ![The PC in 3D over a relief map, with what each part uses](docs/img/parts.png)

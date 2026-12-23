@@ -34,6 +34,9 @@ La primera vez que se abre, wattscope ahora se presenta. Y cada número se acerc
 - Dos páginas abiertas a la vez ya no se pisan los ajustes.
 - Las líneas de la PC en 3D se cruzan menos.
 
+**Demo**
+- wattscope se puede [ver en el navegador](https://wolkowyski.github.io/wattscope/) con lecturas grabadas, sin instalar nada.
+
 ## 0.8.0
 
 Más formas de ver el consumo: en el reloj de Windows, en una ventana aparte, en una transmisión, en el celular y en una tarjeta para mandar.
