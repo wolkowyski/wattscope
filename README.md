@@ -86,7 +86,7 @@ En **Tu PC**, la prueba hace trabajar a la PC por etapas y mide cada una: en rep
 
 Cuatro tintas (la de siempre, cianotipo, sepia y alto contraste), en claro y en oscuro; letra más grande; colores para daltonismo; más o menos relieve, quieto o en movimiento, y qué secciones se ven y en qué orden. Cada navegador guarda las suyas.
 
-![La misma página en cianotipo](docs/img/blueprint.png)
+![La misma página en cianotipo, con la vista de consumo](docs/img/blueprint.png)
 
 ### Avisos
 
