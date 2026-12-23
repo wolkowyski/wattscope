@@ -107,6 +107,16 @@ $("auto-add").addEventListener("change", (e) => { if (e.target.value) chooseAuto
 /* The finished ones: each can have a name, and the rows are only built again when something changed. */
 const LOG_ROWS = 5;
 let logDrawn = "", compared = []; // `compared`: when the ones that are side by side began
+/** A button that deletes: the first press asks, and the second one, in a few seconds, does it. */
+function sureOf(button, run) {
+  const name = button.textContent;
+  button.addEventListener("click", () => {
+    if (button.dataset.sure) return run();
+    button.dataset.sure = "yes";
+    setText(button, L("¿Seguro?", "Sure?"));
+    setTimeout(() => { delete button.dataset.sure; setText(button, name); }, 4000);
+  });
+}
 const sessionDay = (one) => new Date(one.start).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "numeric" });
 function logRow(one) {
   const all = usedBy(one), ms = one.end - one.start, [outlet, outletCost] = amountOf(all);
@@ -114,12 +124,7 @@ function logRow(one) {
   name.addEventListener("change", () => askSession("name", one.start, name.value));
   name.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });
   const drop = el("button", { type: "button", className: "only-pc" }, L("Borrar", "Delete"));
-  drop.addEventListener("click", () => {
-    if (drop.dataset.sure) return askSession("delete", one.start);
-    drop.dataset.sure = "yes";
-    setText(drop, L("¿Seguro?", "Sure?"));
-    setTimeout(() => { delete drop.dataset.sure; setText(drop, L("Borrar", "Delete")); }, 4000);
-  });
+  sureOf(drop, () => askSession("delete", one.start));
   const both = el("button", { type: "button", ariaPressed: String(compared.includes(one.start)) }, L("Comparar", "Compare"));
   both.addEventListener("click", () => {
     compared = compared.includes(one.start) ? compared.filter((start) => start !== one.start) : [...compared.slice(-1), one.start];
@@ -151,6 +156,23 @@ function renderLog(now = false) {
 }
 $("log-which").addEventListener("change", () => renderLog(true));
 
+/**
+ * Fills a table of two columns and their difference, the second against the first. A row has `name`,
+ * `values`, how to `say` one, how to say the `gap` between both, `share` to add it as a percentage,
+ * the `least` that counts, and a `color` to draw a bar too. `difference` is one already worked out.
+ */
+function fillSides(body, rows) {
+  const top = Math.max(...rows.filter(({ color }) => color).flatMap(({ values }) => values));
+  body.replaceChildren(...rows.map(({ name, color, values, say, gap = say, share, least = 0.05, difference }) => {
+    const [a, b] = values ?? [0, 0], by = b - a, sign = by > 0 ? "+" : "−", percent = share && a ? Math.round(Math.abs(by) / a * 100) : 0;
+    const cells = (values ?? ["", ""]).map((value) => {
+      const line = el("i", { className: "bar-line" }, el("i"));
+      if (color) { line.firstChild.style.width = `${value / top * 100}%`; line.style.setProperty("--c", `var(${color})`); }
+      return el("td", {}, say ? say(value) : value, ...(color ? [line] : []));
+    });
+    return el("tr", {}, el("th", { scope: "row" }, name), ...cells, el("td", {}, difference ?? (Math.abs(by) < least ? "=" : `${sign}${gap(Math.abs(by))}${percent ? `, ${sign}${percent} %` : ""}`)));
+  }));
+}
 /** Two sessions side by side: the first column is the one from before. */
 function renderVersus() {
   const pair = compared.map((start) => saved.find((one) => one.start === start)).filter(Boolean).sort((a, b) => a.start - b.start), box = $("versus");
@@ -159,26 +181,16 @@ function renderVersus() {
   [$("versus-a"), $("versus-b")].forEach((th, i) => th.replaceChildren(el("b", {}, pair[i].name || L("Sin nombre", "No name")), el("small", {}, `${sessionDay(pair[i])}, ${clock(pair[i].start)}`)));
   const each = pair.map((one) => { const all = usedBy(one), h = (one.end - one.start) / 3.6e6; return { h, all, watts: [all.measured, ...one.energy.slice(4, 7)].map((wh) => wh / h), peaks: one.parts }; });
   const hottest = (parts, sign) => Math.max(...Object.entries(parts).filter(([key]) => key.startsWith(sign)).map(([, record]) => record[2] ?? -1)), degrees = (sign) => each.map(({ peaks }) => hottest(peaks, sign)).map((c) => c < 0 ? null : c);
-  const whole = ([a, b], unit, digits = nf0) => { const by = b - a, share = a ? Math.round(by / a * 100) : null; return Math.abs(by) < 0.05 ? "=" : `${by > 0 ? "+" : "−"}${digits.format(Math.abs(by))} ${unit}${share ? `, ${by > 0 ? "+" : "−"}${Math.abs(share)} %` : ""}`; };
   const rows = [
-    ...[[L("Promedio medido", "Measured average"), "--ink"], ["CPU", "--cpu"], ["GPU", "--gpu"], ["RAM", "--ram"]].map(([name, color], k) => ({ name, color, values: each.map(({ watts }) => watts[k]), say: fmtW, unit: "W" })).filter(({ values }) => values.some((w) => w >= 0.05)),
-    { name: L("Lo más alto medido", "The highest measured"), values: each.map(({ peaks }) => peaks.total?.[0] ?? null), say: fmtW, unit: "W" },
-    { name: L("CPU, lo más caliente", "CPU, the hottest"), values: degrees("cpu"), say: celsius, unit: "°C" },
-    { name: L("GPU, lo más caliente", "GPU, the hottest"), values: degrees("gpu"), say: celsius, unit: "°C" },
-    { name: L("Energía medida por hora", "Measured energy per hour"), values: each.map(({ all, h }) => all.measured / h), say: fmtWh, unit: "Wh" },
-    ...(rates.price ? [{ name: L("Costo por hora", "Cost per hour"), values: each.map(({ all, h }) => all.cost.measured / h), say: (cost) => fmtCost(cost), money: true }] : []),
-    { name: L("Duración", "Duration"), values: each.map(({ h }) => h * 3.6e6), say: duration, time: true },
+    ...[[L("Promedio medido", "Measured average"), "--ink"], ["CPU", "--cpu"], ["GPU", "--gpu"], ["RAM", "--ram"]].map(([name, color], k) => ({ name, color, values: each.map(({ watts }) => watts[k]), say: fmtW, share: true })).filter(({ values }) => values.some((w) => w >= 0.05)),
+    { name: L("Lo más alto medido", "The highest measured"), values: each.map(({ peaks }) => peaks.total?.[0] ?? null), say: fmtW, share: true },
+    { name: L("CPU, lo más caliente", "CPU, the hottest"), values: degrees("cpu"), say: celsius },
+    { name: L("GPU, lo más caliente", "GPU, the hottest"), values: degrees("gpu"), say: celsius },
+    { name: L("Energía medida por hora", "Measured energy per hour"), values: each.map(({ all, h }) => all.measured / h), say: fmtWh, share: true },
+    ...(rates.price ? [{ name: L("Costo por hora", "Cost per hour"), values: each.map(({ all, h }) => all.cost.measured / h), say: (cost) => fmtCost(cost), least: 0.005 }] : []),
+    { name: L("Duración", "Duration"), values: each.map(({ h }) => h * 3.6e6), say: duration, least: 1000 },
   ].filter(({ values }) => !values.includes(null));
-  const top = Math.max(...rows.filter(({ color }) => color).flatMap(({ values }) => values));
-  $("versus-rows").replaceChildren(...rows.map(({ name, color, values, say, unit, money: cost, time }) => {
-    const [a, b] = values, difference = time ? Math.abs(b - a) < 1000 ? "=" : `${b > a ? "+" : "−"}${duration(Math.abs(b - a))}` : cost ? Math.abs(b - a) < 0.005 ? "=" : `${b > a ? "+" : "−"}${fmtCost(Math.abs(b - a))}` : whole(values, unit, unit === "°C" ? nf0 : nf1);
-    const cells = values.map((value) => {
-      const line = el("i", { className: "bar-line" }, el("i"));
-      if (color) { line.firstChild.style.width = `${value / top * 100}%`; line.style.setProperty("--c", `var(${color})`); }
-      return el("td", {}, say(value), ...(color ? [line] : []));
-    });
-    return el("tr", {}, el("th", { scope: "row" }, name), ...cells, el("td", {}, difference));
-  }));
+  fillSides($("versus-rows"), rows);
   setText($("versus-note"), L("La diferencia es de la segunda contra la primera. Se comparan los promedios y no la energía total, porque no duraron lo mismo.", "The difference is the second one against the first. The averages are compared and not the whole energy, because they did not last the same."));
 }
 $("log-all").addEventListener("click", () => { wholeLog = true; renderLog(true); });

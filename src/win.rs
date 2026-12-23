@@ -80,7 +80,7 @@ pub fn clock_skew() -> u64 {
     u64::from((-(zone.Bias + season)).rem_euclid(60).unsigned_abs()) * 60
 }
 
-const FROM_1601_TO_1970: u64 = 11_644_473_600;
+pub const FROM_1601_TO_1970: u64 = 11_644_473_600;
 
 /// Unix time of a moment of Greenwich, as Windows writes it: year, month, day of the week, day,
 /// hour, minute, second and milliseconds.
@@ -287,7 +287,7 @@ impl Work {
     }
 }
 
-fn ticks(time: FILETIME) -> u64 {
+pub fn ticks(time: FILETIME) -> u64 {
     u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime)
 }
 

@@ -6,6 +6,7 @@ use std::path::Path;
 use crate::config::{self, Config};
 use crate::history::{self, History};
 use crate::learned;
+use crate::marks;
 use crate::programs::{self, Programs};
 use crate::say;
 use crate::session;
@@ -18,13 +19,14 @@ const MARK: &str = "## ";
 const REPLACED: &str = "bak";
 
 type IsWhole = fn(&str) -> bool;
-/// The history, the finished sessions, the programs and the tests, and what tells whether one of
-/// their lines is whole.
-const MEASURED: [(&str, IsWhole); 4] = [
+/// The history, the finished sessions, the programs, the tests and the marks, and what tells whether
+/// one of their lines is whole.
+const MEASURED: [(&str, IsWhole); 5] = [
     (history::FILE, History::is_line),
     (session::FINISHED, session::is_line),
     (programs::FILE, Programs::is_line),
     (trial::FILE, trial::is_line),
+    (marks::FILE, marks::is_line),
 ];
 
 pub fn make(dir: &Path, config: &Config) -> String {
@@ -54,8 +56,9 @@ fn read(text: &str) -> Option<Parts<'_>> {
     };
     let config = Config::parse(part(config::FILE)?).ok()?;
     let files = MEASURED.into_iter().map(|(name, is_whole)| {
-        // One made before there were tests does not have them.
-        let content = part(name).or((name == trial::FILE).then_some(""))?;
+        // One made before there were tests or marks does not have them.
+        let newer = [trial::FILE, marks::FILE].contains(&name);
+        let content = part(name).or(newer.then_some(""))?;
         content.lines().all(is_whole).then_some((name, content))
     });
     Some((config, files.collect::<Option<_>>()?))
@@ -126,9 +129,11 @@ mod tests {
         std::fs::write(dir.join(session::FINISHED), format!("{line}\n")).unwrap();
         let program = "1800000300\tcs2.exe\tCounter-Strike 2\t300\t3\t3\t3\t4\t60\t0\t2";
         std::fs::write(dir.join(programs::FILE), format!("\n{program}")).unwrap();
+        std::fs::write(dir.join(marks::FILE), "1800000300\tPasta térmica\n").unwrap();
         let config = Config::parse("tariff=297\nphone=abcdefgh23456789").unwrap();
         let text = make(&dir, &config);
         assert!(!text.contains("abcdefgh23456789") && text.contains(program));
+        assert!(text.contains("\tPasta térmica\n"));
 
         forget(&dir).unwrap();
         assert!(!dir.join(history::FILE).exists());
@@ -158,7 +163,8 @@ mod tests {
         let text = make(&dir, &config);
         restore(&dir, &text).unwrap();
         assert_eq!(make(&dir, &config), text);
-        let older = text.replace("## trials.txt\n", ""); // from a version without tests
+        let older = text.replace("## trials.txt\n", ""); // from a version without tests nor marks
+        let older = older.replace("## marks.txt\n", "");
         restore(&dir, &older).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
     }

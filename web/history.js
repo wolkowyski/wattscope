@@ -66,7 +66,18 @@ function buildBars(marks, W, H) {
     });
     return bar;
   });
-  box.replaceChildren(svg("defs", {}, svg("pattern", { id: "hatch", width: 5, height: 5, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, svg("rect", { width: 2, height: 5 }))), grid, ...bars.map((bar) => bar.node));
+  // A flag where something changed. It is over the bars, and a click compares before and after.
+  const poles = flagsBetween(marks, MARGIN.l, each).map(([x, t, text]) => {
+    const pole = svg("g", { class: "flag", tabindex: 0, role: "button", "aria-label": `${text}, ${momentSince(t * 1000)}` }, svg("path", { class: "pole", d: `M${x} ${MARGIN.t}V${H - MARGIN.b}` }), svg("path", { class: "cloth", d: `M${x} ${MARGIN.t}l15 5.5-15 5.5z` }), svg("rect", { class: "back", x: x - 5, y: MARGIN.t - 4, width: 24, height: 20 }));
+    const show = (on) => pointFlag(on && { x, t, text });
+    pole.addEventListener("pointerenter", () => show(true));
+    pole.addEventListener("focus", () => show(true));
+    for (const type of ["pointerleave", "blur"]) pole.addEventListener(type, () => show(false));
+    pole.addEventListener("click", () => pickFlag(t, true));
+    pole.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickFlag(t, true); } });
+    return pole;
+  });
+  box.replaceChildren(svg("defs", {}, svg("pattern", { id: "hatch", width: 5, height: 5, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, svg("rect", { width: 2, height: 5 }))), grid, ...bars.map((bar) => bar.node), ...poles);
   return { bars, grid, width };
 }
 function fillBars({ bars, grid, width }, W, H) {
@@ -108,8 +119,19 @@ function pointBar(bar) {
     row(all.estimated ? L("En el enchufe", "At the outlet") : L("Medido", "Measured"), energy, "total"), ...(cost ? [row(L("Costo", "Cost"), cost)] : []),
     ...(programsOn() ? frontBetween(bar.t, bar.to).slice(0, 1).map(([[, name], seconds]) => row(L(`Más en uso: ${name}`, `Most in use: ${name}`), duration(seconds * 1000))) : []),
   ]));
-  const room = $("plot").clientWidth, wide = tip.offsetWidth, x = bar.x * U;
+  placeTip(bar.x);
+}
+function placeTip(at) {
+  const tip = $("bar-tip"), room = $("plot").clientWidth, wide = tip.offsetWidth, x = at * U;
   tip.style.left = `${x + 16 + wide > room ? Math.max(x - 16 - wide, 0) : x + 16}px`;
+}
+function pointFlag(flag) {
+  const tip = $("bar-tip");
+  if (flag) pointBar(null);
+  tip.style.display = flag ? "block" : "none";
+  if (!flag) return;
+  tip.replaceChildren(el("div", {}, flag.text), el("div", {}, el("span", {}, upper(momentSince(flag.t * 1000)))), L("Tocala para ver el antes y el después.", "Click it to see before and after."));
+  placeTip(flag.x);
 }
 /** The fourth group is estimated, unless a smart plug saw it. */
 const swatchClass = (k, all) => k === 3 && !all.exact ? "sw hatched" : "sw";
@@ -187,7 +209,7 @@ function renderHistory() {
   const size = rectOf($("plot"));
   if (!size.w || !money) return;
   const marks = sightMarks(), now = Date.now() / 1000, current = now < marks.at(-1);
-  const key = [kind, marks[0], Math.round(size.w), Math.round(size.h)].join(), fresh = key !== drawn.key;
+  const key = JSON.stringify([kind, marks[0], Math.round(size.w), Math.round(size.h), flagsBetween(marks, 0, 1)]), fresh = key !== drawn.key;
   takePrograms(marks[0], marks.at(-1), current);
   if (!fresh && performance.now() - drawn.at < 5000 && drawn.at) return;
   if (fresh) {
@@ -216,6 +238,7 @@ function renderHistory() {
   if ($("as-table").open) fillRows();
   renderAwake();
   renderChanges();
+  renderBeside();
   renderHabits();
 }
 /** Goes to the period of that kind where `date` is. */

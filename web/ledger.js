@@ -107,6 +107,40 @@ const Ledger = (() => {
     return { ...all, cost, heat, total: all.parts.reduce((a, b) => a + b, 0), estimated: known > 0 || all.most > 0, exact: known > 0 && all.most != null && all.most - all.measured < 0.01 };
   }
 
+  /** What a while is compared by, however long it was. The watts are the average with the PC on, and `calm` the ones of its quietest hours: one of every ten uses less. */
+  function profile(hours, from, to, rates) {
+    const own = within(hours, from, to), all = sum(own, rates), pace = (wh) => all.on ? wh / all.on * HOUR : null;
+    const quiet = own.filter((hour) => hour[9] >= 900).map((hour) => shares(hour).reduce((a, b) => a + b, 0) / hour[9] * HOUR).sort((a, b) => a - b);
+    return { hours: own, all, days: (to - from) / DAY, watts: pace(all.total), parts: all.parts.map(pace), calm: quiet.length >= 3 ? quiet[Math.floor(quiet.length / 10)] : null };
+  }
+  /**
+   * How many degrees hotter the processor (0) or the video card (1) was later, only from the hours
+   * when it used about the same watts: whoever plays more also heats it more, and that says nothing
+   * about the cooler. Null without an hour to go by.
+   */
+  function sameWork(before, after, part) {
+    const step = [10, 25][part], [early, late] = [before, after].map((hours) => {
+      const found = new Map();
+      for (const hour of hours) {
+        const on = hour[9], [average, seconds] = hour.slice(12 + 3 * part);
+        if (!on || !seconds) continue;
+        const level = Math.floor(hour[5 + part] / on * HOUR / step), one = found.get(level) ?? { sum: 0, seconds: 0 };
+        one.sum += average * seconds;
+        one.seconds += seconds;
+        found.set(level, one);
+      }
+      return found;
+    });
+    let degrees = 0, seconds = 0;
+    for (const [level, a] of early) {
+      const b = late.get(level), both = Math.min(a.seconds, b?.seconds ?? 0);
+      if (!both) continue;
+      degrees += (b.sum / b.seconds - a.sum / a.seconds) * both;
+      seconds += both;
+    }
+    return seconds >= HOUR ? { degrees: degrees / seconds, seconds } : null;
+  }
+
   /**
    * What each program adds up to, by its place among the names. A row is `[hour, place, seconds in
    * front, measured, known, least, most, highest watts, cpu, gpu, highest of its own, seconds that
@@ -174,5 +208,5 @@ const Ledger = (() => {
     return week.map((day) => day.map(({ wh, times }) => times ? wh / times : null));
   }
 
-  return { DAY, startOf, dayOf, bandsOf, pricing, dayPrice, reprice, within, put, sum, byProgram, marks, move, project, habits };
+  return { DAY, startOf, dayOf, bandsOf, pricing, dayPrice, reprice, within, put, sum, profile, sameWork, byProgram, marks, move, project, habits };
 })();

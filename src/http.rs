@@ -34,6 +34,7 @@ const APP_JS: &str = concat!(
     include_str!("../web/history.js"),
     include_str!("../web/uptime.js"),
     include_str!("../web/changes.js"),
+    include_str!("../web/beside.js"),
     include_str!("../web/programs.js"),
     include_str!("../web/chart.js"),
     include_str!("../web/parts.js"),
@@ -303,6 +304,7 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
             hub.change_sessions(|sessions, now| change_sessions(sessions, now, &request.body));
             respond(&mut stream, "200 OK", TEXT, "")
         }
+        ("POST", "/mark") => answer(&mut stream, hub.change_marks(&request.body)),
         ("POST", "/finish") => {
             hub.wait_for_the_end(request.body.trim());
             respond(&mut stream, "200 OK", TEXT, "")

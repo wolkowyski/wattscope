@@ -134,3 +134,23 @@ test("the habits are averages, and an hour that never came has none", () => {
   assert.deepEqual([week[0][0], week[0][1], week[6][23]], [75, 0, 0]);
   assert.equal(habits(hours, monday + 7 * DAY, monday + 8 * DAY)[1][0], null);
 });
+
+test("two whiles are compared by the hour that the PC was on, and not by how long they were", () => {
+  // 100 W for a while, off for the rest of the day, and the same with 80 W for three days.
+  const day = (from, w, on) => Array.from({ length: on }, (_, h) => [from + h * 3600, w, 0, 0, 0, w, 0, 0, 0, 3600, 0, 0]);
+  const hours = [...day(0, 100, 10), ...day(DAY, 80, 5), ...day(2 * DAY, 80, 5), ...day(3 * DAY, 80, 5)];
+  const [a, b] = [Ledger.profile(hours, 0, DAY, FREE), Ledger.profile(hours, DAY, 4 * DAY, FREE)];
+  assert.deepEqual([a.watts, a.days, a.all.total / a.days], [100, 1, 1000]);
+  assert.deepEqual([b.watts, b.days, b.all.total / b.days, b.parts[0], b.calm], [80, 3, 400, 80, 80]);
+  const empty = Ledger.profile(hours, 5 * DAY, 6 * DAY, FREE);
+  assert.deepEqual([empty.watts, empty.calm, empty.all.total], [null, null, 0]);
+});
+
+test("a part is colder only if it was with the same work", () => {
+  const at = (t, watts, degrees, on = 3600) => [t, watts * on / 3600, 0, 0, 0, watts * on / 3600, 0, 0, 0, on, 0, 0, degrees, on, degrees, null, 0, null];
+  const before = [at(0, 42, 60), at(3600, 95, 80)], after = [at(DAY, 45, 54, 1800), at(DAY + 3600, 98, 74), at(DAY + 7200, 150, 90)]; // it also worked harder
+  const { degrees, seconds } = Ledger.sameWork(before, after, 0);
+  assert.deepEqual([Math.round(degrees * 10) / 10, seconds], [-6, 5400]);
+  assert.equal(Ledger.sameWork(before, [at(DAY, 150, 90)], 0), null, "it never worked like before");
+  assert.equal(Ledger.sameWork(before, after, 1), null, "the video card has no thermometer");
+});

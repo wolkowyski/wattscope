@@ -9,6 +9,7 @@ use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORY
 use crate::inventory::{Adapter, Disk, RamModule, Smbios};
 use crate::json;
 use crate::nap::Card;
+use crate::own;
 use crate::sources::{HwinfoReading, Nvml};
 use crate::win::CounterArray;
 
@@ -69,7 +70,7 @@ impl Detail {
         hwinfo: &HwinfoReading,
     ) -> String {
         format!(
-            r#"{{"cpu":{},"graphics":{},"gpus":{},"ram":{},"disks":{},"board":{}}}"#,
+            r#"{{"cpu":{},"graphics":{},"gpus":{},"ram":{},"disks":{},"board":{},"own":{}}}"#,
             self.cpu(hwinfo),
             cards.integrated.map_or("null".into(), |a| self.graphics(a)),
             self.gpus(cards, hwinfo),
@@ -80,6 +81,7 @@ impl Detail {
                     .board_temps(smbios.product.as_deref())
                     .map(|t| format!("[{},{:.0}]", json::text(&t.label), t.celsius))
             ),
+            own::json(),
         )
     }
 

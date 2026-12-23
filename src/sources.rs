@@ -360,6 +360,8 @@ pub struct HwinfoReading {
     pub temps: Vec<Temperature>,
     /// How often HWiNFO itself reads the sensors.
     pub every: Option<Duration>,
+    /// How long ago it brought these values.
+    pub age: Option<Duration>,
 }
 
 impl HwinfoReading {
@@ -466,7 +468,11 @@ impl Hwinfo {
         self.map = self.map.take().or_else(Mapping::open);
         if let Some(map) = &self.map {
             if map.is_active() && self.news.is_fresh(map.poll_time(), map.every(), now) {
-                return map.reading();
+                let age = self.news.last.map(|(_, since)| now.duration_since(since));
+                return HwinfoReading {
+                    age,
+                    ..map.reading()
+                };
             }
             // Let go of it: while someone holds the old block, a new HWiNFO cannot replace it.
             self.map = None;

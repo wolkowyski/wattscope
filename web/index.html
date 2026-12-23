@@ -512,6 +512,63 @@
       <p class="plain" id="changes-none" hidden></p>
     </section>
 
+    <section id="beside" aria-labelledby="beside-title">
+      <div class="title">
+        <h2 id="beside-title" data-en="Before and after">Antes y después</h2>
+        <fieldset class="choice" id="beside-by">
+          <legend class="sr" data-en="What to compare">Qué comparar</legend>
+          <label><input type="radio" name="beside-by" value="flag" checked><span data-en="Of a change">De un cambio</span></label>
+          <label><input type="radio" name="beside-by" value="dates"><span data-en="Two periods">Dos períodos</span></label>
+        </fieldset>
+      </div>
+      <div id="by-flag">
+        <p class="plain" id="flags-none" data-en="Write down when you change something in the PC, like the thermal paste or the video card. wattscope puts the days before it beside the ones after, and leaves a flag on the chart.">Anotá cuándo cambiás algo en la PC, como la pasta térmica o la placa de video. wattscope pone los días de antes al lado de los de después, y deja una marca en el gráfico.</p>
+        <form class="fields flag-form only-pc" id="flag-form">
+          <label class="field wide"><span data-en="What you changed">Qué cambiaste</span><input id="flag-text" type="text" maxlength="80" required autocomplete="off" placeholder="Cambié la pasta térmica" data-en-placeholder="Changed the thermal paste"></label>
+          <label class="field"><span data-en="When">Cuándo</span><input id="flag-when" type="datetime-local" required></label>
+          <button type="submit" data-en="Add the flag">Agregar la marca</button>
+        </form>
+        <p class="set-status" id="flag-say" role="status"></p>
+        <ol class="log flags" id="flags" hidden></ol>
+      </div>
+      <div id="by-dates" hidden>
+        <div class="fields flag-form">
+          <label class="field wide"><span data-en="Compare">Comparar</span>
+            <select id="pair-ready">
+              <option value="week" data-en="The last 7 days with the 7 before">Los últimos 7 días con los 7 anteriores</option>
+              <option value="month" data-en="This month with the one before">Este mes con el anterior</option>
+              <option value="year" data-en="This month with the same one last year">Este mes con el mismo del año pasado</option>
+              <option value="dates" data-en="The dates I choose">Las fechas que yo elija</option>
+            </select>
+          </label>
+        </div>
+        <div class="fields flag-form" id="pair-dates" hidden>
+          <label class="field"><span data-en="First, from">Primero, desde</span><input type="date" id="pair-a-from"></label>
+          <label class="field"><span data-en="Until">Hasta</span><input type="date" id="pair-a-to"></label>
+          <label class="field"><span data-en="Second, from">Segundo, desde</span><input type="date" id="pair-b-from"></label>
+          <label class="field"><span data-en="Until">Hasta</span><input type="date" id="pair-b-to"></label>
+        </div>
+      </div>
+      <p class="plain" id="beside-none" role="status"></p>
+      <div class="compare" id="beside-box" hidden>
+        <div class="log-title">
+          <h3 id="beside-name"></h3>
+          <fieldset class="choice" id="reach">
+            <legend class="sr" data-en="Days on each side">Días de cada lado</legend>
+            <label><input type="radio" name="reach" value="1"><span data-en="1 day">1 día</span></label>
+            <label><input type="radio" name="reach" value="7" checked><span data-en="7 days">7 días</span></label>
+            <label><input type="radio" name="reach" value="30"><span data-en="30 days">30 días</span></label>
+          </fieldset>
+        </div>
+        <p class="verdict" id="beside-verdict"></p>
+        <div class="slides"><table>
+          <thead><tr><td></td><th scope="col" id="beside-a"></th><th scope="col" id="beside-b"></th><th scope="col" data-en="Difference">Diferencia</th></tr></thead>
+          <tbody id="beside-rows"></tbody>
+        </table></div>
+        <p class="note" id="beside-note"></p>
+      </div>
+    </section>
+
     <section id="awake" aria-labelledby="awake-title">
       <div class="title"><h2 id="awake-title" data-en="When you use it">Cuándo la usás</h2></div>
       <div class="times" id="times">
@@ -1001,8 +1058,8 @@
           <div class="set">
             <div class="set-head"><h3 data-en="Take them with you">Llevártelos</h3></div>
             <div class="set-body"><div class="chores">
-              <p><button type="button" id="export-all" data-en="Download for Excel">Descargar para Excel</button> <span data-en="Every hour since the first day, in a CSV file.">Cada hora desde el primer día, en un archivo CSV.</span></p>
-              <p><a class="button" id="backup" href="/backup" data-en="Save a backup">Guardar un respaldo</a> <span data-en="The history, the sessions and the settings, for another PC. The key of the phone stays out.">El historial, las sesiones y la configuración, para otra PC. La clave del celular no va.</span></p>
+              <p><button type="button" id="export-all" data-en="Download for Excel">Descargar para Excel</button> <span data-en="Every hour since the first day with its flags, in a CSV file.">Cada hora desde el primer día, con sus marcas, en un archivo CSV.</span></p>
+              <p><a class="button" id="backup" href="/backup" data-en="Save a backup">Guardar un respaldo</a> <span data-en="The history, the flags, the sessions and the settings, for another PC. The key of the phone stays out.">El historial, las marcas, las sesiones y la configuración, para otra PC. La clave del celular no va.</span></p>
               <p><button type="button" id="restore" data-en="Restore a backup">Restaurar un respaldo</button> <span data-en="It takes the place of what there is now.">Reemplaza lo que hay ahora.</span></p>
             </div>
             <input type="file" id="restore-file" accept=".txt,text/plain" hidden>
@@ -1010,7 +1067,7 @@
           </div>
           <div class="set">
             <div class="set-head"><h3 data-en="Delete them">Borrarlos</h3><p data-en="It cannot be undone.">No se puede deshacer.</p></div>
-            <div class="set-body"><div class="chores"><p><button type="button" id="forget" class="danger" data-en="Delete what was measured">Borrar lo medido</button> <span data-en="The history and the sessions. The settings stay.">El historial y las sesiones. La configuración queda.</span></p></div></div>
+            <div class="set-body"><div class="chores"><p><button type="button" id="forget" class="danger" data-en="Delete what was measured">Borrar lo medido</button> <span data-en="The history, the flags and the sessions. The settings stay.">El historial, las marcas y las sesiones. La configuración queda.</span></p></div></div>
           </div>
         </section>
       </div>

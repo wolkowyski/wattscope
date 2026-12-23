@@ -125,6 +125,7 @@ function connect() {
     if (replaced) { programs.key = ""; forgetHours(); }
   });
   events.addEventListener("sessions", (e) => takeSessions(JSON.parse(e.data)));
+  events.addEventListener("marks", (e) => takeFlags(JSON.parse(e.data)));
   events.addEventListener("alerts", (e) => takeAlerts(JSON.parse(e.data)));
   events.addEventListener("trial", (e) => takeTrials(JSON.parse(e.data)));
   events.addEventListener("finish", (e) => takeFinish(JSON.parse(e.data)));

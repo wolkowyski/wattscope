@@ -25,6 +25,7 @@ use crate::json;
 use crate::lang;
 use crate::learned::Learned;
 use crate::load::Load;
+use crate::marks::Marks;
 use crate::nap::{Card, Nap};
 use crate::peers;
 use crate::plug;
@@ -763,6 +764,9 @@ impl Reader<'_> {
             let trials = s.trials.1.json(unix_time().as_secs());
             events += &format!("event: trial\ndata: {trials}\n\n");
         }
+        if s.marks.0 > sent {
+            events += &format!("event: marks\ndata: {}\n\n", s.marks.1.json());
+        }
         if self.detail && s.detail.0 > sent {
             events += &format!("event: detail\ndata: {}\n\n", s.detail.1);
         }
@@ -810,6 +814,8 @@ struct State {
     peers: (u64, String),
     /// The guided tests, with the `seq` of their latest news.
     trials: (u64, Trials),
+    /// What the user wrote down in the history, with the `seq` of its latest news.
+    marks: (u64, Marks),
     /// Why the readings are about to stop, with its `seq`.
     farewell: (u64, &'static str),
     /// The latest reading, as the tests need it.
@@ -832,6 +838,7 @@ impl State {
             self.sessions.0,
             self.alerts.0,
             self.trials.0,
+            self.marks.0,
             self.finish.0,
             self.peers.0,
             self.farewell.0,
@@ -885,6 +892,10 @@ impl Usual {
     }
 }
 
+fn milliseconds(time: Duration) -> f64 {
+    time.as_secs_f64() * 1000.0
+}
+
 pub fn unix_time() -> Duration {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -928,6 +939,7 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
             bedtime: None,
             peers: (0, String::new()),
             trials: (1, Trials::load(&data_dir)),
+            marks: (1, Marks::load(&data_dir)),
             farewell: (0, ""),
             seen: Seen::default(),
             has_gpu: false,
@@ -1217,6 +1229,17 @@ impl Hub {
         self.saved.notify_all();
     }
 
+    /// Writes down, changes or deletes a mark of the history.
+    pub fn change_marks(&self, order: &str) -> Result<(), String> {
+        let mut s = self.state.lock().unwrap();
+        s.marks.1.change(order, unix_time().as_secs())?;
+        s.marks.0 = s.seq + 1; // with the next reading, which comes right away
+        s.config_version += 1;
+        drop(s);
+        self.saved.notify_all();
+        Ok(())
+    }
+
     pub fn backup(&self) -> String {
         let mut s = self.state.lock().unwrap();
         let now = unix_time().as_secs();
@@ -1259,6 +1282,7 @@ impl Hub {
         s.learned = Learned::load(&self.data_dir);
         s.programs = load_programs(&self.data_dir);
         s.trials = (s.seq + 1, Trials::load(&self.data_dir));
+        s.marks = (s.seq + 1, Marks::load(&self.data_dir));
         s.history_edition += 1;
         s.sessions
             .1
@@ -1321,13 +1345,14 @@ fn sampler(hub: &Hub) {
     std::thread::sleep(TICK); // the first rate needs one interval
     loop {
         let tick = Instant::now();
-        let (config, version, plug, plug_error, learned) = {
+        let (config, version, plug, plug_age, plug_error, learned) = {
             let s = hub.state.lock().unwrap();
             let outlet = s.outlet.filter(|(_, at)| at.elapsed() < OUTLET_FRESH);
             (
                 s.config.clone(),
                 s.config_version,
                 outlet.map(|o| o.0),
+                outlet.map(|o| o.1.elapsed()),
                 s.plug_error.clone(),
                 (s.learned.range(), s.learned.known()),
             )
@@ -1504,7 +1529,7 @@ fn sampler(hub: &Hub) {
             |r: Option<Range>| r.map_or("null".into(), |r| format!("[{:.2},{:.2}]", r.lo, r.hi));
         let fans = reading.hwinfo.fans.iter();
         let sample = format!(
-            r#"{{"t":{},"front":{},"cpu":{},"cores":{},"graphics":{},"gpus":{},"naps":{},"ram":{},"disks":{},"fans":{},"board":{},"learned":{},"busy":{},"rpm":{},"heat":{},"hwinfo":{},"hwinfo_ms":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"rest":{},"used":[{}],"hour":{},"plug_error":{},"monitor":{},"battery":{}}}"#,
+            r#"{{"t":{},"front":{},"cpu":{},"cores":{},"graphics":{},"gpus":{},"naps":{},"ram":{},"disks":{},"fans":{},"board":{},"learned":{},"busy":{},"rpm":{},"heat":{},"hwinfo":{},"hwinfo_ms":{},"hwinfo_age":{},"measured":{measured:.2},"total":{},"loss":{},"outlet":{},"plug":{},"plug_age":{},"rest":{},"used":[{}],"hour":{},"plug_error":{},"monitor":{},"battery":{}}}"#,
             now.as_millis(),
             s.programs.changes(),
             reading.cpu.json(),
@@ -1525,11 +1550,13 @@ fn sampler(hub: &Hub) {
                 HwinfoState::NotSharing => "silent",
                 HwinfoState::Sharing => "on",
             }),
-            json::number(reading.hwinfo.every.map(|e| e.as_millis() as f64), 0),
+            json::number(reading.hwinfo.every.map(milliseconds), 0),
+            json::number(reading.hwinfo.age.map(milliseconds), 0),
             range(total),
             range(balance.loss),
             range(balance.outlet),
             json::number(plug, 2),
+            json::number(plug_age.map(milliseconds), 0),
             range(balance.rest),
             s.history.total().text(4),
             s.history.latest_json(),

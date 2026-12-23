@@ -21,12 +21,13 @@ const download = (name, text) => saveFile(name, new Blob([text], { type: "text/c
 const copyImage = (image) => navigator.clipboard?.write([new ClipboardItem({ "image/png": image })]).then(() => true, () => false) ?? false;
 /** As the spreadsheets of each language expect them: with the comma for decimals in Spanish, the columns go apart with a semicolon. */
 function sheetOf(rows) {
-  const [apart, point] = L([";", ","], [",", "."]), names = L(["Fecha", "Hora", "Medido (Wh)", "Enchufe mínimo (Wh)", "Enchufe máximo (Wh)", "CPU (Wh)", "GPU (Wh)", "RAM (Wh)", "Resto y fuente (Wh)", "Sin separar (Wh)", "Prendida (min)", "Sin usar (min)", "Costo de lo medido"],
-    ["Date", "Time", "Measured (Wh)", "Outlet least (Wh)", "Outlet most (Wh)", "CPU (Wh)", "GPU (Wh)", "RAM (Wh)", "Rest and supply (Wh)", "Not told apart (Wh)", "On (min)", "Not in use (min)", "Cost of what was measured"]);
+  const [apart, point] = L([";", ","], [",", "."]), names = L(["Fecha", "Hora", "Medido (Wh)", "Enchufe mínimo (Wh)", "Enchufe máximo (Wh)", "CPU (Wh)", "GPU (Wh)", "RAM (Wh)", "Resto y fuente (Wh)", "Sin separar (Wh)", "Prendida (min)", "Sin usar (min)", "Costo de lo medido", "Marca"],
+    ["Date", "Time", "Measured (Wh)", "Outlet least (Wh)", "Outlet most (Wh)", "CPU (Wh)", "GPU (Wh)", "RAM (Wh)", "Rest and supply (Wh)", "Not told apart (Wh)", "On (min)", "Not in use (min)", "Cost of what was measured", "Flag"]);
   const number = (value, digits) => value == null ? "" : value.toFixed(digits).replace(".", point);
+  const quoted = (text) => text && `"${text.replaceAll('"', '""')}"`;
   const lines = rows.map((row) => {
     const all = Ledger.sum([row], rates), at = new Date(row[0] * 1000);
-    return [Ledger.dayOf(at), clock(at.getTime()), number(all.measured, 2), all.estimated ? number(all.least, 2) : "", all.estimated ? number(all.most, 2) : "", ...all.parts.map((wh) => number(wh, 2)), number(all.on / 60, 0), number(all.alone / 60, 0), rates.price ? number(all.cost.measured, 4) : ""].join(apart);
+    return [Ledger.dayOf(at), clock(at.getTime()), number(all.measured, 2), all.estimated ? number(all.least, 2) : "", all.estimated ? number(all.most, 2) : "", ...all.parts.map((wh) => number(wh, 2)), number(all.on / 60, 0), number(all.alone / 60, 0), rates.price ? number(all.cost.measured, 4) : "", quoted(flags.filter(([t]) => hourOf(t) === row[0]).map(([, text]) => text).join(". "))].join(apart);
   });
   return `\uFEFF${[names.join(apart), ...lines].join("\r\n")}\r\n`; // the mark tells Excel that it is UTF-8
 }
@@ -56,7 +57,7 @@ $("restore-file").addEventListener("change", async (e) => {
   }
 });
 $("forget").addEventListener("click", async () => {
-  const text = L(`Se borran el historial desde el ${firstDay()} y ${sessionCount()}. No se puede deshacer: si dudás, guardá antes un respaldo.`, `The history since ${firstDay()} and ${sessionCount()} will be deleted. It cannot be undone: if in doubt, save a backup first.`);
+  const text = L(`Se borran el historial desde el ${firstDay()}, sus marcas y ${sessionCount()}. No se puede deshacer: si dudás, guardá antes un respaldo.`, `The history since ${firstDay()}, its flags and ${sessionCount()} will be deleted. It cannot be undone: if in doubt, save a backup first.`);
   if (await ask(L("¿Borrar todo lo medido?", "Delete everything measured?"), text, L("Borrar", "Delete"))) sendData("/forget", "", L("Listo: el historial empieza de nuevo.", "Done: the history starts again."));
 });
 function renderData() {
