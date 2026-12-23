@@ -485,7 +485,7 @@ const Pc3d = (() => {
 
   /** What lets the air through: thin steel with holes. */
   function meshOf(pc) {
-    const { size: [W, H, D], back } = CASES[pc.box], m = new Solid().look(pc.white ? WHITE : DARK, 0.4).holes(6.4), dual = pc.box === "dual";
+    const [W, H, D] = CASES[pc.box].size, m = new Solid().look(pc.white ? WHITE : DARK, 0.4).holes(6.4), dual = pc.box === "dual";
     m.box(10, H - 3.4, 14, W - 20, 1.4, D - 26, 0);
     if (!dual) m.box(W + 7, 18, 8, 1.6, H - 36, D - 16, 0);
     if (!dual && pc.box !== "mini") m.holes(5.2).box(192, 10, D - 7, W - 294, 84, 1.2, 0);
@@ -1124,6 +1124,7 @@ void main() {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, many.target);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, whole.target);
       gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); // a phone would keep it for nothing
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
       gl.bindVertexArray(null);

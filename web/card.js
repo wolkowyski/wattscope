@@ -23,8 +23,17 @@ function portrait(s, w, h) {
   if (own) {
     own.build(layout);
     writeScreens(own, layout, s);
-    own.draw({ yaw, pitch, zoom: 1, apart: 0, area: [0.02, 0.02, 0.98, 0.98], time: scene.time, focus: { key: null, near: 0 }, ...lightsNow() });
-    copy.getContext("2d").drawImage(canvas, 0, 0, w, h);
+    own.draw({ yaw, pitch, zoom: 1, apart: 0, area: [0.02, 0.06, 0.98, 0.94], time: scene.time, focus: { key: null, near: 0 }, ...lightsNow() });
+    const pen = copy.getContext("2d");
+    pen.drawImage(canvas, 0, 0, w, h);
+    // The floor and the glow of its lights fade away before the edges.
+    pen.globalCompositeOperation = "destination-in";
+    for (const [x, y, edge] of [[w, 0, 0.05], [0, h, 0.07]]) {
+      const fade = pen.createLinearGradient(0, 0, x, y);
+      for (const [at, tone] of [[0, "#0000"], [edge, "#000"], [1 - edge, "#000"], [1, "#0000"]]) fade.addColorStop(at, tone);
+      pen.fillStyle = fade;
+      pen.fillRect(0, 0, w, h);
+    }
   }
   canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
   canvas.remove();
