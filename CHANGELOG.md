@@ -12,6 +12,13 @@ Cuando la PC se va, la página lo dice.
 - Los valores de ese momento pasan a un guión, las barras se vacían y la PC del dibujo se apaga. Lo gastado en el día, el mes y el historial siguen a la vista.
 - Se reconecta sola cuando la PC vuelve. Si está suspendida, espera a que toques «Reintentar», porque llamarla podría despertarla.
 
+**En más equipos**
+- Los gráficos integrados de un Ryzen ya no se toman por una placa de video cuando el BIOS les reserva 2 GB o más. En esas PC faltaba el total.
+- Las placas de video de 1 GB aparecen. Antes hacían falta 1,5 GB.
+- En las notebooks Intel con el controlador RAID, los NVMe ya no figuran como SSD SATA.
+- La memoria eMMC de las notebooks chicas y las tarjetas SD se llaman por su nombre. Antes decían USB.
+- El informe técnico cuenta más del equipo, para poder ajustar lo que falte.
+
 ## 0.10.0
 
 La PC en 3D más fiel a la tuya, y las vistas de color con la misma terminación que la real.

@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 
-use crate::inventory::{cpu_name, dedicated_gpus, disks, monitors, smbios};
+use crate::inventory::{
+    adapters, cpu_name, dedicated_gpus, disks, monitors, reserved_memory, smbios,
+};
 use crate::radeon::Radeon;
 use crate::sources::{CpuEnergyMeter, DiskActivity, Hwinfo, Nvml};
 use crate::win::{Battery, registry_string};
@@ -80,13 +82,29 @@ pub fn report() -> String {
         }
         Err(e) => lines.push(format!("- ADL not available: {e}")),
     }
-    for a in dedicated_gpus() {
+    const MB: u64 = 1 << 20;
+    let cards: Vec<_> = dedicated_gpus().iter().map(|a| a.name.clone()).collect();
+    for a in adapters() {
         let share = a
             .state()
             .power_fraction
             .map(|f| format!("{:.1} % of its limit", f * 100.0));
-        lines.push(format!("- Windows, {}: {}", a.name, or_none(share)));
+        lines.push(format!(
+            "- Windows, {}: {}, {} MB of its own, {}",
+            a.name,
+            or_none(share),
+            a.dedicated_bytes / MB,
+            if cards.contains(&a.name) {
+                "a card"
+            } else {
+                "inside the processor or not real"
+            }
+        ));
     }
+    lines.push(format!(
+        "- RAM out of reach for Windows: {} MB",
+        reserved_memory() / MB
+    ));
 
     let smbios = smbios();
     lines.push("\n## Motherboard and RAM\n".into());
@@ -114,9 +132,10 @@ pub fn report() -> String {
     for d in disks() {
         let busy = busy.iter().find(|(i, _)| *i == d.index);
         lines.push(format!(
-            "- {} ({}): declared maximum {}, asleep {}, busy {}, {} °C",
+            "- {} ({}, bus {}): declared maximum {}, asleep {}, busy {}, {} °C",
             d.name,
             d.kind.label(),
+            d.bus,
             watts(d.max_w),
             watts(d.sleep_w),
             or_none(busy.map(|b| format!("{:.1} %", b.1 * 100.0))),

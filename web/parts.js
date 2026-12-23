@@ -54,6 +54,8 @@ const DISK_SHAPES = {
   "SSD NVMe": ["0 0 88 24", `<path class="card" d="M8 2h76a2 2 0 0 1 2 2v7a2.5 2.5 0 0 0 0 5v4a2 2 0 0 1-2 2H8z"/><path class="pins" d="M2 4h6v16H2z"/><path class="chip" d="M14 6h14v12H14zM33 6h20v12H33zM57 6h20v12H57z"/>`],
   "SSD SATA": ["0 0 88 58", `<rect class="card" x="2" y="2" width="84" height="54" rx="4"/><path class="chip" d="M12 12h40v18H12z"/><path class="pins" d="M58 50h20v6H58z"/>`],
   HDD: ["0 0 88 62", `<rect class="card" x="2" y="2" width="84" height="58" rx="4"/><circle class="chip" cx="36" cy="31" r="22"/><circle class="card" cx="36" cy="31" r="6"/><path class="arm" d="M76 50 46 34"/>`],
+  eMMC: ["0 0 88 58", `<rect class="card" x="2" y="2" width="84" height="54" rx="4"/><rect class="chip" x="26" y="12" width="36" height="34" rx="2"/><path class="pins" d="M12 14h6v30h-6zM70 14h6v30h-6z"/>`],
+  SD: ["0 0 88 62", `<path class="card" d="M24 2h34l10 10v44a4 4 0 0 1-4 4H24a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4z"/><path class="pins" d="M28 7h5v10h-5zM37 7h5v10h-5zM46 7h5v10h-5z"/><path class="chip" d="M27 26h34v26H27z"/>`],
   USB: ["0 0 88 28", `<rect class="card" x="24" y="2" width="62" height="24" rx="5"/><path class="pins" d="M2 7h22v14H2z"/><path class="chip" d="M34 9h24v10H34z"/>`],
 };
 
@@ -211,7 +213,7 @@ const PANELS = {
         const disk = meta.disks[i], d = detail?.disks[i];
         if (r.drawn !== disk.kind) {
           r.drawn = disk.kind;
-          r.art.replaceChildren(shape(...DISK_SHAPES[disk.kind], "disk"));
+          r.art.replaceChildren(shape(...DISK_SHAPES[disk.kind] ?? DISK_SHAPES.eMMC, "disk")); // a UFS is a chip too
         }
         setText(r.name, disk.name || L("Disco", "Disk"));
         setText(r.kind, [disk.kind, d?.letters].filter(Boolean).join(" "));

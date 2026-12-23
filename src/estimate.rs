@@ -71,7 +71,10 @@ pub fn disk(disk: &Disk, busy: Option<f64>) -> Range {
         DiskKind::SataSsd => (Range::new(0.05, 1.0), Range::new(1.0, 4.0)),
         // From a parked 2.5" one to a 3.5" one spinning.
         DiskKind::Hdd => (Range::new(0.7, 6.0), Range::new(1.7, 9.0)),
-        DiskKind::Usb => (Range::new(0.05, 0.5), Range::new(0.3, 2.5)),
+        // All of them are flash with a small controller.
+        DiskKind::Usb | DiskKind::Emmc | DiskKind::Ufs | DiskKind::Sd => {
+            (Range::new(0.05, 0.5), Range::new(0.3, 2.5))
+        }
     };
     match busy {
         Some(b) => Range::new(
@@ -237,6 +240,7 @@ mod tests {
             index: 0,
             name: String::new(),
             kind: DiskKind::Nvme,
+            bus: 17,
             max_w: Some(5.0),
             sleep_w: Some(0.3),
             serial: String::new(),

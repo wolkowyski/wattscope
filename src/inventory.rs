@@ -28,7 +28,10 @@ use windows_sys::Win32::System::Ioctl::{
     StorageDeviceSeekPenaltyProperty, StorageDeviceTemperatureProperty,
 };
 use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
-use windows_sys::Win32::System::SystemInformation::GetSystemFirmwareTable;
+use windows_sys::Win32::System::SystemInformation::{
+    GetPhysicallyInstalledSystemMemory, GetSystemFirmwareTable, GlobalMemoryStatusEx,
+    MEMORYSTATUSEX,
+};
 
 use crate::win::{from_bytes, from_wide, registry_string, wide};
 
@@ -165,15 +168,46 @@ pub enum DiskKind {
     SataSsd,
     Hdd,
     Usb,
+    /// A chip on the motherboard, as in small laptops.
+    Emmc,
+    Ufs,
+    /// A memory card.
+    Sd,
 }
 
 impl DiskKind {
+    /// None for what is not a drive of its own. `standard`: it answers as an NVMe does. `still`:
+    /// it has nothing that spins, if it says so.
+    fn of(bus: u32, removable: bool, standard: bool, still: bool) -> Option<Self> {
+        const USB: u32 = 7;
+        const SD: u32 = 12;
+        const MMC: u32 = 13;
+        const VIRTUAL: [u32; 3] = [14, 15, 16]; // virtual disk, file-backed, storage spaces
+        const NVME: u32 = 17;
+        const UFS: u32 = 19;
+        Some(match bus {
+            NVME => Self::Nvme,
+            USB => Self::Usb,
+            SD | MMC if removable => Self::Sd,
+            SD | MMC => Self::Emmc,
+            UFS => Self::Ufs,
+            bus if VIRTUAL.contains(&bus) => return None,
+            // Behind the RAID driver of Intel, as many laptops come, an NVMe says another bus.
+            _ if standard => Self::Nvme,
+            _ if still => Self::SataSsd,
+            _ => Self::Hdd,
+        })
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Nvme => "SSD NVMe",
             Self::SataSsd => "SSD SATA",
             Self::Hdd => "HDD",
             Self::Usb => "USB",
+            Self::Emmc => "eMMC",
+            Self::Ufs => "UFS",
+            Self::Sd => "SD",
         }
     }
 }
@@ -183,6 +217,8 @@ pub struct Disk {
     pub index: u32,
     pub name: String,
     pub kind: DiskKind,
+    /// STORAGE_BUS_TYPE, for the report.
+    pub bus: u32,
     /// Maximum power, declared by the NVMe drive itself. It is a ceiling, not a reading.
     pub max_w: Option<f64>,
     /// Maximum of its deepest sleep state, also declared by the drive.
@@ -214,39 +250,28 @@ fn letters_and_digits(text: &str) -> String {
 }
 
 pub fn disks() -> Vec<Disk> {
-    const BUS_USB: u32 = 7;
-    const BUS_SD: u32 = 12;
-    const BUS_MMC: u32 = 13;
-    const BUS_VIRTUAL: [u32; 3] = [14, 15, 16]; // virtual disk, file-backed, storage spaces
-    const BUS_NVME: u32 = 17;
-
     (0..64)
         .filter_map(|index| {
             let device = Device::open(index)?;
-            // STORAGE_DEVICE_DESCRIPTOR: offsets of the product at 16 and the serial at 24, bus at 28.
+            // STORAGE_DEVICE_DESCRIPTOR: whether it can be taken out at 10, offsets of the product
+            // at 16 and the serial at 24, bus at 28.
             let info = device.query(&[StorageDeviceProperty as u32, 0, 0], 1024)?;
             let bus = u32_at(&info, 28)?;
-            let kind = match bus {
-                BUS_NVME => DiskKind::Nvme,
-                BUS_USB | BUS_SD | BUS_MMC => DiskKind::Usb,
-                bus if BUS_VIRTUAL.contains(&bus) => return None,
-                _ => match device.query(&[StorageDeviceSeekPenaltyProperty as u32, 0, 0], 12) {
-                    Some(seek) if seek[8] == 0 => DiskKind::SataSsd,
-                    _ => DiskKind::Hdd,
-                },
-            };
             let string = |field: usize| match u32_at(&info, field).unwrap_or(0) as usize {
                 0 => String::new(),
                 offset => from_bytes(info.get(offset..).unwrap_or_default()),
             };
-            let identify = match kind {
-                DiskKind::Nvme => device.nvme_identify().unwrap_or_default(),
-                _ => Vec::new(),
-            };
+            let name = string(16);
+            let identify = device.nvme_identify().unwrap_or_default();
+            let standard = !identify.is_empty() || name.starts_with("NVMe");
+            let seek = device.query(&[StorageDeviceSeekPenaltyProperty as u32, 0, 0], 12);
+            let still = seek.is_some_and(|seek| seek[8] == 0);
+            let kind = DiskKind::of(bus, info[10] != 0, standard, still)?;
             Some(Disk {
                 index,
-                name: string(16),
+                name,
                 kind,
+                bus,
                 max_w: nvme_state(&identify, 0).map(|s| s.0),
                 sleep_w: nvme_sleep_watts(&identify),
                 // For an NVMe, Windows gives another identifier instead of the serial number.
@@ -484,10 +509,42 @@ fn one_more(names: &[String], name: &str) -> String {
     free.next().unwrap()
 }
 
+/// The ones that are not inside the processor, whose watts already include those.
 pub fn dedicated_gpus() -> Vec<Adapter> {
-    // Integrated GPUs only reserve a little memory, and the CPU package already includes them.
-    const MIN_DEDICATED_BYTES: u64 = 1536 << 20;
+    let reserved = reserved_memory();
+    let all = adapters().into_iter();
+    all.filter(|a| is_dedicated(&a.name, a.dedicated_bytes, reserved))
+        .collect()
+}
 
+/// `reserved`: the RAM that Windows cannot use. A graphics chip inside the processor takes its own
+/// memory from there, a little or many gigabytes, as the BIOS says. The name decides too, because
+/// there are other reasons to reserve memory: AMD calls the ones of its processors "Radeon Graphics"
+/// or "Radeon 780M Graphics".
+fn is_dedicated(name: &str, memory: u64, reserved: u64) -> bool {
+    const LEAST: u64 = 960 << 20; // an old card of 1 GB says a little less
+    let inside = name.ends_with("Graphics") && memory <= reserved + reserved / 20;
+    memory >= LEAST && !inside
+}
+
+/// Installed in the PC and out of reach for Windows.
+pub fn reserved_memory() -> u64 {
+    let mut kilobytes = 0;
+    let known = unsafe { GetPhysicallyInstalledSystemMemory(&mut kilobytes) } != 0;
+    let mut status = MEMORYSTATUSEX {
+        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    let seen = unsafe { GlobalMemoryStatusEx(&mut status) } != 0;
+    if known && seen {
+        (kilobytes * 1024).saturating_sub(status.ullTotalPhys)
+    } else {
+        0
+    }
+}
+
+/// Every one that Windows sees, also the ones that only exist in software.
+pub fn adapters() -> Vec<Adapter> {
     let mut infos = [D3DKMT_ADAPTERINFO::default(); 32];
     let mut list = D3DKMT_ENUMADAPTERS2 {
         NumAdapters: infos.len() as u32,
@@ -502,9 +559,6 @@ pub fn dedicated_gpus() -> Vec<Adapter> {
         .filter_map(|info| {
             let memory: D3DKMT_SEGMENTSIZEINFO =
                 query_adapter(info.hAdapter, KMTQAITYPE_GETSEGMENTSIZE)?;
-            if memory.DedicatedVideoMemorySize < MIN_DEDICATED_BYTES {
-                return None;
-            }
             let registry: Box<D3DKMT_ADAPTERREGISTRYINFO> = Box::new(query_adapter(
                 info.hAdapter,
                 KMTQAITYPE_ADAPTERREGISTRYINFO,
@@ -628,6 +682,41 @@ mod tests {
         for len in 0..table.len() {
             parse_smbios(&table[..len]);
         }
+    }
+
+    #[test]
+    fn a_disk_is_what_it_is_and_not_what_its_bus_says() {
+        let of = DiskKind::of;
+        assert_eq!(of(17, false, true, true), Some(DiskKind::Nvme));
+        let raid = 8;
+        assert_eq!(of(raid, false, true, true), Some(DiskKind::Nvme));
+        assert_eq!(of(raid, false, false, true), Some(DiskKind::SataSsd));
+        assert_eq!(of(11, false, false, false), Some(DiskKind::Hdd));
+        assert_eq!(of(12, false, false, true), Some(DiskKind::Emmc));
+        assert_eq!(of(12, true, false, true), Some(DiskKind::Sd));
+        assert_eq!(of(7, true, true, true), Some(DiskKind::Usb));
+        assert_eq!(of(14, false, false, true), None);
+    }
+
+    #[test]
+    fn graphics_inside_the_processor_are_not_a_card() {
+        const GB: u64 = 1 << 30;
+        let few = GB / 5;
+        assert!(is_dedicated("NVIDIA GeForce RTX 3090", 24 * GB, few));
+        assert!(is_dedicated("AMD Radeon RX 6600", 8 * GB, 8 * GB)); // half of the RAM is lost
+        assert!(is_dedicated("Radeon (TM) RX 480 Graphics", 8 * GB, few));
+        assert!(is_dedicated("NVIDIA GeForce GT 710", GB - (9 << 20), few));
+        // From 512 MB to most of the RAM, as the BIOS says.
+        for (gigabytes, name) in [
+            (2, "AMD Radeon(TM) Graphics"),
+            (4, "AMD Radeon 780M Graphics"),
+            (96, "AMD Radeon(TM) 8060S Graphics"),
+        ] {
+            let memory = gigabytes * GB;
+            assert!(!is_dedicated(name, memory, memory + few), "{name}");
+        }
+        assert!(!is_dedicated("Intel(R) UHD Graphics 770", GB / 8, few));
+        assert!(!is_dedicated("Microsoft Basic Render Driver", 0, few));
     }
 
     #[test]

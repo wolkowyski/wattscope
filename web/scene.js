@@ -56,7 +56,7 @@ function describePc(s) {
   const sample = ["cooler", "front", "rear"].map((place) => ({ place, count: 1, lit: config.lights !== "off", unknown: true }));
   return {
     portable: meta.portable, box: config.case || "mid", board: boardSize(), water: config.cooler === "water", radiator: config.radiator || "top", white: config.skin === "white",
-    ram: ramSlots(), gpus: meta.gpus.map(shortName), disks: meta.disks.map((d) => d.kind), psu: meta.psu ? `${nf0.format(meta.psu.watts)} W` : "",
+    ram: ramSlots(), gpus: meta.gpus.map(shortName), disks: meta.disks.map((d) => d.kind === "SD" ? "USB" : d.kind), psu: meta.psu ? `${nf0.format(meta.psu.watts)} W` : "",
     cores: Math.min(s.cores.length || threads, 64), fans: fans.length || meta.portable ? fans : sample, cards: meta.gpus.map((_, i) => cardShape(i)), glow: config.card_lights, upright: config.card === "upright", strips: config.strips === "on",
   };
 }
