@@ -987,13 +987,13 @@ void main() {
     for (int i = 0; i < lampCount; i++) {
       vec3 d = lamps[i].xyz - at; float far = dot(d, d); d *= inversesqrt(far + 3250.); // it is a ring as wide as a fan and not a point: from close by, its light comes from the sides
       vec3 e = dyes[i] * mix(1., i < 4 ? a[i] : b[i - 4], whole) * 9000. / (far + 3250.);
-      c += (body + .008) * (e * (max(dot(n, d), 0.) * .85 + .15) + dyes[i] * .11 / (1. + far / 60000.)) + e * shine(n, v, normalize(d), max(rough, .38), f0) * max(dot(n, d), 0.);
+      c += (body + .008) * (e * (max(dot(n, d), 0.) * .85 + .15) + dyes[i] * .11 / (1. + far / 60000.)) + e * shine(n, v, normalize(d), sqrt(min(max(rough * rough, .12) + 20. * inversesqrt(far + 3250.), 1.)), f0) * max(dot(n, d), 0.); // and from close by its reflection is wide
     }
   }
   if (led > .5) { vec3 e = lamp(led - 1. + hue0); c = mix(base * (.25 + .5 * free), (e + dot(e, vec3(.2, .7, .1)) * .09 + .01) * gloss * 11., lights > 0 ? power : 0.); }
   if (heat.a > 0.) c = mix(c, heat.rgb * (.25 + dot(c, vec3(.6))), heat.a);
   c += pick.rgb * (pow(1. - facing, 2.) * .7 + .05) * pick.a;
-  c = min(c, led > .5 ? 12. : 2.2) * (1. - dim); // a spark on an edge thinner than a dot would blink
+  c = min(c, led > .5 ? 12. : 1.1) * (1. - dim); // only the lights glow, and a spark on an edge thinner than a dot would blink
   color = vec4(raw ? c : develop(c), 1) * alpha * plate();
 }`;
   const CORNERS = "#version 300 es\nout vec2 uv; void main() { uv = vec2(gl_VertexID << 1 & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0, 1); }";
@@ -1005,7 +1005,7 @@ void main() {
   vec3 c;
   if (back > 0.) c = (pixel(0., 0.) * 4. + (pixel(-1., 0.) + pixel(1., 0.) + pixel(0., -1.) + pixel(0., 1.)) * 2. + pixel(-1., -1.) + pixel(1., -1.) + pixel(-1., 1.) + pixel(1., 1.)) / 16.;
   else c = (pixel(-1., -1.) + pixel(1., -1.) + pixel(-1., 1.) + pixel(1., 1.)) * .125 + pixel(0., 0.) * .125 + (pixel(-2., 0.) + pixel(2., 0.) + pixel(0., -2.) + pixel(0., 2.)) * .0625 + (pixel(-2., -2.) + pixel(2., -2.) + pixel(-2., 2.) + pixel(2., 2.)) * .03125;
-  if (first) { float top = max(c.r, max(c.g, c.b)); c *= smoothstep(.7, 1.8, top); }
+  if (first) { float top = max(c.r, max(c.g, c.b)); c *= smoothstep(.8, 1.6, top); }
   color = vec4(c, back);
 }`;
   const FINISH = `#version 300 es
@@ -1014,7 +1014,7 @@ void main() {
   vec4 c = texture(from, uv); color = c; if (!raw) return;
   // A grain that the eye does not see hides the steps between two almost equal dark tones.
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5;
-  color = vec4(develop(c.rgb + texture(glow, uv).rgb * .4 * mix(table, 1., c.a)) + grain / 255. * step(.001, c.a), c.a);
+  color = vec4(develop(c.rgb + texture(glow, uv).rgb * .46 * mix(table, 1., c.a)) + grain / 255. * step(.001, c.a), c.a);
 }`;
   // The air: ribbons that always face the camera. Each one is a faint haze with a thin bright thread
   // that goes along it, and specks of dust on it. What each fan has blown so far is in `gone`, so
