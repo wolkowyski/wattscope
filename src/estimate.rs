@@ -5,7 +5,7 @@ use std::iter::Sum;
 use std::ops::{Add, Mul};
 
 use crate::config::{FanGroup, Label, Monitor, Place};
-use crate::inventory::{Disk, DiskKind, RamModule};
+use crate::inventory::{Disk, DiskKind, Form, RamModule};
 
 /// Watts, from the least to the most it can reasonably be.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -214,10 +214,106 @@ pub fn ram_module(module: &RamModule) -> Range {
     Range::new(0.7, (f64::from(module.size_gb) * 3.0 / 8.0).clamp(2.0, 5.0))
 }
 
-/// Chipset, network, sound and lights, plus what the regulators lose while feeding the CPU, which
-/// its own sensor does not see.
-pub fn motherboard(cpu_w: f64) -> Range {
-    Range::new(8.0 + cpu_w * 0.05, 20.0 + cpu_w * 0.15)
+/// What the regulators lose while feeding the CPU, which its own sensor does not see.
+fn regulators(cpu_w: f64) -> Range {
+    Range::new(cpu_w * 0.05, cpu_w * 0.15)
+}
+
+/// What is around the processor: chipset, network, sound and lights, and the screen where it is part
+/// of the PC. `screen`: it is on.
+pub fn surroundings(form: Form, cpu_w: f64, screen: bool) -> Range {
+    let screen = |watts: Range| if screen { watts } else { Range::default() };
+    let own = match form {
+        Form::Desktop => Range::new(8.0, 20.0),
+        Form::Mini => Range::new(1.0, 8.0),
+        Form::AllInOne => Range::new(4.0, 16.0) + screen(Range::new(5.0, 25.0)),
+        Form::Laptop => Range::new(2.0, 12.0) + screen(Range::new(1.0, 8.0)),
+    };
+    own + regulators(cpu_w)
+}
+
+/// The same for a laptop that already ran on its battery, which measures it whole: `rest` is what its
+/// other parts did not explain, without the regulators.
+pub fn learned_surroundings(rest: Range, cpu_w: f64) -> Range {
+    rest + regulators(cpu_w)
+}
+
+/// The middle of what the regulators lose, to take it out of what is learned.
+pub fn usual_regulators(cpu_w: f64) -> f64 {
+    regulators(cpu_w).middle()
+}
+
+/// What an external supply loses, as the ones of laptops and mini PCs. The law asks them for 85 % at
+/// least since 2008 and the best ones are around 94 %. With a small load they do worse.
+pub fn charger(load: Range) -> Range {
+    Range::new(load.lo * 0.06, load.hi * 0.18 + 1.0)
+}
+
+/// A video card that Windows turned off, as laptops do while nobody needs it.
+pub const CARD_OFF: Range = Range::new(0.0, 0.5);
+
+/// One that rests, around what it used when it was last asked: asking all the time keeps it awake.
+pub fn resting_card(watts: f64) -> Range {
+    Range::new(watts * 0.7, watts * 1.2)
+}
+
+/// A processor that nothing measures. `busy`: how much it works, from 0 to 1. `tdp`: the watts that
+/// its maker declares.
+///
+/// The middle follows a published curve, which goes from 32 % of the TDP with a tenth of the work to
+/// 102 % with all of it. The margin is wide on purpose: at rest, one uses a few watts and another one
+/// half of its TDP, and at full work many go over it.
+pub fn processor(busy: f64, tdp: Range) -> Range {
+    let busy = busy.clamp(0.0, 1.0);
+    Range::new(
+        tdp.lo * (0.06 + 0.64 * busy),
+        tdp.hi * (0.5 + 1.1 * busy.sqrt()),
+    )
+}
+
+/// The TDP that the makers give to processors with a name like this one: its last letters say for
+/// which kind of PC it is. None if the name does not tell.
+pub fn usual_tdp(name: &str) -> Option<Range> {
+    if ["Xeon", "EPYC", "Threadripper"]
+        .iter()
+        .any(|n| name.contains(n))
+    {
+        return None; // from 35 to 400 W, with nothing in the name that tells
+    }
+    let words = name.split([' ', '-']).filter(|word| !word.is_empty());
+    // "i7-1165G7", "N100", "E8400" or "5600X": letters, the number of the model and more letters.
+    let mut models = words.filter_map(|word| {
+        let from = word.find(|c: char| c.is_ascii_digit()).filter(|i| *i < 2)?;
+        let (series, rest) = word.split_at(from);
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        (3..=5)
+            .contains(&digits)
+            .then(|| (series, digits, &rest[digits..]))
+    });
+    let (series, digits, letters) = models.next()?;
+    let intel = name.contains("Intel");
+    let (lo, hi) = match (series, letters) {
+        ("N" | "J", _) => (6.0, 15.0),
+        ("A" | "X" | "W" | "Z", _) => return None,
+        (_, "Y") => (5.0, 9.0),
+        (_, "U") => (15.0, 28.0),
+        (_, "V") => (17.0, 30.0),
+        (_, "P") => (28.0, 28.0),
+        (_, "HX") => (45.0, 55.0),
+        (_, "HS") => (35.0, 54.0),
+        (_, "H" | "HK" | "HQ" | "M" | "MQ") => (35.0, 54.0),
+        (_, "T" | "TE" | "GE") => (35.0, 35.0),
+        (_, "K" | "KF" | "KS") if intel => (84.0, 150.0),
+        (_, "X" | "XT" | "X3D") if !intel => (65.0, 170.0),
+        (_, letters) if intel && letters.starts_with('G') => (12.0, 28.0),
+        // Since the tenth generation, the boards let them go far over what they declare.
+        (_, "" | "F" | "S") if intel && digits == 5 => (65.0, 120.0),
+        (_, "" | "F" | "S") if intel => (51.0, 84.0),
+        (_, "" | "F" | "G") if name.contains("Ryzen") => (65.0, 65.0),
+        (_, "") if name.contains("FX") => (95.0, 125.0),
+        _ => return None,
+    };
+    Some(Range::new(lo, hi))
 }
 
 /// A Radeon that only tells what its chip uses: with the memory and the regulators, the same card
@@ -332,6 +428,70 @@ mod tests {
         };
         assert_eq!(monitor(&unknown, true).hi, 35.0);
         assert!(monitor(&unknown, false).hi <= 0.5);
+    }
+
+    #[test]
+    fn a_processor_without_a_meter_stays_around_what_was_measured_in_others() {
+        let covers = |range: Range, watts: f64| range.lo <= watts && watts <= range.hi;
+        // The development PC, a Ryzen 5 7600 of 65 W: at rest and at full work.
+        let ryzen = usual_tdp("AMD Ryzen 5 7600 6-Core Processor").unwrap();
+        assert_eq!(ryzen, Range::exact(65.0));
+        assert!(covers(processor(0.03, ryzen), 36.0));
+        assert!(covers(processor(1.0, ryzen), 101.7));
+        assert!(processor(1.0, ryzen).lo > processor(0.0, ryzen).lo * 5.0);
+        // The curve of Teads.
+        for (busy, share) in [(0.1, 0.32), (0.5, 0.75), (1.0, 1.02)] {
+            let middle = processor(busy, Range::exact(100.0)).middle();
+            assert!((middle / 100.0 - share).abs() < 0.17, "{busy}: {middle}");
+        }
+    }
+
+    #[test]
+    fn the_name_of_a_processor_tells_its_kind() {
+        let tdp = |name: &str| usual_tdp(name).map(|r| (r.lo, r.hi));
+        for (name, watts) in [
+            ("Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz", (15.0, 28.0)),
+            (
+                "11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz",
+                (12.0, 28.0),
+            ),
+            ("13th Gen Intel(R) Core(TM) i9-13980HX", (45.0, 55.0)),
+            ("Intel(R) Core(TM) Ultra 7 155H", (35.0, 54.0)),
+            ("Intel(R) N100", (6.0, 15.0)),
+            ("Intel(R) Celeron(R) N4020 CPU @ 1.10GHz", (6.0, 15.0)),
+            ("Intel(R) Core(TM) i7-4790K CPU @ 4.00GHz", (84.0, 150.0)),
+            ("12th Gen Intel(R) Core(TM) i5-12400F", (65.0, 120.0)),
+            ("Intel(R) Pentium(R) CPU G4560 @ 3.50GHz", (51.0, 84.0)),
+            (
+                "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx",
+                (15.0, 28.0),
+            ),
+            ("AMD Ryzen 7 5800X3D 8-Core Processor", (65.0, 170.0)),
+            ("AMD FX(tm)-8350 Eight-Core Processor", (95.0, 125.0)),
+        ] {
+            assert_eq!(tdp(name), Some(watts), "{name}");
+        }
+        for name in [
+            "Intel(R) Xeon(R) CPU E5-2670 v3 @ 2.30GHz",
+            "Snapdragon(R) X Elite",
+            "",
+        ] {
+            assert_eq!(tdp(name), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_small_pc_uses_less_around_its_processor() {
+        // Beelink SER8: 3.5 to 4.7 W its processor and 7 to 10 W all of it, at the outlet.
+        let mini = Range::new(3.5, 4.7) + surroundings(Form::Mini, 4.0, true);
+        let outlet = mini + charger(mini);
+        assert!(outlet.lo < 7.0 && outlet.hi > 10.0, "{outlet:?}");
+        let screen = |on| surroundings(Form::AllInOne, 10.0, on).hi;
+        assert_eq!(screen(true) - screen(false), 25.0);
+        assert_eq!(
+            surroundings(Form::Desktop, 0.0, true),
+            surroundings(Form::Desktop, 0.0, false)
+        );
     }
 
     #[test]

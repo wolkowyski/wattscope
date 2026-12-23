@@ -52,6 +52,10 @@ test("each hour is shared out whole, whoever measured it", () => {
   const plug = [0, 135, 135, 135, 135, 40, 50, 2, 43];
   assert.deepEqual(shares(plug), [40, 50, 2, 43, 0]);
   assert.equal(sum([plug], FREE).exact, true);
+  // A processor without a meter: 30 Wh that are only in the estimate.
+  assert.deepEqual(shares([0, 50, 50, 90, 130, 30, 50, 0, 10]), [30, 50, 0, 30, 0]);
+  const blind = sum([[0, 0, 0, 30, 50, 20, 0, 1, 10]], FREE);
+  assert.deepEqual([blind.parts, blind.total, blind.estimated, blind.exact, blind.most], [[20, 0, 1, 19, 0], 40, true, false, 50]);
   // The first versions only knew the total.
   assert.deepEqual(shares([0, 92, 0, 0, 0, 0, 0, 0, 0]), [0, 0, 0, 0, 92]);
 });

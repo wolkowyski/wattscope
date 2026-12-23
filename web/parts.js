@@ -8,7 +8,7 @@ const pct = (v) => v == null ? "—" : `${nf0.format(v)} %`;
 const celsius = (v) => v == null ? "—" : `${nf0.format(v)} °C`;
 const ghz = (mhz) => mhz == null ? "—" : `${nf2.format(mhz / 1000)} GHz`;
 const gb = (mb) => mb < 1024 ? `${nf0.format(mb)} MB` : `${nf1.format(mb / 1024)} GB`;
-const partWatts = (p) => p.kind === "none" ? L("Sin sensor", "No sensor") : p.kind === "est" ? `≈ ${fmtRange(p.range)}` : fmtW(p.watts);
+const partWatts = (p) => p.said ?? (p.kind === "none" ? L("Sin sensor", "No sensor") : p.kind === "est" ? `≈ ${fmtRange(p.range)}` : fmtW(p.watts));
 
 /** "P0 CHANNEL A/DIMM 1" or "ChannelA-DIMM1", as the firmware writes it. Both count from 0. */
 const slotOf = (module) => module.slot.match(/^(?!Controller).*CHANNEL ?([A-H]).*DIMM ?(\d)/i);
@@ -59,14 +59,21 @@ const DISK_SHAPES = {
   USB: ["0 0 88 28", `<rect class="card" x="24" y="2" width="62" height="24" rx="5"/><path class="pins" d="M2 7h22v14H2z"/><path class="chip" d="M34 9h24v10H34z"/>`],
 };
 
-/** How much each core works, from 0 to 100: the average of its threads, so that all of them together give the usage of the processor. Null when nobody knows whose each thread is. */
-function coreUse(i, cores) {
-  const threads = detail?.cpu.threads ?? [], each = threads.length / cores;
-  if (!threads.length || !Number.isInteger(each)) return null;
-  return threads.slice(i * each, (i + 1) * each).reduce((sum, [use]) => sum + Math.min(use, 100), 0) / each;
+/** The kinds of cores of the processor, from the fastest. Only some mix more than one: Intel calls them P, E and, the ones that use the least, LP-E. */
+function coreKinds() {
+  const classes = [...new Set(meta.cores.map(([kind]) => kind))].sort((a, b) => b - a);
+  return classes.length < 2 ? new Map() : new Map(classes.map((kind, i) => [kind, ["P", "E", "LP-E"][i] ?? "E"]));
 }
-/** Where a core is in the scale of watts of the whole processor, as if all of them used the same. */
-const coreShare = (w, cores) => Math.min(w * cores / 200, 1);
+/** Every core: `{ label, name, threads, use, watts, temp, slow }`. How much it works, from 0 to 100, is the average of its threads, so that all of them together give the usage of the processor. */
+function coreList(s) {
+  const threads = detail?.cpu.threads ?? [], temps = detail?.cpu.core_temps ?? [], kinds = coreKinds(), counted = new Map();
+  const cores = meta.cores.length ? meta.cores : threads.map((_, i) => [0, [i]]), watts = s.cores.length === cores.length ? s.cores : [];
+  return cores.map(([kind, own], i) => {
+    const sign = kinds.get(kind) ?? "", n = (counted.get(sign) ?? 0) + 1, mine = own.map((k) => [k, ...threads[k] ?? []]).filter(([, use]) => use != null);
+    counted.set(sign, n);
+    return { label: `${sign}${n}`, name: `${L("Núcleo", "Core")} ${sign}${n}`, threads: mine, use: mine.length ? mine.reduce((sum, [, use]) => sum + Math.min(use, 100), 0) / mine.length : null, watts: watts[i], temp: temps.length === cores.length ? temps[i] : null, slow: !!sign && sign !== "P" };
+  });
+}
 
 /** Why it is known how full each module is, or why not. */
 function fillNote({ fill, nodes }) {
@@ -81,47 +88,44 @@ function fillNote({ fill, nodes }) {
 /* Each builder draws its part once and returns the function that puts the readings in it. */
 const PANELS = {
   cpu(stage) {
-    const die = el("div", { className: "die" }), cells = [], strip = el("div", { className: "strip-lanes" }), loose = [];
-    stage.append(die, strip);
+    const die = el("div", { className: "die" }), cells = [], inside = gauge(L("Gráficos integrados", "Integrated graphics"));
+    stage.append(die, inside.node);
     const lane = (parent) => () => {
       const t = { bar: el("i") };
       t.node = el("div", { className: "lane" }, t.bar);
       parent.append(t.node);
       return t;
     };
-    const fill = (lanes, own) => lanes.forEach((t, k) => { t.bar.style.transform = `scaleY(${Math.min(own[k][0] / 100, 1).toFixed(2)})`; });
     return (s) => {
-      const cpu = detail?.cpu, watts = s.cores, threads = cpu?.threads ?? [];
-      const count = watts.length || threads.length;
-      // Two threads per core, or one; some Intel mix both kinds and then nobody says which is whose.
-      const each = !watts.length ? 1 : threads.length % watts.length ? 0 : threads.length / watts.length;
-      sync(cells, count, (i) => {
-        const c = { fill: el("i", { className: "fill" }), watts: el("b"), temp: el("span"), lanes: el("div", { className: "lanes" }), threads: [] };
-        c.node = el("div", { className: "core" }, c.fill, c.lanes,
-          el("div", { className: "core-text" }, el("span", {}, `${watts.length ? L("Núcleo", "Core") : L("Hilo", "Thread")} ${i + 1}`), c.watts, c.temp));
+      const cpu = detail?.cpu, list = coreList(s), graphics = detail?.graphics, kinds = [...new Set(coreKinds().values())], measured = list.some((c) => c.watts != null);
+      die.classList.toggle("dense", list.length > 12);
+      sync(cells, list.length, () => {
+        const c = { fill: el("i", { className: "fill" }), title: el("span"), main: el("b"), rest: el("span"), lanes: el("div", { className: "lanes" }), threads: [] };
+        c.node = el("div", { className: "core" }, c.fill, c.lanes, el("div", { className: "core-text" }, c.title, c.main, c.rest));
         die.append(c.node);
         return c;
       });
       cells.forEach((c, i) => {
-        const own = threads.slice(i * each, (i + 1) * each);
-        const use = watts.length ? coreUse(i, count) : null;
-        c.fill.style.transform = `scaleY(${(!watts.length ? 0 : use == null ? coreShare(watts[i], count) : use / 100).toFixed(3)})`;
-        setText(c.watts, watts.length ? fmtW(watts[i]) : pct(own[0]?.[0]));
-        setText(c.temp, [use != null && pct(use), cpu?.core_temps.length === count && celsius(cpu.core_temps[i])].filter(Boolean).join(", "));
-        sync(c.threads, own.length, lane(c.lanes));
-        fill(c.threads, own);
-        c.node.title = own.map(([use, mhz], k) => `${L("Hilo", "Thread")} ${i * each + k + 1}: ${pct(use)}${mhz ? ` ${L("a", "at")} ${ghz(mhz)}` : ""}`).join("\n");
+        const { label, name, threads, use, watts, temp, slow } = list[i];
+        c.fill.style.transform = `scaleY(${((use ?? 0) / 100).toFixed(3)})`;
+        c.node.classList.toggle("slow", slow);
+        setText(c.title, list.length > 12 ? label : name);
+        setText(c.main, watts != null ? fmtW(watts) : pct(use));
+        setText(c.rest, [watts != null && pct(use), temp != null && celsius(temp)].filter(Boolean).join(", "));
+        sync(c.threads, threads.length, lane(c.lanes));
+        c.threads.forEach((t, k) => { t.bar.style.transform = `scaleY(${Math.min(threads[k][1] / 100, 1).toFixed(2)})`; });
+        c.node.title = threads.map(([k, use, mhz]) => `${L("Hilo", "Thread")} ${k + 1}: ${pct(use)}${mhz ? ` ${L("a", "at")} ${ghz(mhz)}` : ""}`).join("\n");
       });
-      const apart = each ? [] : threads;
-      sync(loose, apart.length, lane(strip));
-      fill(loose, apart);
+      inside.node.hidden = !graphics;
+      if (graphics) inside.set(busiest(graphics) / 100, [pct(busiest(graphics)), s.graphics != null && fmtW(s.graphics), graphics.shared[0] >= 1 && `${gb(graphics.shared[0])} ${L("de RAM", "of RAM")}`].filter(Boolean).join(", "));
       return {
         title: meta.cpu,
         facts: [[L("Uso", "Usage"), pct(cpu?.use)], [L("Frecuencia", "Clock"), ghz(cpu?.mhz)], [L("Temperatura", "Temperature"), celsius(cpu?.temp)]],
         note: [
-          !watts.length ? L("Este procesador no informa los watts de cada núcleo: se ve el uso de cada hilo.", "This processor does not report the watts of each core: what you see is the usage of each thread.")
-          : each ? L("Cada bloque es un núcleo: se llena según cuánto trabaja, de 0 a 100 %, y dice los watts que usa. Las barras finas son sus hilos.", "Each block is a core: it fills up with how much it works, from 0 to 100 %, and says the watts it uses. The thin bars are its threads.")
-          : L("Cada bloque es un núcleo: se llena según los watts que usa, sobre los que tendría cada uno con el procesador en 200 W. Las barras finas son el uso de cada hilo.", "Each block is a core: it fills up with the watts it uses, out of the ones that each would have with the processor at 200 W. The thin bars are the usage of each thread."),
+          s.cpu[1] === "est" && parts(s)[0].note,
+          `${L("Cada bloque es un núcleo: se llena según cuánto trabaja, de 0 a 100 %. Las barras finas son sus hilos.", "Each block is a core: it fills up with how much it works, from 0 to 100 %. The thin bars are its threads.")}${measured ? "" : L(" Este procesador no informa los watts de cada uno.", " This processor does not report the watts of each one.")}`,
+          kinds.length > 1 && L("Los P son los rápidos, para lo pesado, y los E los eficientes, que llevan lo de fondo con menos energía.", "The P ones are the fast ones, for the heavy work, and the E ones the efficient ones, which carry the background with less energy.") + (kinds.length > 2 ? L(" Los LP-E son los que menos usan de todos.", " The LP-E ones use the least of all.") : ""),
+          graphics && L(`Sus gráficos son ${plainCpu(meta.graphics)}${s.graphics != null ? ". Lo que usan ya está en el total del procesador." : ": usan parte de los watts del procesador, sin decir cuántos."}`, `Its graphics are ${plainCpu(meta.graphics)}${s.graphics != null ? ". What they use is already in the total of the processor." : ": they use a part of the watts of the processor, without telling how many."}`),
           cpu && cpu.temp == null && L("La temperatura aparece con HWiNFO abierto: Windows no da la del procesador.", "The temperature shows with HWiNFO open: Windows does not give the one of the processor."),
         ],
       };
@@ -150,6 +154,7 @@ const PANELS = {
       limit.node.hidden = !g?.limit || part.watts == null;
       if (g?.limit) limit.set(part.watts / g.limit, `${nf0.format(part.watts)} ${L("de", "of")} ${nf0.format(g.limit)} W`);
       const { maker, watts: factory } = meta.cards?.[index] ?? {};
+      const nap = s.naps[index];
       return {
         title: maker ? `${meta.gpus[index]}, ${L("de", "by")} ${maker}` : meta.gpus[index],
         facts: [[L("Temperatura", "Temperature"), celsius(g?.temp)], [L("Frecuencia", "Clock"), g?.mhz ? `${nf0.format(g.mhz)} MHz` : "—"],
@@ -162,7 +167,7 @@ const PANELS = {
           g?.brake === "heat" && L("Ahora la frena la temperatura: con mejor refrigeración rendiría más.", "Right now the temperature holds it back: with better cooling it would do more."),
           g?.brake === "power" && L("Ahora la frena su límite de consumo, que es lo normal cuando trabaja a fondo.", "Right now its power limit holds it back, which is usual at full work."),
           L(`Cada bloque es ${step} GB de memoria. La compartida es RAM común que la placa toma prestada.`, `Each block is ${step} GB of memory. The shared one is ordinary RAM that the card borrows.`),
-          L("Las placas no informan el uso de cada núcleo, sino el de cada motor.", "Cards do not report the usage of each core, but of each engine."),
+          nap === "awake" && L("Las placas no informan el uso de cada núcleo, sino el de cada motor.", "Cards do not report the usage of each core, but of each engine."),
         ],
       };
     };
@@ -245,7 +250,7 @@ const PANELS = {
       rotors.forEach((r, i) => {
         const g = groups[i];
         setText(r.name, g.header || L("Sin conector", "No header"));
-        setText(r.where, g.place === "pump" ? L("Bomba", "Pump") : `${g.count} ${WHERE[g.place]}`);
+        setText(r.where, !meta.desktop ? "" : g.place === "pump" ? L("Bomba", "Pump") : `${g.count} ${WHERE[g.place]}`);
         setText(r.rpm, g.rpm ? `${nf0.format(g.rpm)} RPM` : L("Velocidad sin datos", "Unknown speed"));
         r.turns = (g.rpm ?? 0) / 60 / SLOWED;
       });
@@ -257,9 +262,10 @@ const PANELS = {
           : headers === 1 ? L(`${count} en un conector`, `${count} on one header`) : L(`${count} ventiladores en ${headers} conectores`, `${count} fans on ${headers} headers`),
         facts: [],
         note: [
-          !meta.config.fans && headers > 0 && L("Se cuenta uno por conector: si tenés varios en cadena, ponelos en «Armar».", "One per header is counted: if you have several in a chain, add them in “Build”."),
+          !meta.desktop && part.note,
+          ...(!meta.desktop ? [] : [!meta.config.fans && headers > 0 && L("Se cuenta uno por conector: si tenés varios en cadena, ponelos en «Armar».", "One per header is counted: if you have several in a chain, add them in “Build”."),
           L("El consumo de un ventilador crece con el cubo de su velocidad. El rango cubre las fichas de modelos comunes de 120 y 140 mm, y las luces según su color.", "The consumption of a fan grows with the cube of its speed. The range covers the datasheets of common 120 and 140 mm models, and the lights by their colour."),
-          !remote && !groups.some((g) => g.label?.some(Boolean)) && L("Para achicarlo, copiá en «Armar» lo que dice la etiqueta de los tuyos.", "To make it smaller, copy in “Build” what the label of yours says."),
+          !remote && !groups.some((g) => g.label?.some(Boolean)) && L("Para achicarlo, copiá en «Armar» lo que dice la etiqueta de los tuyos.", "To make it smaller, copy in “Build” what the label of yours says.")]),
         ],
       };
     };
@@ -273,7 +279,7 @@ const PANELS = {
       sync(points, temps.length, () => { const g = gauge(""); list.append(g.node); return g; });
       temps.forEach(([name, t], i) => points[i].set((t - 20) / 80, celsius(t), name));
       setText(empty, temps.length ? L("Temperaturas, en una escala de 20 a 100 °C", "Temperatures, on a scale from 20 to 100 °C") : L("Con HWiNFO abierto se ven sus temperaturas.", "With HWiNFO open you can see its temperatures."));
-      return { title: meta.board, facts: [], note: [part.kind === "none" ? part.note
+      return { title: meta.board, facts: [], note: [part.kind === "none" || !meta.desktop ? part.note
         : L("Ninguna placa informa lo que usa. El rango sale de mediciones publicadas de placas de escritorio (red, sonido, luces y chipset), más lo que pierde al alimentar al procesador.", "No motherboard reports what it uses. The range comes from published measurements of desktop boards (network, sound, lights and chipset), plus what it loses while feeding the processor."),
         meta.config.strips === "on" && meta.config.lights !== "off" && L("Suma las tiras de luces que pusiste, según lo que declaran las de 5 V por metro.", "It adds the light strips that you put, by what 5 V ones declare for each metre.")] };
     };
@@ -296,7 +302,7 @@ const PANELS = {
     function update(s) {
       const psu = meta.psu, load = psu && s.total, W = stage.clientWidth / U, H = 220;
       chart.setAttribute("viewBox", `0 0 ${W} ${H}`);
-      invite.hidden = !!psu || meta.portable;
+      invite.hidden = !!psu || !meta.desktop;
       chart.style.display = psu ? "" : "none";
       if (psu) {
         const floor = Math.floor(Math.min(...psu.curve.map((p) => p[1])) * 10) * 10; // the axis starts at a round 10 %
@@ -318,11 +324,12 @@ const PANELS = {
         chart.setAttribute("aria-label", `${L("Eficiencia de la fuente según la carga.", "Efficiency of the supply by load.")} ${say.textContent}`);
       } else setText(say, "");
       return {
-        title: psuTitle() ?? (meta.portable ? L("Cargador externo", "External charger") : L("Modelo sin elegir", "Model not chosen")),
+        title: psuTitle() ?? (meta.portable ? L("Cargador externo", "External charger") : meta.desktop ? L("Modelo sin elegir", "Model not chosen") : L("Fuente propia de la PC", "The supply of the PC")),
         first: L("En calor", "As heat"),
         facts: [load && [L("Entrega", "Delivers"), `≈ ${fmtRange(s.total)}`], load && [L("Carga", "Load"), `≈ ${fmtRange(s.total.map((w) => (w / psu.watts) * 100), "%")}`], s.loss && [L("Rinde", "Efficiency"), `≈ ${efficiency(s)}`]],
-        note: [s.loss ? L("Una fuente no mide lo que pierde: sale de su eficiencia a esta carga. Por debajo del 10 % de su potencia, todas rinden bastante peor.", "A supply does not measure what it loses: it comes from its efficiency at this load. Below 10 % of their power, all of them are much less efficient.")
-          : meta.portable ? L("En una notebook no hay datos para estimar lo que pierde el cargador.", "There is no data to estimate what the charger of a laptop loses.")
+        note: [!meta.desktop && s.loss ? L("Ningún cargador mide lo que pierde. El rango va de lo mínimo que les pide la ley, un 85 %, a lo que rinden los mejores, un 94 %.", "No charger measures what it loses. The range goes from the least that the law asks for, 85 %, to what the best ones do, 94 %.")
+          : s.loss ? L("Una fuente no mide lo que pierde: sale de su eficiencia a esta carga. Por debajo del 10 % de su potencia, todas rinden bastante peor.", "A supply does not measure what it loses: it comes from its efficiency at this load. Below 10 % of their power, all of them are much less efficient.")
+          : s.battery?.[0] != null ? L("Con la notebook a batería, el cargador no hace nada.", "With the laptop on its battery, the charger does nothing.")
           : L("Hace falta saber cuánto usan las demás partes para estimar lo que pierde la fuente.", "To estimate what the supply loses, the consumption of the other parts has to be known.")],
       };
     }
@@ -381,7 +388,7 @@ function renderParts(s) {
     fans: () => [s.rpm.length > 0 && `${L("Hasta", "Up to")} ${nf0.format(Math.max(...s.rpm.map((r) => r[1])))} RPM`],
     board: () => [hottest(detail.board.map((b) => b[1]))],
     psu: () => [loss && L(`en calor, rinde ≈ ${efficiency(s)}`, `as heat, ≈ ${efficiency(s)} efficient`)],
-    gpu: (i) => { const g = detail.gpus[i]; return g ? [pct(busiest(g)), hottest([g.temp])] : []; },
+    gpu: (i) => { const g = detail.gpus[i]; if (s.naps[i] === "off") return [L("apagada", "off")]; return g ? [pct(busiest(g)), hottest([g.temp])] : []; },
   };
   for (const p of list) {
     const t = tabs.get(p.key), selected = p === part, gpu = p.key.match(/^gpu(\d+)$/);

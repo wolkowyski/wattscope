@@ -12,7 +12,23 @@ Cuando la PC se va, la página lo dice.
 - Los valores de ese momento pasan a un guión, las barras se vacían y la PC del dibujo se apaga. Lo gastado en el día, el mes y el historial siguen a la vista.
 - Se reconecta sola cuando la PC vuelve. Si está suspendida, espera a que toques «Reintentar», porque llamarla podría despertarla.
 
+**Notebooks**
+- Enchufada también tiene total. wattscope aprende de la batería cuánto usan la pantalla, la placa y el resto mientras la usás desenchufada: con diez minutos alcanza. Hasta entonces muestra un rango que sirve para cualquiera.
+- Se ve a cuánto carga la batería y cuánto se pierde en el cargador.
+- Si la placa de video no tiene trabajo, wattscope deja de preguntarle para que Windows la pueda apagar. Cuando está apagada, lo dice.
+- **Procesadores Intel con núcleos rápidos y eficientes:** cada uno con su nombre y sus hilos, también en el dibujo.
+- **Gráficos integrados:** cuánto trabajan, cuánta RAM ocupan y, en Intel, sus watts.
+
+**PC sin medidor, mini PC y todo en uno**
+- Si nada mide el procesador, como en una PC vieja o con Windows 10, se estima por cuánto trabaja. Con su TDP, que se carga en Tu PC, el margen se achica.
+- Las mini PC y las todo en uno tienen su dibujo y sus rangos. El tipo de PC se detecta solo y se puede corregir en Tu PC.
+
+**HWiNFO**
+- Si está abierto y no comparte sus datos, la página dice qué revisar. No hace falta reiniciar wattscope.
+- El informe técnico cuenta en qué estado lo encontró y qué watts informa.
+
 **En más equipos**
+- La memoria de muchos Intel figuraba como «0 W, medido». Ahora se estima.
 - Los gráficos integrados de un Ryzen ya no se toman por una placa de video cuando el BIOS les reserva 2 GB o más. En esas PC faltaba el total.
 - Las placas de video de 1 GB aparecen. Antes hacían falta 1,5 GB.
 - En las notebooks Intel con el controlador RAID, los NVMe ya no figuran como SSD SATA.

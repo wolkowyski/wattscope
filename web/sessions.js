@@ -11,7 +11,7 @@ function duration(ms) {
 }
 /** What it used, at the price of the day when it began. */
 const usedBy = ({ start, energy }) => Ledger.sum([[start / 1000, ...energy]], rates);
-const averageOf = (all, ms) => ms > 0 ? `${nf0.format(all.measured / (ms / 3.6e6))} W` : "—";
+const averageOf = (all, ms) => ms > 0 ? `${all.measured ? "" : "≈ "}${nf0.format((all.measured || all.total) / (ms / 3.6e6))} W` : "—";
 async function askSession(...lines) {
   const res = await fetch("/session", { method: "POST", body: lines.join("\n") }).catch(() => null);
   if (!res?.ok) setText($("session-text"), res?.status === 403 ? L("La PC ya no deja manejar las sesiones desde acá.", "The PC no longer lets sessions be controlled from here.") : NO_ANSWER);
@@ -41,7 +41,7 @@ function runningNow(s) {
 }
 function renderStarters(s) {
   for (const button of starters) {
-    button.disabled = !s.measured && !sessions.running;
+    button.disabled = !watts && !sessions.running;
     setText(button, sessions.running ? L("Terminar", "Finish") : L("Empezar", "Start"));
   }
 }

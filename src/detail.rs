@@ -8,10 +8,23 @@ use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORY
 
 use crate::inventory::{Adapter, Disk, RamModule, Smbios};
 use crate::json;
-use crate::sources::{CardLimit, HwinfoReading};
+use crate::nap::Card;
+use crate::sources::{HwinfoReading, Nvml};
 use crate::win::CounterArray;
 
 const MB: f64 = 1024.0 * 1024.0;
+
+/// The graphics chips of the PC, for `Detail::json`.
+pub struct Cards<'a> {
+    /// In the order of the cards on the page; None if Windows does not list it.
+    pub adapters: &'a [Option<Adapter>],
+    /// Which ones can be asked.
+    pub naps: &'a [Card],
+    /// The one inside the processor.
+    pub integrated: Option<&'a Adapter>,
+    /// The first cards are its own.
+    pub nvml: Option<&'a Nvml>,
+}
 
 /// Any of these can be missing on an older Windows; then its figure is just absent.
 pub struct Detail {
@@ -48,20 +61,18 @@ impl Detail {
         }
     }
 
-    /// `adapters` follow the order of the cards on the page; None if Windows does not list it.
-    /// `limits` are the ones of the first cards, the NVIDIA ones.
     pub fn json(
         &mut self,
-        adapters: &[Option<Adapter>],
-        limits: &[CardLimit],
+        cards: &Cards,
         smbios: &Smbios,
         disks: &[Disk],
         hwinfo: &HwinfoReading,
     ) -> String {
         format!(
-            r#"{{"cpu":{},"gpus":{},"ram":{},"disks":{},"board":{}}}"#,
+            r#"{{"cpu":{},"graphics":{},"gpus":{},"ram":{},"disks":{},"board":{}}}"#,
             self.cpu(hwinfo),
-            self.gpus(adapters, limits, hwinfo),
+            cards.integrated.map_or("null".into(), |a| self.graphics(a)),
+            self.gpus(cards, hwinfo),
             self.ram(smbios, hwinfo),
             self.disks(disks, hwinfo),
             json::list(
@@ -96,22 +107,31 @@ impl Detail {
         )
     }
 
-    fn gpus(
-        &self,
-        adapters: &[Option<Adapter>],
-        limits: &[CardLimit],
-        hwinfo: &HwinfoReading,
-    ) -> String {
+    /// The graphics inside the processor: what each engine does and the RAM that they borrow.
+    fn graphics(&self, a: &Adapter) -> String {
+        let (engines, shared) = (read(&self.engines), read(&self.shared));
+        let own = shared.iter().filter(|(name, _)| a.owns(name));
+        format!(
+            r#"{{"engines":{},"shared":[{:.0},{:.0}]}}"#,
+            engines_json(&engines, a),
+            own.map(|(_, bytes)| bytes).sum::<f64>() / MB,
+            a.shared_bytes as f64 / MB,
+        )
+    }
+
+    fn gpus(&self, cards: &Cards, hwinfo: &HwinfoReading) -> String {
         let (engines, dedicated, shared) = (
             read(&self.engines),
             read(&self.dedicated),
             read(&self.shared),
         );
-        json::list(adapters.iter().enumerate().map(|(i, adapter)| {
-            let limit = limits.get(i).copied().unwrap_or_default();
+        json::list(cards.adapters.iter().enumerate().map(|(i, adapter)| {
             let Some(a) = adapter else {
                 return "null".into();
             };
+            let awake = cards.naps.get(i) == Some(&Card::Awake);
+            let limit = cards.nvml.filter(|_| awake).map(|nvml| nvml.limit(i));
+            let limit = limit.unwrap_or_default();
             let sum = |items: &[(String, f64)]| {
                 let own = items.iter().filter(|(name, _)| a.owns(name));
                 own.map(|(_, bytes)| bytes).sum::<f64>()
@@ -121,14 +141,10 @@ impl Detail {
                 all.find(|t| t.sensor.contains(&a.name) && t.label == label)
                     .map(|t| t.celsius)
             };
-            let state = a.state();
+            let state = if awake { a.state() } else { Default::default() };
             format!(
                 r#"{{"engines":{},"vram":[{:.0},{:.0}],"shared":[{:.0},{:.0}],"temp":{},"hot":{},"mem_temp":{},"rpm":{},"mhz":{},"max_mhz":{},"limit":{},"brake":{}}}"#,
-                json::list(
-                    engine_usage(engines.iter().filter(|(name, _)| a.owns(name)))
-                        .iter()
-                        .map(|(kind, pct)| format!("[{},{pct:.1}]", json::text(kind)))
-                ),
+                engines_json(&engines, a),
                 sum(&dedicated) / MB,
                 a.dedicated_bytes as f64 / MB,
                 sum(&shared) / MB,
@@ -251,6 +267,13 @@ fn is_core_label(label: &str) -> bool {
     let name = label.trim_start_matches("p-").trim_start_matches("e-");
     let number = name.strip_prefix("core").map(str::trim_start);
     number.is_some_and(|n| n.starts_with(|c: char| c.is_ascii_digit())) && !label.contains("dist")
+}
+
+/// `[[kind, percent]]` of the engines of a card.
+fn engines_json(engines: &[(String, f64)], a: &Adapter) -> String {
+    let usage = engine_usage(engines.iter().filter(|(name, _)| a.owns(name)));
+    let each = usage.iter();
+    json::list(each.map(|(kind, pct)| format!("[{},{pct:.1}]", json::text(kind))))
 }
 
 /// Busiest engine of each kind, adding up every program that uses it, like the Task Manager.

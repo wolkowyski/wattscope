@@ -283,6 +283,7 @@
 
         <div class="seg">
           <p class="fig" id="dc-fig"><output id="dc">—</output><span class="u">W</span></p>
+          <p class="fig range" id="dc-range" hidden></p>
           <p class="unmeasured" id="dc-none" hidden data-en="Not measured">Sin medir</p>
           <div class="run" id="out-run"></div>
           <p class="note" id="dc-note" data-en="waiting for the first reading">esperando la primera lectura</p>
@@ -581,6 +582,23 @@
         </section>
         <div class="sheet only-pc">
           <div class="edge"><h2 data-en="What Windows cannot see">Lo que Windows no ve</h2><p data-en="All of it is optional and saves itself.">Todo es opcional y se guarda solo.</p></div>
+          <section class="set" id="form-field" aria-labelledby="form-title">
+            <div class="set-head"><h3 id="form-title" data-en="What kind of PC it is">Qué tipo de PC es</h3><p data-en="It decides what it has inside, how it is drawn and what feeds it.">De eso dependen lo que tiene adentro, cómo se dibuja y qué la alimenta.</p></div>
+            <div class="set-body">
+              <div class="fields"><label class="field"><span data-en="Kind">Tipo</span>
+                <select data-set="form"><option value="" id="form-auto"></option><option value="desktop" data-en="Desktop PC">PC de escritorio</option><option value="mini">Mini PC</option><option value="aio" data-en="All-in-one">Todo en uno</option><option value="laptop" data-en="Laptop">Notebook</option></select>
+              </label></div>
+              <p class="set-status" role="status"></p>
+            </div>
+          </section>
+          <section class="set" id="cpu-w-field" aria-labelledby="cpu-w-title" hidden>
+            <div class="set-head"><h3 id="cpu-w-title" data-en="Power of the processor">Consumo del procesador</h3><p data-en="Nothing measures it on this PC. With the watts that its maker declares, the estimate gets a smaller margin.">Nada lo mide en esta PC. Con los watts que declara su fabricante, la estimación tiene menos margen.</p></div>
+            <div class="set-body">
+              <div class="fields"><label class="field"><span data-en="TDP or base power (W)">TDP o potencia base (W)</span><input data-set="cpu_w" id="cpu-w" type="number" min="1" max="500" step="any" inputmode="decimal"></label></div>
+              <details class="why"><summary data-en="Where do I find it?">¿De dónde lo saco?</summary><p data-en="Search the name of your processor on the page of Intel or AMD: it is there as “TDP”, “default TDP” or “processor base power”. If HWiNFO measures it, this is not needed.">Buscá el nombre de tu procesador en la página de Intel o de AMD: figura como «TDP», «TDP predeterminado» o «potencia base». Si HWiNFO lo mide, esto no hace falta.</p></details>
+              <p class="set-status" role="status"></p>
+            </div>
+          </section>
           <section class="set" id="setup" aria-labelledby="setup-title">
             <div class="set-head"><h3 id="setup-title" data-en="Power supply">Fuente de alimentación</h3><p data-en="With its model, what comes from the outlet is estimated with a much smaller margin.">Con su modelo, lo que sale del enchufe se estima con mucho menos margen.</p></div>
             <div class="set-body">
@@ -917,11 +935,15 @@
             </details>
             <details>
               <summary data-en="How do I measure the RAM?">¿Cómo mido la memoria RAM?</summary>
-              <p data-en="DDR5 modules have their own meter, but Windows does not read it. If you open HWiNFO and turn on “Shared Memory Support” in its settings, wattscope takes the figure from there. DDR4 and older memory do not have that meter.">Los módulos DDR5 traen un medidor propio, pero Windows no lo lee. Si abrís HWiNFO y activás «Shared Memory Support» en su configuración, wattscope toma el dato de ahí. La DDR4 y las anteriores no tienen ese medidor.</p>
+              <p data-en="DDR5 modules have their own meter, but Windows does not read it. If you open HWiNFO and turn on “Shared Memory Support” in its settings, wattscope takes the figure from there without restarting. DDR4 and older memory do not have that meter.">Los módulos DDR5 traen un medidor propio, pero Windows no lo lee. Si abrís HWiNFO y activás «Shared Memory Support» en su configuración, wattscope toma el dato de ahí sin reiniciarse. La DDR4 y las anteriores no tienen ese medidor.</p>
             </details>
             <details>
               <summary data-en="Why does it see fewer fans than I have?">¿Por qué ve menos ventiladores de los que tengo?</summary>
               <p data-en="Because the motherboard only knows the speed of each header, and several fans can hang from the same one. Put them in “Build”, on the <a href='#inside'>drawing of the PC</a>: the estimate counts them all and the drawing shows them.">Porque la placa madre solo conoce la velocidad de cada conector, y de uno solo se pueden colgar varios ventiladores en cadena. Ponelos en «Armar», en el <a href="#inside">dibujo de la PC</a>: la estimación los cuenta todos y el dibujo los muestra.</p>
+            </details>
+            <details>
+              <summary data-en="How is a laptop measured?">¿Cómo se mide una notebook?</summary>
+              <p data-en="On its battery, all of it is measured: the battery says how many watts it gives. Plugged in, the processor and the video card are measured and the screen and the rest are estimated with what wattscope learned while it was unplugged. Ten minutes are enough. If its video card has nothing to do, wattscope stops asking it so that Windows can turn it off: asking it all the time would use more battery.">A batería se mide entera: la batería dice cuántos watts entrega. Enchufada, se miden el procesador y la placa de video, y la pantalla y el resto se estiman con lo que wattscope aprendió mientras estuvo desenchufada. Con diez minutos alcanza. Si su placa de video no tiene trabajo, wattscope deja de preguntarle para que Windows la pueda apagar: preguntarle a cada rato gastaría más batería.</p>
             </details>
             <details>
               <summary data-en="How accurate are the sensors?">¿Qué tan exactos son los sensores?</summary>

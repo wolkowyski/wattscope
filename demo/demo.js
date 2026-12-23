@@ -58,7 +58,9 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
 
   /* The live stream. */
   const send = (event, value) => { const data = JSON.stringify(value); for (const each of listeners) each.tell(event, data); };
-  const meta = () => ({ version: "demo", history: 0, lang: data.meta.config.lang || (es() ? "es" : "en"), update: { checked: null, version: null, newer: false, error: null }, window: { able: false, own: false }, ...data.meta });
+  /** What the recording does not have, because it is older. */
+  const SIX_CORES = Array.from({ length: 6 }, (_, i) => [0, [2 * i, 2 * i + 1]]);
+  const meta = () => ({ version: "demo", history: 0, cores: SIX_CORES, graphics: null, tdp: [65, 65], form: "desktop", seems: "desktop", lang: data.meta.config.lang || (es() ? "es" : "en"), update: { checked: null, version: null, newer: false, error: null }, window: { able: false, own: false }, ...data.meta });
   const sessions = () => ({ since: started * 1000, parts: tops, running: session, edition });
   let at = 0;
   function reading(t) {
@@ -71,7 +73,7 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
     hour[9]++;
     [[12, sample.heat[0]], [15, sample.heat[1]]].forEach(([i, c]) => { hour[i] = c; hour[i + 1]++; hour[i + 2] = Math.max(hour[i + 2], c); });
     [["total", sample.measured], ["cpu", sample.cpu[0], sample.heat[0]], ["gpu0", sample.gpus[0][0], sample.heat[1]], ["ram", sample.ram[0], 42]].forEach((one) => record(...one));
-    return [{ t: t * 1000, front: 1, ...sample, outlet, monitor: screens, used: spent.map((v) => round(v, 4)), hour }, detail];
+    return [{ t: t * 1000, front: 1, graphics: null, naps: sample.gpus.map(() => "awake"), learned: 0, ...sample, outlet, monitor: screens, used: spent.map((v) => round(v, 4)), hour }, detail];
   }
   class Stream extends EventTarget {
     static CLOSED = 2; static OPEN = 1;

@@ -25,6 +25,7 @@ use windows_sys::Win32::System::Registry::{
     RegEnumValueW, RegGetValueW, RegOpenKeyExW,
 };
 use windows_sys::Win32::System::SystemInformation::{GetLocalTime, GetTickCount};
+use windows_sys::Win32::System::Threading::GetSystemTimes;
 use windows_sys::Win32::System::Time::{
     GetTimeZoneInformation, SystemTimeToFileTime, TIME_ZONE_INFORMATION,
     TzSpecificLocalTimeToSystemTime,
@@ -89,8 +90,7 @@ pub fn start_of_day([year, month, day]: [u16; 3]) -> Option<u64> {
         TzSpecificLocalTimeToSystemTime(std::ptr::null(), &local, &mut utc) != 0
             && SystemTimeToFileTime(&utc, &mut file) != 0
     };
-    let ticks = u64::from(file.dwHighDateTime) << 32 | u64::from(file.dwLowDateTime);
-    ok.then(|| (ticks / 10_000_000).checked_sub(FROM_1601_TO_1970))?
+    ok.then(|| (ticks(file) / 10_000_000).checked_sub(FROM_1601_TO_1970))?
 }
 
 fn local_time() -> SYSTEMTIME {
@@ -174,6 +174,35 @@ pub fn on_battery() -> bool {
     unsafe { GetSystemPowerStatus(&mut status) != 0 && status.ACLineStatus == 0 }
 }
 
+/// How much the processor worked since the last time it was asked, from 0 to 1.
+#[derive(Default)]
+pub struct Work {
+    /// Resting and in all, in ticks of all of its threads.
+    last: Option<[u64; 2]>,
+}
+
+impl Work {
+    pub fn read(&mut self) -> Option<f64> {
+        let [mut idle, mut kernel, mut user] = [FILETIME::default(); 3];
+        if unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) } == 0 {
+            return None;
+        }
+        // What rests is also counted as work of the kernel.
+        let [idle, kernel, user] = [idle, kernel, user].map(ticks);
+        self.since([idle, kernel + user])
+    }
+
+    fn since(&mut self, now: [u64; 2]) -> Option<f64> {
+        let last = self.last.replace(now)?;
+        let [idle, all] = [0, 1].map(|i| now[i].saturating_sub(last[i]) as f64);
+        (all > 0.0).then(|| (1.0 - idle / all).clamp(0.0, 1.0))
+    }
+}
+
+fn ticks(time: FILETIME) -> u64 {
+    u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime)
+}
+
 /// Whether Windows turned the screens off to save power. The window of the tray is told about it.
 pub static SCREENS_OFF: AtomicBool = AtomicBool::new(false);
 
@@ -182,6 +211,8 @@ pub static SCREENS_OFF: AtomicBool = AtomicBool::new(false);
 pub struct Battery {
     /// What it gives, which is all that the laptop uses. None while it is plugged in.
     pub watts: Option<f64>,
+    /// What goes into it while it charges.
+    pub charging: Option<f64>,
     /// How full it is, from 0 to 100.
     pub percent: f64,
 }
@@ -209,10 +240,12 @@ impl Battery {
         // Milliwatts, below zero while it gives them. Windows says 0x80000000 when it does not know.
         let rate = state.Rate as i32;
         let away = state.Discharging != 0 && state.AcOnLine == 0;
-        let known = away && rate < 0 && rate != i32::MIN;
+        let known = rate != i32::MIN;
+        let charges = known && state.Charging != 0 && rate > 0;
         let percent = f64::from(state.RemainingCapacity) / f64::from(state.MaxCapacity) * 100.0;
         Some(Self {
-            watts: known.then(|| -f64::from(rate) / 1000.0),
+            watts: (known && away && rate < 0).then(|| -f64::from(rate) / 1000.0),
+            charging: charges.then(|| f64::from(rate) / 1000.0),
             percent: percent.min(100.0),
         })
     }
@@ -389,13 +422,24 @@ mod tests {
             ..on
         };
         assert_eq!(Battery::of(&unknown).unwrap().watts, None);
+        assert_eq!(Battery::of(&unknown).unwrap().charging, None);
         let plugged = SYSTEM_BATTERY_STATE {
             AcOnLine: 1,
+            Charging: 1,
             Discharging: 0,
             Rate: 30_000,
             ..on
         };
-        assert_eq!(Battery::of(&plugged).unwrap().watts, None);
+        let read = Battery::of(&plugged).unwrap();
+        assert_eq!((read.watts, read.charging), (None, Some(30.0)));
         assert_eq!(Battery::of(&SYSTEM_BATTERY_STATE::default()), None);
+    }
+
+    #[test]
+    fn the_work_of_the_processor_is_what_did_not_rest() {
+        let mut work = Work::default();
+        assert_eq!(work.since([100, 400]), None); // since when?
+        assert_eq!(work.since([400, 800]), Some(0.25));
+        assert_eq!(work.since([400, 800]), None);
     }
 }

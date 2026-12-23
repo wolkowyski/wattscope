@@ -56,7 +56,9 @@ const Ledger = (() => {
     const parts = cpu + gpu + ram;
     if (!parts && !rest) return [0, 0, 0, 0, measured];
     const unseen = measured ? rest * (1 - known / measured) : 0;
-    return [cpu, gpu, ram, Math.max(measured - parts, unseen, 0) + Math.max((least + most) / 2 - known, 0), 0];
+    // A part without a meter is already in the estimate of the outlet: it does not count twice.
+    const guessed = Math.max(parts - measured, 0);
+    return [cpu, gpu, ram, Math.max(measured - parts, unseen, 0) + Math.max((least + most) / 2 - known - guessed, 0), 0];
   }
 
   /** Adds up some hours. `most` is null if a part of the time has no estimate of the outlet. */
@@ -84,7 +86,7 @@ const Ledger = (() => {
     }
     if (all.measured - known > all.measured * 0.01) all.most = cost.most = null;
     const heat = warmth.map(({ sum, seconds, highest }) => seconds ? { average: sum / seconds, highest } : null);
-    return { ...all, cost, heat, total: all.parts.reduce((a, b) => a + b, 0), estimated: known > 0, exact: known > 0 && all.most != null && all.most - all.measured < 0.01 };
+    return { ...all, cost, heat, total: all.parts.reduce((a, b) => a + b, 0), estimated: known > 0 || all.most > 0, exact: known > 0 && all.most != null && all.most - all.measured < 0.01 };
   }
 
   /**

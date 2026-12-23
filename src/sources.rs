@@ -32,6 +32,8 @@ pub struct CpuReading {
     pub cores: Vec<f64>,
     /// Only some Intel CPUs report the memory they drive.
     pub dram: Option<f64>,
+    /// The graphics inside the processor, which are part of `package`. Only Intel reports them.
+    pub graphics: Option<f64>,
 }
 
 impl CpuEnergyMeter {
@@ -86,16 +88,21 @@ fn cpu_reading(power_mw: &[(String, f64)], energy: &[(String, f64)]) -> Option<C
         *package.get_or_insert(0.0) += w;
     }
 
+    // Many Intel ones have the channels of the memory and the graphics and never count anything on
+    // them: that is a part without a meter, and not a part that uses nothing.
+    let counted = |suffix: &str| {
+        let used = energy.iter().any(|(n, e)| n.ends_with(suffix) && *e > 0.0);
+        let all = watts(suffix).into_iter().map(|(_, w)| w);
+        all.reduce(|a, b| a + b).filter(|_| used)
+    };
     let mut cores = watts("_CORE");
     // "Core10" must come after "Core9".
     cores.sort_by_key(|(name, _)| (name.len(), *name));
     Some(CpuReading {
         package: package?,
         cores: cores.into_iter().map(|(_, w)| w).collect(),
-        dram: watts("_DRAM")
-            .into_iter()
-            .map(|(_, w)| w)
-            .reduce(|a, b| a + b),
+        dram: counted("_DRAM"),
+        graphics: counted("_PP1"),
     })
 }
 
@@ -262,8 +269,8 @@ impl Nvml {
         self.cards.iter().map(|card| card.factory_watts)
     }
 
-    /// One per card, in the order of `names`.
-    pub fn limits(&self) -> Vec<CardLimit> {
+    /// Of the card in that place of `names`.
+    pub fn limit(&self, i: usize) -> CardLimit {
         let read = |card: &Card| {
             let mut mw = 0;
             let limit = self.get_limit;
@@ -276,12 +283,17 @@ impl Nvml {
                 brake: brakes.and_then(|_| CardLimit::brake_of(reasons)),
             }
         };
-        self.cards.iter().map(read).collect()
+        self.cards.get(i).map(read).unwrap_or_default()
     }
 
-    /// One value per card, in the order of `names`; None if it stopped answering.
-    pub fn watts(&mut self) -> Vec<Option<CardWatts>> {
-        let read = |card: &mut Card| {
+    /// One value per card, in the order of `names`; None if it stopped answering, or if `ask` says
+    /// that it must not be asked.
+    pub fn watts(&mut self, ask: impl Fn(usize) -> bool) -> Vec<Option<CardWatts>> {
+        let read = |(i, card): (usize, &mut Card)| {
+            if !ask(i) {
+                card.last = None;
+                return None;
+            }
             let mut mw = 0u32;
             let power = unsafe { (self.get_power)(card.device, &mut mw) };
             let mut mj = 0u64;
@@ -298,7 +310,7 @@ impl Nvml {
             let now = f64::from(mw) / 1000.0;
             (power == 0).then(|| CardWatts::new(now, card.averages, counted))
         };
-        self.cards.iter_mut().map(read).collect()
+        self.cards.iter_mut().enumerate().map(read).collect()
     }
 }
 
@@ -398,7 +410,45 @@ pub enum HwinfoState {
     Sharing,
 }
 
+/// What HWiNFO shares about the power of the parts, for the report: the names that it gives and
+/// how much, whether wattscope uses them or not.
+pub struct HwinfoReport {
+    /// In a few words, what stands in the way or how many readings there are.
+    pub state: String,
+    pub power: Vec<Power>,
+}
+
+pub struct Power {
+    pub sensor: String,
+    pub label: String,
+    pub watts: f64,
+}
+
 impl Hwinfo {
+    /// Looks at the shared memory by itself, to tell apart all that can be wrong with it.
+    pub fn report() -> HwinfoReport {
+        let running = find_program(HWINFO).is_some();
+        let nothing = |state: String| HwinfoReport {
+            state,
+            power: Vec::new(),
+        };
+        let Some(map) = Mapping::open() else {
+            let error = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+            return nothing(match running {
+                true => format!("open, but there is no shared memory (error {error})"),
+                false => "not open".into(),
+            });
+        };
+        if !map.is_active() {
+            return nothing("open, but it switched its shared memory off".into());
+        }
+        let every = map.every().map_or(0, |e| e.as_millis());
+        HwinfoReport {
+            state: format!("sharing {} readings every {every} ms", map.usize_at(40)),
+            power: map.power(),
+        }
+    }
+
     /// Going through the process list is slower than the rest, and only matters without data.
     const SEARCH: Duration = Duration::from_secs(5);
 
@@ -540,24 +590,46 @@ impl Mapping {
             .then(|| Duration::from_millis(ms.into()))
     }
 
-    fn reading(&self) -> HwinfoReading {
+    /// Every reading of power, with its sensor. Not the ones of the drives, whose names carry their
+    /// serial numbers.
+    fn power(&self) -> Vec<Power> {
+        let mut all = Vec::new();
+        self.each(|kind, sensor, label, watts| {
+            if kind == Self::TYPE_POWER
+                && !["S.M.A.R.T", "Drive"].iter().any(|d| sensor.starts_with(d))
+            {
+                all.push(Power {
+                    sensor,
+                    label,
+                    watts,
+                });
+            }
+        });
+        all
+    }
+
+    /// Goes through the readings that matter here: its type, its sensor, its name and its value.
+    fn each(&self, mut take: impl FnMut(u32, String, String, f64)) {
         // Header (packed): sig, ver, rev: u32; poll_time: i64; then 6 x u32 offsets/sizes/counts.
         let (sensors, sensor_size) = (self.usize_at(20), self.usize_at(24));
         let (readings, reading_size) = (self.usize_at(32), self.usize_at(36));
+        for i in 0..self.usize_at(40) {
+            let r = readings + i * reading_size;
+            let kind: u32 = self.at(r);
+            if [Self::TYPE_TEMPERATURE, Self::TYPE_FAN, Self::TYPE_POWER].contains(&kind) {
+                let sensor = self.text_at(sensors + self.usize_at(r + 4) * sensor_size + 8);
+                take(kind, sensor, self.text_at(r + 12), self.at(r + 284));
+            }
+        }
+    }
+
+    fn reading(&self) -> HwinfoReading {
         let mut out = HwinfoReading {
             state: HwinfoState::Sharing,
             every: self.every(),
             ..HwinfoReading::default()
         };
-        for i in 0..self.usize_at(40) {
-            let r = readings + i * reading_size;
-            let kind: u32 = self.at(r);
-            if ![Self::TYPE_TEMPERATURE, Self::TYPE_FAN, Self::TYPE_POWER].contains(&kind) {
-                continue;
-            }
-            let sensor = self.text_at(sensors + self.usize_at(r + 4) * sensor_size + 8);
-            let value: f64 = self.at(r + 284);
-            let label = self.text_at(r + 12);
+        self.each(|kind, sensor, label, value| {
             if kind == Self::TYPE_TEMPERATURE {
                 out.temps.push(Temperature {
                     sensor,
@@ -576,7 +648,7 @@ impl Mapping {
             } else if sensor.starts_with("CPU [") && label == "CPU Package Power" {
                 *out.cpu.get_or_insert(0.0) += value;
             }
-        }
+        });
         out
     }
 }
@@ -616,17 +688,26 @@ mod tests {
             ("RAPL_Package0_Core2_CORE", 2000.0),
             ("RAPL_Package0_PKG", 35_000.0),
             ("RAPL_Package0_DRAM", 4000.0),
+            ("RAPL_Package0_PP1", 1500.0),
             ("_Total", 44_000.0),
         ]);
-        let energy = channels(&[("RAPL_Package0_PKG", 5e12)]);
+        let mut energy = channels(&[
+            ("RAPL_Package0_PKG", 5e12),
+            ("RAPL_Package0_DRAM", 1e12),
+            ("RAPL_Package0_PP1", 1e9),
+        ]);
         assert_eq!(
             cpu_reading(&power, &energy),
             Some(CpuReading {
                 package: 35.0,
                 cores: vec![2.0, 3.0],
-                dram: Some(4.0)
+                dram: Some(4.0),
+                graphics: Some(1.5),
             })
         );
+        // An i9-13980HX has the channel of the memory, and it is always at zero.
+        energy[1].1 = 0.0;
+        assert_eq!(cpu_reading(&power, &energy).unwrap().dram, None);
         assert_eq!(cpu_reading(&channels(&[("_Total", 1.0)]), &[]), None);
     }
 

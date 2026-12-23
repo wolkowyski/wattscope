@@ -1,5 +1,5 @@
 /* ---------- HWiNFO notice ---------- */
-let sharing = false, hwinfoTimer = 0;
+let sharing = false, hwinfoTimer = 0, silentSince = 0;
 function watchHwinfo(s) {
   const alert = $("hwinfo-alert");
   if (s.hwinfo === "on") {
@@ -9,6 +9,15 @@ function watchHwinfo(s) {
       hwinfoTimer = setTimeout(() => { alert.hidden = true; }, 6000);
     }
     sharing = true;
+    silentSince = 0;
+  } else if (s.hwinfo === "silent" && !sharing && alert.hidden && !sessionStorage.getItem("wattscope.silent")) {
+    // Open and quiet for a while: whoever opened it for this has to know what is missing.
+    silentSince ||= s.t;
+    if (s.t - silentSince < 20_000) return;
+    alert.dataset.state = "lost";
+    alert.hidden = false;
+    sessionStorage.setItem("wattscope.silent", "told");
+    setLinked($("hwinfo-text"), `${HWINFO_SILENT} `, remote ? null : [L("Ver los pasos", "See the steps"), "#hwinfo"]);
   } else if (sharing) {
     sharing = false;
     clearTimeout(hwinfoTimer);
@@ -273,6 +282,7 @@ async function saveConfig(values) {
 const reasonOf = (err) => err instanceof TypeError ? NO_ANSWER : err.message;
 $("every").append(...[1, 2, 3, 5, 10].map((n) => el("option", { value: n }, n === 1 ? L("Cada segundo", "Every second") : L(`Cada ${n} segundos`, `Every ${n} seconds`))));
 
+const FORMS = { desktop: L("PC de escritorio", "desktop PC"), mini: L("mini PC", "mini PC"), aio: L("todo en uno", "all-in-one"), laptop: L("notebook", "laptop") };
 function renderEvery(s) {
   const slow = s.hwinfo_ms > Number($("every").value) * 1000;
   setText($("every-note"), slow ? L(`HWiNFO lee cada ${nf0.format(s.hwinfo_ms / 1000)} s, así que lo que viene de ahí no cambia más rápido.`, `HWiNFO reads every ${nf0.format(s.hwinfo_ms / 1000)} s, so what comes from it does not change faster.`) : "");
@@ -280,7 +290,9 @@ function renderEvery(s) {
 /** What depends on several fields at once. Never what somebody is typing. */
 function renderForm() {
   $("gpu-w-field").hidden = !meta.gpu_needs_limit;
-  $("cooling-field").hidden = $("plan-build").hidden = meta.portable;
+  $("cooling-field").hidden = $("plan-build").hidden = $("setup").hidden = !meta.desktop;
+  setText($("form-auto"), L(`Lo que parece: ${FORMS[meta.seems]}`, `What it looks like: ${FORMS[meta.seems]}`));
+  $("cpu-w").placeholder = meta.tdp ? meta.tdp[0] === meta.tdp[1] ? nf0.format(meta.tdp[0]) : L(`de ${meta.tdp.join(" a ")}`, `${meta.tdp.join(" to ")}`) : "";
   if (!$("setup").contains(document.activeElement)) {
     psuName = psuInput.value = meta.psu?.name ?? "";
     $("psu-w").value = meta.config.psu_w;
@@ -347,12 +359,12 @@ function renderSources(s) {
   if (!s || remote) return;
   const gpus = s.gpus.map((g, i) => [g, shortName(meta.gpus[i])]), on = (yes, text, no) => [yes ? "meas" : "none", yes ? text : no];
   const rows = [
-    ["Windows Energy Meter", ...on(s.cpu[0] != null && s.cpu[2] !== "HWiNFO", L("El procesador, total y por núcleo", "The processor, in all and by core"), L("No responde en esta PC", "It does not answer on this PC"))],
-    ...gpus.map(([[w, kind, from], name]) => [kind === "meas" ? L(`Driver de ${from}`, `Driver of ${from}`) : L("Driver de video", "Video driver"), ...(kind === "est" ? ["est", L(`${name}: solo su porcentaje`, `${name}: only its share`)] : on(w != null, name, L(`${name}: no informa los watts`, `${name}: it does not report the watts`)))]),
+    ["Windows Energy Meter", ...on(s.cpu[0] != null && s.cpu[2] !== "HWiNFO", `${s.cores.length ? L("El procesador, total y por núcleo", "The processor, in all and by core") : L("El procesador", "The processor")}${s.graphics != null ? L(", con sus gráficos aparte", ", with its graphics apart") : ""}`, L("No responde en esta PC", "It does not answer on this PC"))],
+    ...gpus.map(([[w, kind, from], name], i) => [kind === "meas" ? L(`Driver de ${from}`, `Driver of ${from}`) : L("Driver de video", "Video driver"), ...(s.naps[i] !== "awake" ? ["est", s.naps[i] === "off" ? L(`${name}: apagada, no se la despierta`, `${name}: off, it is not woken up`) : L(`${name}: descansando, se la deja en paz`, `${name}: resting, it is left alone`)] : kind === "est" ? ["est", L(`${name}: solo su porcentaje`, `${name}: only its share`)] : on(w != null, name, L(`${name}: no informa los watts`, `${name}: it does not report the watts`)))]),
     ["HWiNFO", ...on(s.hwinfo === "on", upper(hwinfoSees(s)), s.hwinfo === "silent" ? L("Abierto, sin compartir sus datos", "Open, without sharing its data") : L("Cerrado", "Closed"))],
     ...(s.battery ? [[L("Batería", "Battery"), ...on(s.battery[0] != null, L("Todo lo que usa la notebook", "All that the laptop uses"), L("Mide cuando la desenchufás", "It measures when you unplug it"))]] : []),
     [L("Enchufe inteligente", "Smart plug"), ...on(s.plug != null, L("El total real", "The real total"), meta.config.plug ? L("No responde", "It does not answer") : L("Sin cargar", "Not set up"))],
-    [L("Datos publicados", "Published figures"), "est", meta.config.monitors ? L("Discos, ventiladores, placa madre, fuente y monitor", "Disks, fans, motherboard, supply and monitor") : L("Discos, ventiladores, placa madre y fuente", "Disks, fans, motherboard and supply")],
+    [L("Datos publicados", "Published figures"), "est", !meta.desktop ? [s.cpu[1] === "est" && L("Procesador", "Processor"), L("Discos", "Disks"), L("placa madre", "motherboard"), meta.form !== "mini" && L("pantalla", "screen"), L("fuente", "supply")].filter(Boolean).join(", ") : meta.config.monitors ? L("Discos, ventiladores, placa madre, fuente y monitor", "Disks, fans, motherboard, supply and monitor") : L("Discos, ventiladores, placa madre y fuente", "Disks, fans, motherboard and supply")],
   ];
   const list = $("sources-list"), text = JSON.stringify(rows);
   if (list.dataset.drawn === text) return;

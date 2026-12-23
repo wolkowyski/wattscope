@@ -226,7 +226,14 @@ fn today(hub: &Hub, now: &Summary) -> String {
 /// What is happening, in two lines.
 fn lines(hub: &Hub, now: &Summary) -> [String; 2] {
     if now.watts <= 0.0 {
-        return [say!("Sin lecturas", "No readings"), today(hub, now)];
+        let first = match now.outlet {
+            Some(outlet) => {
+                let outlet = range(outlet, "W", 0);
+                say!("{outlet} en el enchufe", "{outlet} at the outlet")
+            }
+            None => say!("Sin lecturas", "No readings"),
+        };
+        return [first, today(hub, now)];
     }
     let watts = number(now.watts, 0);
     let outlet = now
@@ -302,7 +309,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
             let mut data = icon_data(window, NIF_TIP | NIF_SHOWTIP);
             let now = tray.hub.summary();
             copy(&mut data.szTip, &lines(tray.hub, &now).join("\n"));
-            if let Some(icon) = new_icon(tray.hub, now.watts) {
+            if let Some(icon) = new_icon(tray.hub, now.figure()) {
                 data.uFlags |= NIF_ICON;
                 data.hIcon = icon;
             }

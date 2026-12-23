@@ -4,11 +4,17 @@
 use std::ffi::c_void;
 
 use windows_sys::Wdk::Graphics::Direct3D::{
-    D3DKMT_ADAPTER_PERFDATA, D3DKMT_ADAPTERINFO, D3DKMT_ADAPTERREGISTRYINFO, D3DKMT_ENUMADAPTERS2,
-    D3DKMT_NODE_PERFDATA, D3DKMT_QUERY_DEVICE_IDS, D3DKMT_QUERYADAPTERINFO, D3DKMT_SEGMENTSIZEINFO,
-    D3DKMTEnumAdapters2, D3DKMTQueryAdapterInfo, KMTQAITYPE_ADAPTERPERFDATA,
-    KMTQAITYPE_ADAPTERREGISTRYINFO, KMTQAITYPE_GETSEGMENTSIZE, KMTQAITYPE_NODEPERFDATA,
-    KMTQAITYPE_PHYSICALADAPTERDEVICEIDS, KMTQUERYADAPTERINFOTYPE,
+    D3DKMT_ADAPTER_PERFDATA, D3DKMT_ADAPTERADDRESS, D3DKMT_ADAPTERINFO, D3DKMT_ADAPTERREGISTRYINFO,
+    D3DKMT_DEVICE_IDS, D3DKMT_ENUMADAPTERS2, D3DKMT_NODE_PERFDATA, D3DKMT_QUERY_DEVICE_IDS,
+    D3DKMT_QUERYADAPTERINFO, D3DKMT_SEGMENTSIZEINFO, D3DKMTEnumAdapters2, D3DKMTQueryAdapterInfo,
+    KMTQAITYPE_ADAPTERADDRESS, KMTQAITYPE_ADAPTERPERFDATA, KMTQAITYPE_ADAPTERREGISTRYINFO,
+    KMTQAITYPE_GETSEGMENTSIZE, KMTQAITYPE_NODEPERFDATA, KMTQAITYPE_PHYSICALADAPTERDEVICEIDS,
+    KMTQUERYADAPTERINFOTYPE,
+};
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+    CM_GETIDLIST_FILTER_CLASS, CM_GETIDLIST_FILTER_PRESENT, CM_Get_DevNode_PropertyW,
+    CM_Get_Device_ID_List_SizeW, CM_Get_Device_ID_ListW, CM_LOCATE_DEVNODE_NORMAL,
+    CM_Locate_DevNodeW, CR_SUCCESS,
 };
 use windows_sys::Win32::Devices::Display::{
     DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_MODE_INFO,
@@ -17,7 +23,10 @@ use windows_sys::Win32::Devices::Display::{
     DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_TARGET_DEVICE_NAME, DisplayConfigGetDeviceInfo,
     QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
 };
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE, LUID};
+use windows_sys::Win32::Devices::Properties::{
+    DEVPKEY_Device_Address, DEVPKEY_Device_BusNumber, DEVPKEY_Device_PowerData,
+};
+use windows_sys::Win32::Foundation::{CloseHandle, DEVPROPKEY, HANDLE, INVALID_HANDLE_VALUE, LUID};
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
@@ -29,11 +38,11 @@ use windows_sys::Win32::System::Ioctl::{
 };
 use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 use windows_sys::Win32::System::SystemInformation::{
-    GetPhysicallyInstalledSystemMemory, GetSystemFirmwareTable, GlobalMemoryStatusEx,
-    MEMORYSTATUSEX,
+    GetLogicalProcessorInformationEx, GetPhysicallyInstalledSystemMemory, GetSystemFirmwareTable,
+    GlobalMemoryStatusEx, MEMORYSTATUSEX, RelationProcessorCore,
 };
 
-use crate::win::{from_bytes, from_wide, registry_string, wide};
+use crate::win::{Battery, from_bytes, from_wide, registry_string, wide};
 
 /// CPU model as Windows reports it, e.g. "AMD Ryzen 5 7600 6-Core Processor".
 pub fn cpu_name() -> Option<String> {
@@ -44,15 +53,112 @@ pub fn cpu_name() -> Option<String> {
     )
 }
 
+/// A core of the processor and the threads that it runs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Core {
+    /// Their places in the order in which Windows numbers them.
+    pub threads: Vec<usize>,
+    /// How fast it is next to the other ones: Windows gives a higher number to the faster kinds.
+    /// Only the processors that mix several kinds have more than one.
+    pub class: u8,
+}
+
+/// In the order of their threads. Empty if Windows does not say.
+pub fn cores() -> Vec<Core> {
+    let mut size = 0;
+    unsafe {
+        GetLogicalProcessorInformationEx(RelationProcessorCore, std::ptr::null_mut(), &mut size)
+    };
+    let mut buf = vec![0u64; (size as usize).div_ceil(8)]; // u64 keeps it aligned
+    let list = buf.as_mut_ptr();
+    if unsafe { GetLogicalProcessorInformationEx(RelationProcessorCore, list.cast(), &mut size) }
+        == 0
+    {
+        return Vec::new();
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(list.cast::<u8>(), size as usize) };
+    parse_cores(bytes)
+}
+
+/// SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, one after the other: its size at 4, and of a core, its
+/// class at 9 and the mask and group of its threads at 32 and 40.
+fn parse_cores(mut list: &[u8]) -> Vec<Core> {
+    let mut found: Vec<(u16, u64, u8)> = Vec::new();
+    while let Some(size) = u32_at(list, 4).map(|size| size as usize) {
+        let Some(item) = list.get(..size).filter(|item| item.len() >= 48) else {
+            break;
+        };
+        let mask = u64::from_le_bytes(item[32..40].try_into().unwrap());
+        found.push((u16::from_le_bytes([item[40], item[41]]), mask, item[9]));
+        list = &list[size..];
+    }
+    found.sort_by_key(|(group, mask, _)| (*group, mask.trailing_zeros()));
+    // The groups follow one another, each one after the threads of the ones before.
+    let before = |group: u16| {
+        let earlier = found.iter().filter(|(other, ..)| *other < group);
+        earlier.map(|(_, mask, _)| mask.count_ones()).sum::<u32>() as usize
+    };
+    let all = found.iter().map(|&(group, mask, class)| {
+        let bits = (0..64).filter(|bit| mask >> bit & 1 == 1);
+        Core {
+            threads: bits.map(|bit| before(group) + bit).collect(),
+            class,
+        }
+    });
+    all.collect()
+}
+
 // ---------- SMBIOS: motherboard and RAM ----------
+
+/// What kind of PC it is. Each one has other things inside, and another way of being fed.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Form {
+    #[default]
+    Desktop,
+    /// It fits in a hand and an external supply feeds it.
+    Mini,
+    /// Its screen is part of it, and there is no battery.
+    AllInOne,
+    Laptop,
+}
+
+impl Form {
+    pub const ALL: [(&'static str, Self); 4] = [
+        ("desktop", Self::Desktop),
+        ("mini", Self::Mini),
+        ("aio", Self::AllInOne),
+        ("laptop", Self::Laptop),
+    ];
+
+    pub fn id(self) -> &'static str {
+        let own = Self::ALL.iter().find(|(_, form)| *form == self);
+        own.map_or("", |(id, _)| id)
+    }
+
+    /// From the type of chassis that the firmware declares. The cheapest ones leave it blank, and
+    /// then what the PC has tells it: a UPS also looks like a battery, but nothing else has a
+    /// screen of its own.
+    fn of(chassis: u8, own_screen: bool, battery: bool) -> Self {
+        match chassis {
+            // Portable, laptop, notebook, hand held, sub notebook, tablet, convertible, detachable.
+            8 | 9 | 10 | 11 | 14 | 30 | 31 | 32 => Self::Laptop,
+            13 => Self::AllInOne,
+            35 | 36 => Self::Mini, // mini PC and stick
+            _ if own_screen && battery => Self::Laptop,
+            _ if own_screen => Self::AllInOne,
+            _ => Self::Desktop,
+        }
+    }
+}
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Smbios {
     /// Maker and model of the motherboard, and the model alone.
     pub board: Option<String>,
     pub product: Option<String>,
-    /// A laptop, tablet or all-in-one: its screen is part of the consumption.
-    pub portable: bool,
+    /// The type of its chassis, as the standard numbers them. 0 if the firmware does not say.
+    pub chassis: u8,
+    pub form: Form,
     pub modules: Vec<RamModule>,
 }
 
@@ -74,16 +180,15 @@ pub fn smbios() -> Smbios {
     let read = unsafe { GetSystemFirmwareTable(RSMB, 0, buf.as_mut_ptr(), size) };
     buf.truncate(read as usize);
     // RawSMBIOSData: 8 bytes of header, then the table itself.
-    parse_smbios(buf.get(8..).unwrap_or_default())
+    let mut found = parse_smbios(buf.get(8..).unwrap_or_default());
+    found.form = Form::of(found.chassis, has_own_screen(), Battery::read().is_some());
+    found
 }
 
 fn parse_smbios(mut table: &[u8]) -> Smbios {
     const BASEBOARD: u8 = 2;
     const CHASSIS: u8 = 3;
     const MEMORY_DEVICE: u8 = 17;
-    // Portable, laptop, notebook, hand held, all in one, sub notebook, tablet, convertible and
-    // detachable.
-    const PORTABLE: [u8; 9] = [8, 9, 10, 11, 13, 14, 30, 31, 32];
 
     let mut out = Smbios::default();
     while table.len() >= 4 {
@@ -114,9 +219,9 @@ fn parse_smbios(mut table: &[u8]) -> Smbios {
                 out.board = (!parts.is_empty()).then(|| parts.join(" "));
                 out.product = string(0x05);
             }
-            CHASSIS => {
-                let kind = fields.get(0x05).map_or(0, |k| k & 0x7F);
-                out.portable |= PORTABLE.contains(&kind);
+            // The first one is the PC: the others are docks and drawers.
+            CHASSIS if out.chassis == 0 => {
+                out.chassis = fields.get(0x05).map_or(0, |k| k & 0x7F);
             }
             MEMORY_DEVICE => {
                 let size_mb = match u16_at(0x0C) {
@@ -374,9 +479,11 @@ impl Drop for Device {
 
 // ---------- video adapters ----------
 
-/// A dedicated video card of any brand, as the Windows graphics kernel sees it.
+/// A graphics chip of any brand, as the Windows graphics kernel sees it.
 pub struct Adapter {
     handle: u32,
+    /// Its device, to know whether it sleeps.
+    device: Option<u32>,
     pub name: String,
     pub dedicated_bytes: u64,
     pub shared_bytes: u64,
@@ -418,11 +525,23 @@ impl Adapter {
         out
     }
 
-    /// Who made the card, which is not always who made its chip.
-    pub fn maker(&self) -> Option<&'static str> {
+    fn ids(&self) -> Option<D3DKMT_DEVICE_IDS> {
         let ids: Option<D3DKMT_QUERY_DEVICE_IDS> =
             query_adapter(self.handle, KMTQAITYPE_PHYSICALADAPTERDEVICEIDS);
-        maker_of(ids?.DeviceIds.SubVendorID)
+        ids.map(|ids| ids.DeviceIds)
+    }
+
+    /// Who made the card, which is not always who made its chip.
+    pub fn maker(&self) -> Option<&'static str> {
+        maker_of(self.ids()?.SubVendorID)
+    }
+
+    /// How awake Windows says that it is, from 0, which is on, to 3, which is off. This is asked to
+    /// Windows and not to the card, so it does not wake it up.
+    pub fn sleep(&self) -> Option<u32> {
+        // CM_POWER_DATA: the latest DEVICE_POWER_STATE at 4, where 1 is D0.
+        let data = property(self.device?, &DEVPKEY_Device_PowerData)?;
+        u32_at(&data, 4)?.checked_sub(1)
     }
 
     /// Whether a counter instance such as "luid_0x00000000_0x0001448F_phys_0" is of this card.
@@ -459,10 +578,25 @@ fn maker_of(id: u32) -> Option<&'static str> {
     })
 }
 
-/// The names of the monitors that are connected, except the screen of a laptop, which its battery
-/// feeds. Two equal ones get a number.
+/// The names of the monitors that are connected, except the screen that is part of the PC. Two equal
+/// ones get a number.
 pub fn monitors() -> Vec<String> {
-    const OF_LAPTOPS: [i32; 4] = [
+    let mut names: Vec<String> = Vec::new();
+    for (name, _) in screens().into_iter().filter(|(_, own)| !own) {
+        let name = if name.is_empty() { "Monitor" } else { &name };
+        names.push(one_more(&names, &name.replace(['|', ';'], " ")));
+    }
+    names
+}
+
+/// A screen that is on and is part of the PC, as in a laptop.
+pub fn has_own_screen() -> bool {
+    screens().iter().any(|(_, own)| *own)
+}
+
+/// The ones that are on, and whether each one is part of the PC.
+fn screens() -> Vec<(String, bool)> {
+    const INSIDE: [i32; 4] = [
         DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL,
         DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS,
         DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED,
@@ -484,22 +618,22 @@ pub fn monitors() -> Vec<String> {
     if status != 0 {
         return Vec::new();
     }
-    let mut names: Vec<String> = Vec::new();
-    for path in &paths[..path_count as usize] {
+    let read = |path: &DISPLAYCONFIG_PATH_INFO| {
         let mut target = DISPLAYCONFIG_TARGET_DEVICE_NAME::default();
         target.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
         target.header.size = std::mem::size_of_val(&target) as u32;
         target.header.adapterId = path.targetInfo.adapterId;
         target.header.id = path.targetInfo.id;
         let status = unsafe { DisplayConfigGetDeviceInfo(&mut target.header) };
-        if status != 0 || OF_LAPTOPS.contains(&target.outputTechnology) {
-            continue;
-        }
-        let name = from_wide(&target.monitorFriendlyDeviceName);
-        let name = if name.is_empty() { "Monitor" } else { &name };
-        names.push(one_more(&names, &name.replace(['|', ';'], " ")));
-    }
-    names
+        (status == 0).then(|| {
+            let name = from_wide(&target.monitorFriendlyDeviceName);
+            (name, INSIDE.contains(&target.outputTechnology))
+        })
+    };
+    paths[..path_count as usize]
+        .iter()
+        .filter_map(read)
+        .collect()
 }
 
 /// `name`, or `name 2` and so on if it is already there.
@@ -515,6 +649,17 @@ pub fn dedicated_gpus() -> Vec<Adapter> {
     let all = adapters().into_iter();
     all.filter(|a| is_dedicated(&a.name, a.dedicated_bytes, reserved))
         .collect()
+}
+
+/// The one inside the processor, if it has one and it is on.
+pub fn integrated_gpu() -> Option<Adapter> {
+    const MAKERS: [u32; 2] = [0x1002, 0x8086]; // AMD and Intel: the rest only exist in software
+    let reserved = reserved_memory();
+    let mut all = adapters().into_iter();
+    all.find(|a| {
+        let real = a.ids().is_some_and(|ids| MAKERS.contains(&ids.VendorID));
+        real && !is_dedicated(&a.name, a.dedicated_bytes, reserved)
+    })
 }
 
 /// `reserved`: the RAM that Windows cannot use. A graphics chip inside the processor takes its own
@@ -553,6 +698,7 @@ pub fn adapters() -> Vec<Adapter> {
     if unsafe { D3DKMTEnumAdapters2(&mut list) } != 0 {
         return Vec::new();
     }
+    let devices = display_devices();
     // Adapter handles stay open on purpose: they are sampled until the process ends.
     infos[..list.NumAdapters as usize]
         .iter()
@@ -563,8 +709,19 @@ pub fn adapters() -> Vec<Adapter> {
                 info.hAdapter,
                 KMTQAITYPE_ADAPTERREGISTRYINFO,
             )?);
+            let place: Option<D3DKMT_ADAPTERADDRESS> =
+                query_adapter(info.hAdapter, KMTQAITYPE_ADAPTERADDRESS);
+            let device = place.and_then(|place| {
+                let own = (
+                    place.BusNumber,
+                    place.DeviceNumber << 16 | place.FunctionNumber,
+                );
+                let mut all = devices.iter();
+                all.find(|(at, _)| *at == own).map(|(_, device)| *device)
+            });
             Some(Adapter {
                 handle: info.hAdapter,
+                device,
                 name: from_wide(&registry.AdapterString),
                 dedicated_bytes: memory.DedicatedVideoMemorySize,
                 shared_bytes: memory.SharedSystemMemorySize,
@@ -576,6 +733,42 @@ pub fn adapters() -> Vec<Adapter> {
             })
         })
         .collect()
+}
+
+/// The graphics devices that are plugged in, each with its bus and its place on it.
+fn display_devices() -> Vec<((u32, u32), u32)> {
+    const FLAGS: u32 = CM_GETIDLIST_FILTER_CLASS | CM_GETIDLIST_FILTER_PRESENT;
+    let class = wide("{4d36e968-e325-11ce-bfc1-08002be10318}"); // GUID_DEVCLASS_DISPLAY
+    let mut size = 0;
+    let known = unsafe { CM_Get_Device_ID_List_SizeW(&mut size, class.as_ptr(), FLAGS) };
+    let mut names = vec![0u16; size as usize];
+    if known != CR_SUCCESS
+        || unsafe { CM_Get_Device_ID_ListW(class.as_ptr(), names.as_mut_ptr(), size, FLAGS) }
+            != CR_SUCCESS
+    {
+        return Vec::new();
+    }
+    let number = |device, key| u32_at(&property(device, key)?, 0);
+    let names = names.split(|c| *c == 0).filter(|name| !name.is_empty());
+    let read = |name: &[u16]| {
+        let (name, mut device) = ([name, &[0]].concat(), 0);
+        let found =
+            unsafe { CM_Locate_DevNodeW(&mut device, name.as_ptr(), CM_LOCATE_DEVNODE_NORMAL) };
+        let bus = number(device, &DEVPKEY_Device_BusNumber).filter(|_| found == CR_SUCCESS)?;
+        Some(((bus, number(device, &DEVPKEY_Device_Address)?), device))
+    };
+    names.filter_map(read).collect()
+}
+
+/// What Windows keeps about a device. The ones that are read here are short.
+fn property(device: u32, key: &DEVPROPKEY) -> Option<Vec<u8>> {
+    let mut value = vec![0u8; 256];
+    let (mut kind, mut size) = (0, value.len() as u32);
+    let rc = unsafe {
+        CM_Get_DevNode_PropertyW(device, key, &mut kind, value.as_mut_ptr(), &mut size, 0)
+    };
+    value.truncate(size as usize);
+    (rc == CR_SUCCESS).then_some(value)
 }
 
 /// `T` must be the plain C struct that `kind` documents.
@@ -654,7 +847,7 @@ mod tests {
         let smbios = parse_smbios(&table);
         assert_eq!(smbios.board.as_deref(), Some("Gigabyte B650"));
         assert_eq!(smbios.product.as_deref(), Some("B650"));
-        assert!(smbios.portable);
+        assert_eq!(smbios.chassis, 10);
         assert_eq!(
             smbios.modules,
             [
@@ -674,6 +867,47 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn a_pc_is_what_its_chassis_says_or_what_it_has() {
+        assert_eq!(Form::of(10, false, false), Form::Laptop); // with its lid closed
+        assert_eq!(Form::of(13, true, false), Form::AllInOne);
+        assert_eq!(Form::of(35, false, false), Form::Mini);
+        assert_eq!(Form::of(2, true, true), Form::Laptop, "a blank firmware");
+        assert_eq!(Form::of(3, false, true), Form::Desktop, "with a UPS");
+    }
+
+    #[test]
+    fn each_core_has_its_threads_whatever_its_kind() {
+        let item = |mask: u64, group: u16, class: u8| {
+            let mut item = vec![0u8; 48];
+            item[4] = 48;
+            item[9] = class;
+            item[32..40].copy_from_slice(&mask.to_le_bytes());
+            item[40..42].copy_from_slice(&group.to_le_bytes());
+            item
+        };
+        let core = |threads: &[usize], class| Core {
+            threads: threads.into(),
+            class,
+        };
+        // Two fast ones with two threads each, and two efficient ones with a single one.
+        let list = [item(0b1100, 0, 1), item(0b11, 0, 1)].concat();
+        let list = [list, item(1 << 4, 0, 0), item(1 << 5, 0, 0)].concat();
+        assert_eq!(
+            parse_cores(&list),
+            [
+                core(&[0, 1], 1),
+                core(&[2, 3], 1),
+                core(&[4], 0),
+                core(&[5], 0)
+            ]
+        );
+        // With more than 64 threads, Windows splits them in groups.
+        let list = [item(0b11, 1, 0), item(0b11, 0, 0)].concat();
+        assert_eq!(parse_cores(&list), [core(&[0, 1], 0), core(&[2, 3], 0)]);
+        assert!(parse_cores(&list[..30]).is_empty());
     }
 
     #[test]

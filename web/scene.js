@@ -51,13 +51,13 @@ function cardShape(i) {
 }
 /** What there is in the PC and how it was built, as `Pc3d.layout` wants it. */
 function describePc(s) {
-  const { config } = meta, groups = fanGroups(s), threads = detail?.cpu.threads.length ?? 0;
+  const { config } = meta, groups = fanGroups(s), kinds = coreKinds();
   const fans = groups.map((g) => ({ place: g.place, count: g.place === "pump" ? 0 : g.count, lit: isLit(g), colour: g.colour, flow: g.flow }));
   const sample = ["cooler", "front", "rear"].map((place) => ({ place, count: 1, lit: config.lights !== "off", unknown: true }));
   return {
-    portable: meta.portable, box: config.case || "mid", board: boardSize(), water: config.cooler === "water", radiator: config.radiator || "top", white: config.skin === "white",
+    form: meta.form, box: config.case || "mid", board: boardSize(), water: config.cooler === "water", radiator: config.radiator || "top", white: config.skin === "white",
     ram: ramSlots(), gpus: meta.gpus.map(shortName), disks: meta.disks.map((d) => d.kind === "SD" ? "USB" : d.kind), psu: meta.psu ? `${nf0.format(meta.psu.watts)} W` : "",
-    cores: Math.min(s.cores.length || threads, 64), fans: fans.length || meta.portable ? fans : sample, cards: meta.gpus.map((_, i) => cardShape(i)), glow: config.card_lights, upright: config.card === "upright", strips: config.strips === "on",
+    cores: meta.cores.slice(0, 64).map(([kind]) => (kinds.get(kind) ?? "P") !== "P"), fans: fans.length || !meta.desktop ? fans : sample, cards: meta.gpus.map((_, i) => cardShape(i)), glow: config.card_lights, upright: config.card === "upright", strips: config.strips === "on",
   };
 }
 /** Lays the PC out again when something in it changed. */
@@ -355,7 +355,7 @@ function renderScale(marks) {
 
 function renderScene(s) {
   buildScene(s);
-  const real = isReal(), { marks, of } = PAINTS[paint === "real" ? "watts" : paint], threads = detail?.cpu.threads ?? [];
+  const real = isReal(), { marks, of } = PAINTS[paint === "real" ? "watts" : paint], list = coreList(s);
   scene.heat = new Map();
   scene.groups = fanGroups(s);
   scene.warmth = [s.series.cpu, s.series.gpu].map((w) => Math.sqrt((w ?? 0) / 300)); // what the air takes away, as in the scale of watts
@@ -373,8 +373,8 @@ function renderScene(s) {
     if (p.spins) p.turns = (p.unknown ? 0 : r.rpm ?? 0) / 60 / SLOWED;
     p.goal = real ? UNPAINTED : heatOf(k);
     if (p.core != null && !real && !gone) {
-      const each = threads.length / Math.max(s.cores.length || threads.length, 1), own = threads.slice(p.core * each, (p.core + 1) * each).map((x) => x[0]), temp = detail?.cpu.core_temps[p.core];
-      p.goal = heatOf(paint === "watts" ? (s.cores.length ? of({ watts: s.cores[p.core] * s.cores.length }) : null) : paint === "temp" ? (temp == null ? null : (temp - 20) / 80) : Math.max(0, ...own) / 100);
+      const { watts: own, use, temp } = list[p.core] ?? {};
+      p.goal = heatOf(paint === "watts" ? (own == null ? null : of({ watts: own * list.length })) : paint === "temp" ? (temp == null ? null : (temp - 20) / 80) : use == null ? null : use / 100);
     }
     if (scene.fresh) p.heat = p.goal;
   }
@@ -382,7 +382,7 @@ function renderScene(s) {
   renderScale(marks);
   const build = L("«Armar»", "“Build”");
   setText($("plan-note"), scene.air && pc3d ? airNote() : !pc3d ? L("Este navegador no puede dibujar la PC en tres dimensiones. Los datos de cada parte están igual.", "This browser cannot draw the PC in three dimensions. The figures of each part are here all the same.")
-    : `${L("Arrastrá para girarla y elegí una parte para ver su detalle.", "Drag to turn it and choose a part to see its details.")} ${meta.portable
+    : `${L("Arrastrá para girarla y elegí una parte para ver su detalle.", "Drag to turn it and choose a part to see its details.")} ${!meta.desktop
     ? L("Las partes son las tuyas; dónde está cada una, de ejemplo.", "The parts are yours; where each one is, an example.")
     : remote ? L("El gabinete y los ventiladores se eligen en la PC.", "The case and the fans are chosen on the PC.")
     : L(`Las partes son las que tiene tu PC. El gabinete, el cooler, las luces y los ventiladores los elegís en ${build}.`, `The parts are the ones in your PC. You choose the case, the cooler, the lights and the fans in ${build}.`)}`);
@@ -596,7 +596,7 @@ function renderFrame() {
   view.dataset.back = shot.back;
   setText($("frame").firstElementChild, shot.named ? photoTitle().join("\n") : "");
 }
-const photoTitle = () => [plateTitle(), samples.length ? L(`${nf0.format(samples.at(-1).measured)} W medidos`, `${nf0.format(samples.at(-1).measured)} W measured`) : ""];
+const photoTitle = () => { const s = samples.at(-1), said = wattsNow(s); return [plateTitle(), said && (s.measured ? L(`${said} medidos`, `${said} measured`) : said)]; };
 function takePhoto() {
   const size = rectOf(plan), { l, t, r, b } = frameOfPhoto(size), usual = Math.min(devicePixelRatio, 1.5), css = plan.clientWidth / size.w;
   const scale = Math.min(SHARP / Math.max(r - l, b - t) / css, 4096 / plan.clientWidth), paper = el("canvas", { width: Math.round((r - l) * css * scale), height: Math.round((b - t) * css * scale) }), pen = paper.getContext("2d"), k = scale * css;

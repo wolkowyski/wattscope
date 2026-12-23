@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use crate::alerts::Limits;
 use crate::browser;
+use crate::inventory::Form;
 use crate::lang::{self, Lang};
 use crate::psu::Psu;
 use crate::say;
@@ -272,6 +273,10 @@ fn id_of<T: Copy + PartialEq>(all: &[(&'static str, T)], value: T) -> &'static s
 /// Everything is optional: what the user has not told stays unknown.
 #[derive(Clone, Default)]
 pub struct Config {
+    /// What kind of PC it is, when what the firmware says is wrong.
+    pub form: Option<Form>,
+    /// The TDP of a processor that nothing measures.
+    pub cpu_w: Option<f64>,
     pub psu: Option<Psu>,
     /// Power limit of a video card that only reports a percentage.
     pub gpu_w: Option<f64>,
@@ -335,6 +340,11 @@ impl Config {
                 "psu_w" => {
                     let name = say!("Potencia de la fuente", "Power of the supply");
                     psu_w = Some(number(name, 100.0, 3000.0)?);
+                }
+                "form" => config.form = Some(pick(&Form::ALL, value).ok_or_else(unknown)?),
+                "cpu_w" => {
+                    let name = say!("Consumo del procesador", "Power of the processor");
+                    config.cpu_w = Some(number(name, 1.0, 500.0)?);
                 }
                 "gpu_w" => {
                     let name = say!("Límite de la placa de video", "Limit of the video card");
@@ -530,6 +540,8 @@ impl Config {
         let on = |yes: bool| if yes { ON } else { "" }.to_string();
         let old_tariffs = self.old_tariffs.iter().map(|(day, p)| format!("{day}|{p}"));
         let rest = [
+            ("form", self.form.map_or("", Form::id).into()),
+            ("cpu_w", number(self.cpu_w)),
             (
                 "psu",
                 self.psu.as_ref().map_or(String::new(), |p| p.id.clone()),
@@ -630,7 +642,7 @@ mod tests {
 
     #[test]
     fn what_is_saved_reads_back_the_same() {
-        let text = "psu=platinum\npsu_w=850\ngpu_w=\nplug=tasmota\nplug_ip=192.168.0.50\n\
+        let text = "form=mini\ncpu_w=28\npsu=platinum\npsu_w=850\ngpu_w=\nplug=tasmota\nplug_ip=192.168.0.50\n\
                     cooler=water\nfans=System 1|3|top|1;System 1|2|rear|#2fa8ff|in;|6|side|0|out|0.18|2000|0.4;Hub|1|top|1||0.2\n\
                     monitors=LG ULTRAGEAR|32.5|48;Dell|20|\nevery=5\nlang=en\ntariff=112.5\nold_tariffs=2026-10-01|80;2026-12-01|98.5\ncurrency=ARS\n\
                     programs=on\nauto=cs2.exe|game two.exe\nhot_cpu=90\nhot_gpu=84.5\nwarn_alone=60\nwarn_resting=on\nbudget=12000\n\
@@ -644,7 +656,7 @@ mod tests {
         );
         assert_eq!(
             Config::default().text(),
-            "psu=\npsu_w=\ngpu_w=\nplug=\nplug_ip=\n\
+            "form=\ncpu_w=\npsu=\npsu_w=\ngpu_w=\nplug=\nplug_ip=\n\
              cooler=\nfans=\nmonitors=\nevery=1\nlang=\ntariff=\nold_tariffs=\ncurrency=\n\
              programs=\nauto=\nhot_cpu=\nhot_gpu=\nwarn_alone=\nwarn_resting=\nbudget=\nwindow=\ntray=\nupdates=\nwelcome=\nphone_control=\nphone=\n\
              radiator=\ncase=\nboard=\nskin=\nlights=\nslots=\ncard=\ncard_fans=\ncard_lights=\nstrips=\n"
@@ -735,6 +747,8 @@ cooler=water"
     #[test]
     fn invalid_values_are_rejected() {
         for text in [
+            "form=tower",
+            "cpu_w=0",
             "psu=diamond",
             "psu=gold", // no capacity
             "psu_w=0",

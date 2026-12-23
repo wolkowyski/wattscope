@@ -51,6 +51,12 @@ Percentiles 10 y 90 de cada certificación, en porcentaje. Son los que usa el pr
 | Módulo de RAM | 0,7 W a 3 W por cada 8 GB, con tope de 5 W | En la PC de prueba, dos DDR5 usan 0,8 y 1,1 W en reposo. [Crucial](https://eu.crucial.com/eur/en/how-much-power-does-memory-use) recomienda calcular 3 W cada 8 GB y 5 W por módulo |
 | GPU que no es NVIDIA | ±10 % | Contra una NVIDIA, el porcentaje de Windows quedó dentro del 5 % |
 
+| Resto de una notebook, sin aprender | 2–12 W la placa, el wifi y los ventiladores, más 1–8 W la pantalla | Notebookcheck da [unos 6 W o menos](https://www.notebookcheck.net/Dell-XPS-15-7590-OLED-Power-Consumption-Measurements-White-Can-Be-Almost-Two-Times-More-Demanding-Than-Other-Colors.430835.0.html) entre el brillo mínimo y el máximo de una pantalla IPS, y hasta 19 W en una OLED toda en blanco; el resto es un criterio propio. Dura hasta que la batería enseña el real |
+| Resto de una mini PC | 1–8 W + 5–15 % de la CPU | En una [Beelink SER8](https://www.servethehome.com/beelink-ser8-review-amd-ryzen-7-8845hs-powered-mini-pc/3/), 3,5 a 4,7 W del procesador fueron 7 a 10 W en el enchufe |
+| Resto de una todo en uno | 4–16 W + 5–15 % de la CPU, más 5–25 W la pantalla | La pantalla de una [Dell XPS One 27](https://www.tomshardware.com/reviews/xps-one-27-touchscreen-all-in-one,3460-16.html) midió 16 W entre apagada y al máximo; una de 24" declara 14,6 W entera en reposo a [ENERGY STAR](https://www.energystar.gov/productfinder/product/certified-computers/details/4515173) |
+| Cargador o fuente externa | Pierde del 6 al 18 % de lo que entrega, más hasta 1 W | La ley de Estados Unidos les pide [85 % desde 2008](https://www.law.cornell.edu/cfr/text/10/430.32), y el nivel VI, [88 % entre 49 y 250 W](https://www.digikey.com/en/articles/adapting-external-power-supplies-to-new-level-vi-specifications). El 94 % de las mejores es un criterio propio |
+| CPU sin medidor | TDP × (0,06 + 0,64 × uso) a TDP × (0,5 + 1,1 × √uso) | El medio sigue la [curva de Teads](https://if.greensoftware.foundation/pipelines/cpu-to-carbon): 32 % del TDP con un décimo del trabajo, 75 % con la mitad y 102 % a fondo. El margen es propio, y cubre lo medido en el Ryzen 5 7600 (65 W): 36 W casi en reposo y 101,7 W a fondo |
+| TDP por el nombre | Por sus últimas letras: `U` 15–28 W, `H` 35–54, `HX` 45–55, `K` 84–150, sin letra 51–120… | Los que declaran Intel y AMD para esas series. Un Xeon, un EPYC o un Threadripper no se estima: van de 35 a 400 W con el mismo formato de nombre |
 | Ventilador con su etiqueta | La mitad a la totalidad de amperes × 12 V × (RPM ÷ RPM máximas)³, más hasta 0,5 W | Seasonic declara para un mismo modelo [0,10 A de uso y 0,18 A como máximo](https://ko.seasonic.com/pub/media/pdf/consumer/datasheet/MagFlow-ARGB.pdf): por eso el mínimo es la mitad |
 | Color de las luces | Blanco, todo; un color, la suma de sus tres canales; todos los colores, la mitad | Cada LED son tres, y su brillo es proporcional al tiempo que está prendido |
 | Monitor | De la mitad de su consumo normal a su máximo; sin máximo, 1,4 veces lo normal | BenQ declara 25 W y 35 W para el [GW2790T](https://www.benq.com/en-us/monitor/home/gw2790t/spec.html), 25 y 33 para el [GW2790P](https://www.benq.com/en-us/monitor/home/gw2790p/spec.html) y 20 y 25 para el [GW2791](https://www.benq.eu/en-eu/monitor/home/gw2791/spec.html), y menos de 0,5 W dormidos los tres. La mitad como mínimo es un criterio propio: ninguno lo declara |
@@ -159,6 +165,15 @@ Las lecturas no son simultáneas. Sirve como respaldo para placas sin librería 
 - `Energy` está en picowatt-hora y `Time` en milisegundos: 10 063 479 167 pWh en 1008 ms equivalen a 35,9 W, lo mismo que informa `Power`.
 - `Power` ya es la energía consumida entre dos lecturas dividida por el tiempo, así que no se pierden picos.
 - En el Ryzen 5 7600 aparecen el paquete y los 6 núcleos; no hay canal de RAM.
+
+### Informes de otros equipos
+
+**AORUS 17X (i9-13980HX, RTX 4080 Laptop, Windows 11 build 26300), 23-12-2026, versión 0.10.0.** Enchufada y trabajando:
+
+- Energy Meter responde en Intel: 61 W del paquete, sin canales por núcleo. Da también los núcleos juntos (PP0) y los gráficos integrados (PP1), y el canal de la memoria, que está siempre en cero. La página lo mostraba como «0 W, medido»: era un error.
+- NVML responde: 81 W, y 87 W por su contador de energía.
+- El porcentaje de Windows no trae dato para esa placa, y la batería no informa nada mientras está llena.
+- HWiNFO figuraba sin datos aunque estaba abierto. El informe no decía por qué: ahora distingue si está cerrado, si no hay memoria compartida o si la apagó. wattscope lo busca en cada lectura, así que no hacía falta reiniciarlo.
 
 ### Contador de energía de NVML
 
@@ -295,8 +310,9 @@ Del código GPL no se copia nada: se estudian el enfoque y los resultados, y se 
 | # | Qué falta comprobar | Cómo |
 |---|---|---|
 | 1 | Volver de suspensión | El código descarta los intervalos largos; falta probarlo en vivo |
-| 2 | Otras PCs: Intel, Ryzen anteriores, notebooks, Windows 10 y Windows en otro idioma | Informe técnico de cada equipo |
-| 3 | Notebooks: si leer NVML mantiene despierta la GPU dedicada | Comparar la batería con y sin wattscope |
+| 2 | Otras PCs: Ryzen anteriores, más Intel, Windows 10 y Windows en otro idioma | Informe técnico de cada equipo |
+| 3 | Notebooks: que la GPU dedicada se apague con wattscope abierto | En el informe, el estado de la placa antes y después de preguntarle; y la batería con y sin wattscope |
+| 14 | Los rangos de notebooks, mini PC y todo en uno, y el de una CPU sin medidor | Un medidor de enchufe en esos equipos |
 | 4 | GPU AMD (ADL) e Intel | Requiere ese hardware: hasta ahora solo se probó qué pasa cuando no está |
 | 12 | La batería de una notebook | Requiere ese hardware: el dibujo se probó con una lectura inventada |
 | 13 | El consumo de un monitor contra un medidor | Medidor de enchufe, con brillo mínimo y máximo |

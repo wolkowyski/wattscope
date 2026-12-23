@@ -37,6 +37,9 @@ const nf0 = number(0), nf1 = number(1), nf2 = number(2), nf3 = number(3);
 const $ = (id) => document.getElementById(id);
 const fmtW = (v) => v == null ? "—" : `${nf1.format(v)} W`;
 const clock = (ms) => new Date(ms).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** What the PC uses, measured or in the middle of its estimate if nothing measures it. Blank if nothing is known. */
+const wattsNow = (s) => s?.measured > 0 ? `${nf0.format(s.measured)} W` : s?.guess ? `≈ ${nf0.format(s.guess)} W` : "";
+const half = ([lo, hi]) => (lo + hi) / 2;
 /** "0,8 a 6,0 W": decimals only where they mean something. */
 function fmtRange([lo, hi], unit = "W") {
   const f = hi < 10 ? nf1 : nf0, from = f.format(lo), to = f.format(hi);
@@ -57,6 +60,9 @@ function setText(node, text) {
 
 /** A line drawing of the ones at the top of the page. */
 const icon = (name) => svg("svg", { class: "icon", "aria-hidden": "true" }, svg("use", { href: `#i-${name}` }));
+
+/** What to look at when HWiNFO is open and its data does not come. */
+const HWINFO_SILENT = L("HWiNFO está abierto, pero no comparte sus datos. Fijate que su ventana de sensores siga abierta y que «Shared Memory Support» esté tildado en su configuración. Si ya lo estaba, destildalo, tocá OK y volvé a tildarlo: la versión gratuita lo apaga a las 12 horas. wattscope no se reinicia: lo encuentra solo.", "HWiNFO is open but it does not share its data. Check that its sensors window is still open and that “Shared Memory Support” is ticked in its settings. If it already was, untick it, press OK and tick it again: the free version turns it off after 12 hours. wattscope does not have to restart: it finds it by itself.");
 
 let meta = null;
 let samples = [];

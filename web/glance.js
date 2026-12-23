@@ -15,7 +15,7 @@ function glance(show = Object.keys(SHOWN)) {
   const node = el("div", { className: "glance" }, el("div", { className: "g-main" }, el("p", { className: "g-watts" }, total, el("span", {}, "W")), ...(has("outlet") ? [outlet] : []), ...(has("today") ? [today] : [])),
     el("ul", { className: "g-parts" }, ...list.map((part) => part.node)), el("div", { className: "slot", ariaHidden: "true" }, wheel), trace);
   return { node, wheel, update(s) {
-    setText(total, s.measured > 0 ? nf0.format(s.measured) : "—");
+    setText(total, wattsNow(s).replace(" W", "") || "—");
     setText(outlet, s.plug == null && s.outlet ? `≈ ${fmtRange(s.outlet)} ${L("en el enchufe", "at the outlet")}` : s.plug != null ? L("medidos en el enchufe", "measured at the outlet") : "");
     if (hoursState !== "loading" && money) {
       const [energy, cost] = amountOf(used(dayStart(0)));
@@ -36,8 +36,8 @@ function glance(show = Object.keys(SHOWN)) {
       bar.style.transform = `scaleX(${Math.min((value ?? 0) / top, 1).toFixed(3)})`;
     }
     if (!trace.clientWidth) return; // only the big one has it
-    const highest = Math.max(100, ...samples.map((one) => one.measured)) * 1.1;
-    line.setAttribute("d", samples.map((one, i) => `${i ? "L" : "M"}${(LIVE_S - (s.t - one.t) / 1000).toFixed(1)} ${(100 - one.measured / highest * 100).toFixed(1)}`).join(""));
+    const highest = Math.max(100, ...samples.map((one) => one.measured || one.guess)) * 1.1;
+    line.setAttribute("d", samples.map((one, i) => `${i ? "L" : "M"}${(LIVE_S - (s.t - one.t) / 1000).toFixed(1)} ${(100 - (one.measured || one.guess) / highest * 100).toFixed(1)}`).join(""));
   } };
 }
 function putGlance(box, one) {

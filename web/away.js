@@ -55,7 +55,7 @@ function blankFigures() {
 function goAway(why, at) {
   if (gone && (gone.why !== "silent" || why === "silent")) return renderAway(); // the first reason is the good one
   const last = samples.at(-1), first = !gone;
-  gone = { why, at: at ?? last?.t ?? gone?.at, watts: last?.measured ?? gone?.watts };
+  gone = { why, at: at ?? last?.t ?? gone?.at, watts: last ? last.measured || last.guess : gone?.watts };
   renderAway();
   if (!first) return;
   if (last) for (const each of glances) each.update(last);

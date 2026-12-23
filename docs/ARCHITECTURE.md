@@ -44,6 +44,8 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `plug` | Enchufes Shelly y Tasmota por HTTP |
 | `inventory` | Qué componentes tiene la PC, y qué monitores |
 | `estimate` | Rangos para lo que no tiene sensor |
+| `learned` | Cuánto usan la pantalla y la placa de una notebook, aprendido mientras anduvo a batería |
+| `nap` | Cuándo dejar en paz a la placa de video de una notebook para que se pueda apagar |
 | `psu` | Lista de fuentes de alimentación y lo que pierden |
 | `detail` | Uso, frecuencias y temperaturas; solo se lee con la página abierta |
 | `config`, `history` | La configuración y el historial, en disco |
@@ -85,23 +87,26 @@ Cada componente usa la primera fuente disponible:
 
 | Componente | 1.ª | 2.ª | Si no hay sensor |
 |---|---|---|---|
-| CPU | Energy Meter de Windows | HWiNFO | «Sin sensor» |
+| CPU | Energy Meter de Windows | HWiNFO | Cuánto trabaja × el TDP que carga el usuario, o el habitual para un nombre como el suyo |
+| Gráficos integrados | Canal PP1 de Energy Meter, en Intel | — | Solo su uso: sus watts ya están en los de la CPU |
 | GPU NVIDIA | NVML, del driver (potencia y contador de energía) | — | «Sin sensor» |
 | GPU AMD | ADL, del driver: la placa entera | ADL, solo el chip: +10 a +30 % | Como otra GPU |
 | Otra GPU | — | — | % de su límite según Windows × límite que carga el usuario, ±10 % |
 | RAM | HWiNFO (DDR5) | Canal DRAM de Energy Meter | Por tipo y tamaño de cada módulo |
 | Discos | — | — | Entre lo que declara para dormir y para trabajar, según su actividad |
 | Ventiladores | — | — | Cubo de la velocidad que informa HWiNFO × cuántos hay en cada conector, más las luces según su color y la bomba; con su etiqueta, menos margen; sin datos, 1 a 6 ventiladores |
-| Placa madre | — | — | Mediciones publicadas + 5 a 15 % del consumo de la CPU |
+| Placa madre | — | — | Mediciones publicadas del tipo de PC, con su pantalla si es parte de ella, + 5 a 15 % del consumo de la CPU |
 | Monitor | — | — | Los watts de su ficha, de la mitad al máximo; dormido, menos de 0,5 W |
-| Notebook desenchufada | Lo que entrega la batería, según Windows | — | Sin total |
+| Notebook desenchufada | Lo que entrega la batería, según Windows | — | Como enchufada |
 | Total en el enchufe | Shelly o Tasmota | — | Suma de todo + pérdidas de la fuente + monitor |
 
-La CPU y la GPU no se estiman sin datos de la propia PC: usan demasiado, y un error ahí taparía a todo lo demás. Si falta una de las dos, tampoco hay total.
+La CPU y la GPU usan demasiado como para adivinarlas: un error ahí taparía a todo lo demás. La GPU se estima solo con el porcentaje que informa y su límite. La CPU, solo si su nombre dice de qué clase es (`U`, `HX`, `K`…) o si se carga su TDP, y con un margen ancho: a igual uso, dos procesadores del mismo TDP pueden gastar el doble uno que el otro. Si falta una de las dos, tampoco hay total.
+
+Un canal de Energy Meter que nunca contó nada es una parte sin medidor, y no una que gasta cero: muchos Intel tienen el de la memoria y no lo usan.
 
 La otra GPU se estima solo si hay exactamente una placa así, porque el usuario carga un único límite.
 
-HWiNFO se busca en cada lectura, así que se lo puede abrir o cerrar en cualquier momento. Si está abierto pero no comparte los datos, la página lo dice, y avisa si se corta mientras se está usando.
+HWiNFO se busca en cada lectura, así que se lo puede abrir o cerrar en cualquier momento sin reiniciar wattscope. Si está abierto pero no comparte los datos, la página lo dice con lo que hay que revisar, y avisa si se corta mientras se está usando.
 
 El uso, las frecuencias y las temperaturas se leen únicamente mientras hay una página abierta. Las dan los contadores de Windows y los drivers, para cualquier marca. La temperatura del procesador es la excepción: el sensor genérico que ofrece Windows no es el del procesador (en la PC de desarrollo marca 17 °C fijos), así que se muestra solo con HWiNFO.
 
@@ -111,11 +116,16 @@ El uso, las frecuencias y las temperaturas se leen únicamente mientras hay una 
 - **Sirve para cualquier marca.** No se pregunta el modelo de los ventiladores ni de la placa madre: el rango cubre los modelos comunes. Sí se puede cargar cuántos hay, porque la placa solo ve conectores: en la PC de desarrollo, HWiNFO muestra 4 y los ventiladores son 14.
 - **Con enchufe inteligente** el total es una medición. La diferencia con los sensores muestra cuánto usan en conjunto las partes sin sensor.
 - **Pérdida de la fuente:** hay tres niveles de precisión: el modelo exacto (lista de 80 PLUS o ficha del fabricante), la certificación (lo que hace el 80 % de las fuentes de esa categoría) o ninguna. Se interpolan las pérdidas en watts y no la eficiencia, porque crecen casi en línea recta.
-- **Notebooks:** enchufadas no hay total, porque la pantalla usa una parte grande y no hay datos para estimarla. Desenchufadas, la batería informa los watts que entrega, y eso es todo lo que usan. Se cuenta como medido, y del enchufe no sale nada.
+- **Qué tipo de PC es** lo dice el chasis que declara el firmware: de escritorio, mini, todo en uno o notebook. Si lo deja en blanco, como en las más baratas, decide lo que tiene: una pantalla propia y una batería. Cada tipo tiene sus rangos, su dibujo y su forma de alimentarse, y se puede corregir a mano.
+- **Notebooks:** desenchufadas, la batería informa los watts que entrega, y eso es todo lo que usan. Se cuenta como medido, y del enchufe no sale nada. Mientras tanto se anota, minuto a minuto, lo que no explican las partes con medidor: la pantalla, la placa, el wifi y los ventiladores. Con diez minutos alcanza para estimar el total cuando está enchufada. El rango deja afuera el décimo más bajo y el más alto, y los minutos viejos pesan cada vez menos. Hasta entonces se usa un rango que sirve para cualquiera.
+- **La carga de la batería** se muestra aparte y no suma al historial: esa energía se cuenta cuando se usa, y contarla dos veces la duplicaría.
+- **La placa de video de una notebook** se apaga sola cuando nadie la usa, y preguntarle los watts cada segundo no la dejaría. A los 20 segundos sin trabajo se la deja en paz, y se le vuelve a preguntar cada dos minutos y medio. Si está apagada se sabe por Windows (`DEVPKEY_Device_PowerData`), que no la despierta.
+- **Los ventiladores chicos** de las notebooks y las mini PC no se estiman por su velocidad: giran a 5000 RPM con aspas de pocos centímetros, y la cuenta de los de gabinete daría decenas de watts. Van con la placa.
 - **El monitor cuelga del enchufe y no de la fuente:** por eso no entra en su pérdida ni en su carga. Con enchufe inteligente no se suma, porque ya se mide lo que esté conectado ahí.
 - **Las luces** gastan según su color: cada LED tiene tres, y una que recorre todos los colores tiene en promedio la mitad prendida.
 - **Cuánto hay en cada módulo de RAM** se sabe en dos casos. Si la BIOS separa la memoria en nodos NUMA, Windows informa cada uno, y se lo reconoce por su tamaño. Y si los módulos son iguales y están en varios canales, el procesador reparte los datos en pedacitos entre todos, así que están igual de llenos. En los demás se muestra solo el total.
 - **Cada núcleo** se llena según su uso, el promedio de sus hilos, así todos juntos dan el uso del procesador. Hasta la 0.8 se comparaba con el que más gastaba, y los seis parecían llenos.
+- **Núcleos rápidos y eficientes:** Windows dice de qué clase es cada uno y cuáles son sus hilos (`GetLogicalProcessorInformationEx`). Con más de una clase se los llama P, E y LP-E, como hace Intel.
 - **Sin doble conteo:** la GPU integrada ya está dentro del paquete de la CPU. En los AMD de varios chips, los contadores repetidos se cuentan una vez.
 
 ### 4.3 Energía e historial
@@ -275,10 +285,12 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D27 | Demo con respuestas inventadas del lado de la página | Es la misma página que el programa, así que no hay otra que mantener | Un servidor en internet; una grabación en video |
 | D28 | El logo de HWiNFO se lee del ejecutable que haya en la PC, cargado solo como datos | Es de su autor y su licencia no autoriza a repartirlo | Incluirlo en el programa; pedirlo a su sitio, que avisaría que alguien abrió la página |
 | D29 | Desde otro equipo, la página no llama sola a una PC suspendida | Windows puede despertarse con un pedido de conexión, según cómo esté configurada la placa de red | Reintentar igual, y arriesgarse a prender la PC de madrugada |
+| D30 | Aprender el resto de la notebook de su propia batería | Es una medición de ese equipo, sin preguntar nada. Un rango para todas va de 3 a 20 W | Una lista de modelos (no hay una con esos datos); pedir los watts de la pantalla, que casi nadie sabe |
+| D31 | Estimar la CPU sin medidor por su uso y su TDP | Sin eso, una PC vieja o con Windows 10 no tenía total. El margen queda a la vista | Pedir HWiNFO y no mostrar nada; un único número por TDP |
 
 ## 6. Próximos pasos posibles
 
-1. Probar en una placa AMD, en una notebook y con Intel, e investigar cómo se miden las placas Intel.
+1. Probar en una placa AMD, y comparar los rangos de notebooks, mini PC y todo en uno con equipos reales.
 2. El ejecutable firmado, y publicarlo en winget.
 3. Que vaya cifrado de punta a punta también en casa, y avisos en el celular con la página cerrada.
 4. Una aplicación propia, sin depender del navegador que haya.

@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::config::{self, Config};
 use crate::history::{self, History};
+use crate::learned;
 use crate::programs::{self, Programs};
 use crate::say;
 use crate::session;
@@ -88,7 +89,10 @@ pub fn restore(dir: &Path, text: &str) -> Result<Config, String> {
 
 /// Deletes what was measured, and what a backup had replaced. The settings stay.
 pub fn forget(dir: &Path) -> Result<(), String> {
-    MEASURED.iter().try_for_each(|(name, _)| delete(dir, name))
+    let names = MEASURED.iter().map(|(name, _)| *name);
+    names
+        .chain([learned::FILE])
+        .try_for_each(|name| delete(dir, name))
 }
 
 /// Deletes one of the files, and the one that a backup had replaced.

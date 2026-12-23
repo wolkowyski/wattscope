@@ -145,14 +145,25 @@ const Pc3d = (() => {
   const placeIn = (box, place) => CASES[box].walls[place] ? place : place === "front" ? "side" : place === "side" ? "front" : place;
 
   /**
-   * `pc`: `{ portable, box, board, water, radiator, white, ram: [slot], gpus: [name], cards: [{ fans, thick }], glow, upright, disks: [kind], psu, cores, fans: [{ place, count, lit, unknown, flow, colour }], strips, open }`.
+   * `pc`: `{ form, box, board, water, radiator, white, ram: [slot], gpus: [name], cards: [{ fans, thick }], glow, upright, disks: [kind], psu, cores: [slow], fans: [{ place, count, lit, unknown, flow, colour }], strips, open }`.
+   * `form`: `desktop`, `mini`, `aio` or `laptop`. Only the first one is built by the user. `cores`: whether each one is of the efficient kind.
    * `cards`: how many fans each video card has, from 1 to 3, and the slots it takes, from 2 to 4. `glow`: its lights, `off`, `fans` or only along its edge.
    * `upright`: it shows its fans behind the glass.
    * `open` leaves room for the fans that could still be added.
    * Returns the pieces, the free places, how many fans fit in each wall and whether the video card could be upright.
    */
   function layout(pc) {
-    return pc.portable ? laptop(pc) : tower(pc);
+    return { laptop, mini: smallPc, aio: allInOne }[pc.form]?.(pc) ?? tower(pc);
+  }
+  /** Where each core goes on a chip of `w` by `h`, as `[x, y, w, h]`: four of the efficient ones take the place of a fast one. */
+  function tiles(cores, w, h) {
+    const mixed = cores.includes(true) && cores.includes(false), fast = mixed ? cores.filter((slow) => !slow).length : cores.length, cells = fast + Math.ceil((cores.length - fast) / 4);
+    const columns = Math.ceil(Math.sqrt(cells * w / h)) || 1, lines = Math.ceil(cells / columns) || 1, cw = w / columns, ch = h / lines;
+    let big = 0, small = 0;
+    return cores.map((slow) => {
+      const quarter = mixed && slow, cell = quarter ? fast + (small >> 2) : big++, corner = quarter ? small++ % 4 : 0, size = quarter ? 0.5 : 1;
+      return [(cell % columns + (corner & 1) / 2) * cw, (Math.floor(cell / columns) + (corner >> 1) / 2) * ch, cw * size * 0.86, ch * size * 0.86];
+    });
   }
 
   function tower(pc) {
@@ -175,10 +186,7 @@ const Pc3d = (() => {
     // The processor itself: only seen when its cooler comes off.
     const lifted = [0, 14, 95];
     put("cpu", new Solid().look("#b9bdbe", 0.9).box(cx - 22, cy - 22, 13, 44, 44, 4, 1.6), lifted, { die: true });
-    const columns = Math.ceil(Math.sqrt(pc.cores)) || 1, lines = Math.ceil(pc.cores / columns) || 1, cw = 38 / columns, ch = 38 / lines;
-    for (let i = 0; i < pc.cores; i++) {
-      put("cpu", new Solid().look("#8c9092", 0.6).box(cx - 19 + (i % columns) * cw, cy + 19 - (Math.floor(i / columns) + 1) * ch, 17, cw * 0.86, ch * 0.86, 0.8, 0.2), lifted, { core: i });
-    }
+    tiles(pc.cores, 38, 38).forEach(([x, y, w, h], i) => put("cpu", new Solid().look("#8c9092", 0.6).box(cx - 19 + x, cy + 19 - y - h, 17, w, h, 0.8, 0.2), lifted, { core: i }));
 
     pc.ram.slice(0, small ? 2 : 4).forEach((slot, i) => {
       const n = small ? i : slot, s = new Solid(14 + (small ? 140 : 158) + n * 9.4 - 0.6, top - 152, 14).look("#2c3134", 0.72).box(0, 0, 0, 7.2, 133, 33, 1.4);
@@ -554,6 +562,39 @@ const Pc3d = (() => {
     put("cpu", hoses, undefined, { fades: true });
   }
 
+  /**
+   * What the small ones have on their motherboard, lying down. `at` says where: the corner of each
+   * thing, `[x, z]`, the middle of a fan, and from where to where the pipes go.
+   */
+  function insides(put, pc, at) {
+    const rise = (mm) => [0, mm, 0], [bx, bz, bw, bd] = at.board;
+    const m = new Solid().look("#15191b", 0.5).box(bx, 4, bz, bw, 1.6, bd, 0.3);
+    m.look("#0d0f11", 0.4); for (const [x, z, w, d] of at.chips) m.box(x, 5.6, z, w, 1.6, d, 0.3);
+    m.look("#22292b", 0.7); for (let k = 0; k < 7; k++) m.box(at.cpu[0] - 22, 5.5, at.cpu[1] + 58 + k * 3, bw * 0.45, 0.3, 0.9, 0);
+    m.look("#8a7a55", 0.8); for (let k = 0; k < at.caps[2]; k++) m.round([at.caps[0] + k * 12, 5.6, at.caps[1]], 1, 2.4, 3, 0, 12);
+    put("board", m, undefined, { pin: at.boardPin });
+    const chip = (key, [x, z], w, d, more) => put(key, new Solid().look("#24282a", 0.5).box(x, 6, z, w, 2, d, 0.4).look("#b9bdbe", 0.9).box(x + 6, 8, z + 6, w - 12, 1.4, d - 12, 0.4), rise(70), more), [cx, cz] = at.cpu;
+    chip("cpu", at.cpu, 42, 34, { pin: [cx + 12, 9.6, cz + 18], die: true });
+    tiles(pc.cores, 28, 20).forEach(([x, z, w, d], i) => put("cpu", new Solid().look("#8c9092", 0.6).box(cx + 7 + x, 9.4, cz + 7 + z, w, 0.8, d, 0.1), rise(70), { core: i }));
+    pc.gpus.slice(0, 1).forEach((_, i) => chip(`gpu${i}`, at.gpu, 42, 42, { i, pin: [at.gpu[0] + 22, 9.6, at.gpu[1] + 20] }));
+    const pipes = new Solid().look("#b98a62", 0.95), [[x, z], [X, Z]] = at.pipes, bend = Math.min((X - x) / 6, 28);
+    for (const k of [0, 9]) pipes.hose([x, 13.5, z + k], [x + bend, 13.5, z + 16 + k], [X - bend, 13.5, Z + 16 + k], [X, 13.5, Z + k], 2.6, 10, 26);
+    put(null, pipes, rise(105));
+    at.fans.forEach(([fx, fz], i) => {
+      const s = new Solid().look("#1f2326", 0.5).round([fx, 5.6, fz], 1, 37, 10, 33.5, 48), g = pc.fans[i] ?? pc.fans[0], own = pc.fans[i] ? i : 0;
+      put("fans", s, rise(125), { i: own, unknown: !g, pin: [fx + (i ? 20 : -20), 15.6, fz - 22] });
+      put("fans", null, rise(125), { i: own, unknown: !g, mesh: "blades", spins: true, bounds: [], base: basis([0.6, 0, 0], [0, 0, -0.6], [0, 0.42, 0], [fx, 10, fz]) });
+    });
+    pc.ram.slice(0, 2).forEach((_, i) => {
+      const s = new Solid(at.ram[i][0], 6, at.ram[i][1]).look("#1d3a33", 0.4).box(0, 0, 0, 68, 1.2, 30, 0.2).look("#0d0f11", 0.45);
+      for (let k = 0; k < 4; k++) s.box(5 + k * 15.6, 1.2, 7, 11, 1.4, 15, 0.3);
+      put("ram", s.look("#b8964a", 0.8).box(2, 0, 30, 64, 1.2, 2, 0.1), rise(48), { i });
+    });
+    pc.disks.map((kind, i) => [kind, i]).filter(([kind]) => kind !== "USB").slice(0, 2).forEach(([, i], k) => put("disks", new Solid(at.disks[k][0], 6, at.disks[k][1]).look("#1d3a33", 0.4).box(0, 0, 0, 80, 1.2, 22, 0.2).look("#0d0f11", 0.45).box(8, 1.2, 3, 13, 1.6, 16, 0.4).box(25, 1.2, 3, 19, 1.6, 16, 0.4).box(50, 1.2, 3, 19, 1.6, 16, 0.4), rise(48), { i }));
+  }
+  /** The external supply of the ones that have it, with its cable. */
+  const brickOf = (x, z, end) => new Solid().look("#1f2326", 0.45).box(x, 0, z, 55, 28, 125, 5).look("#101214", 0.4).hose([x + 28, 14, z], [x + 28, 14, z - 60], [end[0] + 39, end[1], end[2] - 10], end, 2.4, 10, 30);
+
   /** Lying open on the table, seen through its keyboard. */
   function laptop(pc) {
     const pieces = [], put = (key, solid, away = [0, 0, 0], more = {}) => pieces.push({ key, solid, away, base: STILL, ...more }), rise = (mm) => [0, mm, 0];
@@ -567,36 +608,70 @@ const Pc3d = (() => {
     for (let r = 0; r < 5; r++) for (let k = 0; k < 14; k++) deck.box(30 + k * 21.6, 19, 30 + r * 20, 18.6, 1.2, 17, 0.4);
     deck.box(120, 19, 156, 120, 0.6, 74, 0.4);
     put(null, deck, rise(150), { glass: true });
-
-    const m = new Solid().look("#15191b", 0.5).box(16, 4, 14, 328, 1.6, 112, 0.3);
-    m.look("#0d0f11", 0.4); for (const [x, z, w, d] of [[100, 24, 10, 10], [172, 60, 12, 12], [172, 80, 8, 8], [254, 80, 12, 8], [108, 74, 20, 6]]) m.box(x, 5.6, z, w, 1.6, d, 0.3);
-    m.look("#22292b", 0.7); for (let k = 0; k < 7; k++) m.box(96, 5.5, 92 + k * 3, 150, 0.3, 0.9, 0);
-    m.look("#8a7a55", 0.8); for (let k = 0; k < 12; k++) m.round([110 + k * 12, 5.6, 78], 1, 2.4, 3, 0, 12);
-    put("board", m, undefined, { pin: [250, 6, 112] });
-    const chip = (key, x, z, w, d, more) => put(key, new Solid().look("#24282a", 0.5).box(x, 6, z, w, 2, d, 0.4).look("#b9bdbe", 0.9).box(x + 6, 8, z + 6, w - 12, 1.4, d - 12, 0.4), rise(70), more);
-    chip("cpu", 118, 34, 42, 34, { pin: [130, 9.6, 52], die: true });
-    const columns = Math.ceil(Math.sqrt(pc.cores * 30 / 22)) || 1, lines = Math.ceil(pc.cores / columns) || 1;
-    for (let i = 0; i < pc.cores; i++) put("cpu", new Solid().look("#8c9092", 0.6).box(125 + (i % columns) * 28 / columns, 9.4, 41 + Math.floor(i / columns) * 20 / lines, 24 / columns, 0.8, 17 / lines, 0.1), rise(70), { core: i });
-    pc.gpus.slice(0, 1).forEach((_, i) => chip(`gpu${i}`, 204, 32, 42, 42, { i, pin: [226, 9.6, 52] }));
-    const pipes = new Solid().look("#b98a62", 0.95);
-    for (const z of [0, 9]) pipes.hose([92, 13.5, 30 + z], [120, 13.5, 46 + z], [230, 13.5, 46 + z], [268, 13.5, 30 + z], 2.6, 10, 26);
-    put(null, pipes, rise(105));
-    [54, 306].forEach((x, i) => {
-      const s = new Solid().look("#1f2326", 0.5).round([x, 5.6, 56], 1, 37, 10, 33.5, 48), g = pc.fans[i];
-      put("fans", s, rise(125), { i, unknown: !g, pin: [x + (i ? 20 : -20), 15.6, 34] });
-      put("fans", null, rise(125), { i, unknown: !g, mesh: "blades", spins: true, bounds: [], base: basis([0.6, 0, 0], [0, 0, -0.6], [0, 0.42, 0], [x, 10, 56]) });
+    insides(put, pc, {
+      board: [16, 14, 328, 112], chips: [[100, 24, 10, 10], [172, 60, 12, 12], [250, 62, 8, 8]], caps: [110, 78, 12], boardPin: [250, 6, 112], cpu: [118, 34], gpu: [204, 32],
+      pipes: [[96, 30], [264, 30]], fans: [[54, 56], [306, 56]], ram: [[108, 86], [184, 86]], disks: [[262, 102], [20, 102]],
     });
-    pc.ram.slice(0, 2).forEach((_, i) => {
-      const s = new Solid(108 + i * 76, 6, 86).look("#1d3a33", 0.4).box(0, 0, 0, 68, 1.2, 30, 0.2).look("#0d0f11", 0.45);
-      for (let k = 0; k < 4; k++) s.box(5 + k * 15.6, 1.2, 7, 11, 1.4, 15, 0.3);
-      put("ram", s.look("#b8964a", 0.8).box(2, 0, 30, 64, 1.2, 2, 0.1), rise(48), { i });
-    });
-    pc.disks.map((kind, i) => [kind, i]).filter(([kind]) => kind !== "USB").slice(0, 2).forEach(([, i], k) => put("disks", new Solid(k ? 20 : 262, 6, 102).look("#1d3a33", 0.4).box(0, 0, 0, 80, 1.2, 22, 0.2).look("#0d0f11", 0.45).box(8, 1.2, 3, 13, 1.6, 16, 0.4).box(25, 1.2, 3, 19, 1.6, 16, 0.4).box(50, 1.2, 3, 19, 1.6, 16, 0.4), rise(48), { i }));
     const battery = new Solid().look("#1b1e20", 0.4); for (let k = 0; k < 4; k++) battery.box(40 + k * 70.5, 4, 142, 68.5, 8, 94, 2.5);
     put("battery", battery, rise(30));
-    const brick = new Solid().look("#1f2326", 0.45).box(412, 0, 70, 55, 28, 125, 5).look("#101214", 0.4).hose([440, 14, 70], [440, 14, 10], [400, 8, 14], [361, 9, 24], 2.4, 10, 30);
-    put("psu", brick, [40, 0, 0], { pin: [440, 28, 150] });
+    put("psu", brickOf(412, 70, [363.4, 9, 24]), [40, 0, 0], { pin: [440, 28, 150] });
     return { pieces, free: [], room: {}, missing: 0, lamps: [], box: [[0, 0, -70], [470, 235, 250]], floor: 0, home: [0.35, 0.72], middle: [225, 60, 120], sides: [["fans", "cpu", "ram", "board"], ["gpu", "disks", "psu"]] };
+  }
+
+  /** A box that fits in a hand, with its cover off and its supply beside it. */
+  function smallPc(pc) {
+    const pieces = [], put = (key, solid, away = [0, 0, 0], more = {}) => pieces.push({ key, solid, away, base: STILL, ...more }), W = 214, D = 206, H = 52, skin = pc.white ? WHITE : DARK;
+    const shell = new Solid().look(skin, 0.45).box(0, 0, 0, W, 3, D, 2);
+    for (const b of [[0, 3, 0, 4, H, D], [W - 4, 3, 0, 4, H, D], [4, 3, 0, W - 8, H, 4], [4, 3, D - 4, W - 8, H, 4]]) shell.box(...b, 1.4);
+    // What it offers at the front, and the feet.
+    shell.look("#0c0e10", 0.5); for (const [x, w] of [[34, 16], [60, 16], [88, 10]]) shell.box(x, 22, D, w, 7, 0.8, 0.3);
+    shell.look(INK, 0.3, 0.55).round([W - 32, 26, D], 2, 7, 1, 4.6, 28);
+    shell.look("#101214", 0.2); for (const x of [14, W - 34]) for (const z of [14, D - 34]) shell.box(x, -4, z, 20, 4, 20, 2);
+    put(null, shell, undefined, { shell: true });
+    const cover = new Solid().look("#a9b1b4", 1).box(0, H + 3, 0, W, 3, D, 1.4);
+    for (let k = 0; k < 14; k++) cover.box(28 + k * 11.6, H + 6, 24, 5, 0.6, 76, 0.2);
+    put(null, cover, [0, 170, 0], { glass: true });
+    insides(put, pc, {
+      board: [10, 10, 194, 184], chips: [[176, 88, 12, 12], [188, 34, 9, 9], [104, 20, 8, 8]], caps: [174, 110, 3], boardPin: [192, 6, 140], cpu: [124, 32], gpu: [124, 74],
+      pipes: [[98, 22], [186, 22]], fans: [[56, 58]], ram: [[20, 120], [98, 120]], disks: [[20, 162], [108, 162]],
+    });
+    put("psu", brickOf(282, 40, [W + 3.4, 16, 30]), [40, 0, 0], { pin: [310, 28, 120] });
+    return { pieces, free: [], room: {}, missing: 0, lamps: [], box: [[0, -4, 0], [338, 58, D]], floor: -4, home: [0.32, 0.86], middle: [168, 20, 100], sides: [["fans", "cpu", "disks", "ram"], ["gpu", "board", "psu"]] };
+  }
+
+  /** Seen from its back, without the cover: that is where the PC is, behind its screen. */
+  function allInOne(pc) {
+    const pieces = [], put = (key, solid, away = [0, 0, 0], more = {}) => pieces.push({ key, solid, away, base: STILL, ...more }), W = 540, D = 326, skin = pc.white ? WHITE : DARK;
+    const shell = new Solid().look(skin, 0.45).box(0, 0, 0, W, 3, D, 2).look("#0b0d0f", 0.95).box(6, -5, 6, W - 12, 5, D - 12, 0.6);
+    shell.look(skin, 0.45); for (const b of [[0, 3, 0, 5, 24, D], [W - 5, 3, 0, 5, 24, D], [5, 3, 0, W - 10, 24, 5], [5, 3, D - 5, W - 10, 24, 5]]) shell.box(...b, 1.4);
+    shell.look("#14171a", 0.3); for (const x of [26, W - 116]) shell.box(x, 4, D - 46, 90, 14, 30, 4); // the speakers
+    put(null, shell, undefined, { shell: true });
+    put(null, new Solid().look("#a9b1b4", 1).box(0, 27, 0, W, 3, D, 1.4), [0, 190, 0], { glass: true });
+    insides(put, pc, {
+      board: [140, 24, 260, 186], chips: [[366, 120, 14, 14], [156, 44, 12, 12], [158, 110, 9, 9], [372, 60, 10, 10]], caps: [206, 98, 10], boardPin: [380, 6, 190], cpu: [214, 50], gpu: [296, 46],
+      pipes: [[120, 42], [420, 42]], fans: [[78, 64], [462, 64]], ram: [[176, 128], [252, 128]], disks: [[166, 178], [258, 178]],
+    });
+    const supply = new Solid().look("#1f2326", 0.45).box(412, 4, 124, 106, 18, 128, 2.5).look("#4e5558", 0.7); for (let k = 0; k < 9; k++) supply.box(420 + k * 10.6, 22, 134, 5, 0.8, 70, 0.2);
+    put("psu", supply, [0, 60, 0], { pin: [470, 22.8, 226] });
+    const TOP = D + 84; // from the table to its upper edge
+    for (const p of pieces) lift(p, TOP);
+    const foot = new Solid().look(skin, 0.5).box(170, 0, -70, 200, 5, 170, 2).box(238, 5, -34, 64, 96, 14, 3);
+    pieces.push({ key: null, solid: foot, away: [0, 0, 0], base: STILL, shell: true });
+    return { pieces, free: [], room: {}, missing: 0, lamps: [], box: [[0, 0, -70], [W, TOP, 100]], floor: 0, home: [0.42, 0.14], middle: [W / 2, TOP / 2 + 20, 14], sides: [["fans", "cpu", "ram", "board"], ["gpu", "disks", "psu"]] };
+  }
+  /** Puts upright something that was lying down: what looked up looks at whoever sees it, and its far side is up, at `top`. */
+  function lift(p, top) {
+    const turned = ([x, y, z]) => [x, -z, y], moved = (at) => add(turned(at), [0, top, 0]);
+    if (p.solid) {
+      const { v } = p.solid;
+      for (let k = 0; k < v.length; k += 11) for (const [from, way] of [[k, moved], [k + 3, turned]]) [v[from], v[from + 1], v[from + 2]] = way([v[from], v[from + 1], v[from + 2]]);
+      p.solid.boxes = p.solid.boxes.map(([x, y, z, X, Y, Z]) => [x, top - Z, y, X, top - z, Y]);
+    } else {
+      const column = (k) => [...p.base.slice(k * 4, k * 4 + 3)];
+      p.base = basis(...[0, 1, 2].map((k) => turned(column(k))), moved(column(3)));
+    }
+    p.away = turned(p.away);
+    if (p.pin) p.pin = moved(p.pin);
   }
 
   /* ---------- meshes that repeat ---------- */

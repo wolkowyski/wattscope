@@ -53,7 +53,7 @@ function buildBars(marks, W, H) {
     bar.node.addEventListener("pointerenter", () => pointBar(bar));
     bar.node.addEventListener("focus", () => pointBar(bar));
     for (const type of ["pointerleave", "blur"]) bar.node.addEventListener(type, () => pointBar(null));
-    const open = () => { if (opens && bar.all?.measured) look(opens, new Date(t * 1000)); };
+    const open = () => { if (opens && bar.all?.total) look(opens, new Date(t * 1000)); };
     bar.node.addEventListener("click", open);
     bar.node.addEventListener("keydown", (e) => {
       const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
@@ -73,7 +73,7 @@ function fillBars({ bars, grid, width }, W, H) {
   const topOf = ({ total, most }) => Math.max(total, most ?? 0), top = Math.max(...bars.map((bar) => topOf(bar.all)), 1) * 1.06;
   const rough = top / 4, power = 10 ** Math.floor(Math.log10(rough)), step = [1, 2, 5, 10].find((n) => n * power >= rough) * power;
   const base = H - MARGIN.b, y = (wh) => base - wh / top * (base - MARGIN.t), kilo = top >= 1000, now = Date.now() / 1000;
-  const lines = [], empty = !bars.some((bar) => bar.all.measured);
+  const lines = [], empty = !bars.some((bar) => bar.all.total);
   for (let wh = 0; wh <= (empty ? 0 : top); wh += step) {
     lines.push(svg("line", { x1: MARGIN.l, x2: W - MARGIN.r, y1: y(wh), y2: y(wh), class: wh ? "" : "base" }),
       svg("text", { x: MARGIN.l - 8, y: y(wh) + 4 }, wh ? (kilo ? wh / 1000 : wh).toLocaleString(LOCALE) : kilo ? "kWh" : "Wh"));
@@ -91,8 +91,8 @@ function fillBars({ bars, grid, width }, W, H) {
     const wide = Math.min(width / 4, 5), open = all.most != null && all.most - all.least > top / 100;
     reach.setAttribute("d", open ? `M${x} ${y(all.least)}V${y(all.most)}M${x - wide} ${y(all.least)}h${2 * wide}M${x - wide} ${y(all.most)}h${2 * wide}` : "");
     node.classList.toggle("now", t <= now && now < to);
-    node.classList.toggle("empty", !all.measured);
-    node.setAttribute("aria-label", `${name}: ${all.measured ? amountOf(all).filter(Boolean).join(", ") : L("sin datos", "no data")}`);
+    node.classList.toggle("empty", !all.total);
+    node.setAttribute("aria-label", `${name}: ${all.total ? amountOf(all).filter(Boolean).join(", ") : L("sin datos", "no data")}`);
   }
 }
 let pointed = null;
@@ -103,7 +103,7 @@ function pointBar(bar) {
   tip.style.display = bar ? "block" : "none";
   if (!bar) return;
   const { all } = bar, [energy, cost] = amountOf(all), row = (name, value, className = "") => el("div", { className }, el("span", {}, ...[name].flat()), el("span", {}, value));
-  tip.replaceChildren(el("div", {}, bar.name), ...(!all.measured ? [row(L("Sin datos", "No data"), "")] : [
+  tip.replaceChildren(el("div", {}, bar.name), ...(!all.total ? [row(L("Sin datos", "No data"), "")] : [
     ...GROUPS.map((group, k) => all.parts[k] >= 0.05 && row([swatchOf(k, all), group.name], fmtWh(all.parts[k]))).filter(Boolean).toReversed(),
     row(all.estimated ? L("En el enchufe", "At the outlet") : L("Medido", "Measured"), energy, "total"), ...(cost ? [row(L("Costo", "Cost"), cost)] : []),
     ...(programsOn() ? frontBetween(bar.t, bar.to).slice(0, 1).map(([[, name], seconds]) => row(L(`Más en uso: ${name}`, `Most in use: ${name}`), duration(seconds * 1000))) : []),
@@ -121,7 +121,7 @@ function swatchOf(k, all) {
 
 /* The bill of the period. */
 function fillBill(all, marks, current) {
-  const [energy, cost] = amountOf(all), empty = !all.measured;
+  const [energy, cost] = amountOf(all), empty = !all.total;
   setText($("bill-main"), empty ? "—" : upper(cost || energy));
   setText($("bill-second"), empty ? L("Sin consumo guardado", "Nothing was saved") : cost ? `${energy} ${all.estimated ? L("en el enchufe", "at the outlet") : L("medidos", "measured")}` : all.estimated ? L("En el enchufe", "At the outlet") : L("Medidos por los sensores", "Measured by the sensors"));
   fillTable($("bill"), GROUPS.map((group, k) => [group, k]).filter(([, k]) => all.parts[k] >= 0.05).map(([{ name, color }, k]) => {
@@ -178,7 +178,7 @@ function fillEquals(all) {
 
 /* The same as a table, which is also how it goes to paper. */
 function fillRows() {
-  const spent = drawn.bars.filter((bar) => bar.all.measured), rows = spent.map(({ name, all }) => [name, null, fmtWh(all.measured), all.estimated ? amountOf(all)[0] : "—", rates.price ? amountOf(all)[1] : "—", all.on >= 60 ? duration(all.on * 1000) : "—"]);
+  const spent = drawn.bars.filter((bar) => bar.all.total), rows = spent.map(({ name, all }) => [name, null, fmtWh(all.measured), all.estimated ? amountOf(all)[0] : "—", rates.price ? amountOf(all)[1] : "—", all.on >= 60 ? duration(all.on * 1000) : "—"]);
   fillTable($("rows"), rows);
 }
 $("as-table").addEventListener("toggle", fillRows);
@@ -203,9 +203,9 @@ function renderHistory() {
   setText($("bill-title"), kind === "day" && current ? L("Hoy", "Today") : name);
   $("earlier").disabled = !hours.length || hours[0][0] >= marks[0];
   $("later").disabled = current;
-  setText($("plot-say"), all.measured ? "" : hoursState === "loading" ? L("Cargando", "Loading") : hoursState === "failed" ? L("No se pudo leer el historial. Se vuelve a intentar en un minuto.", "The history could not be read. It will be tried again in a minute.")
+  setText($("plot-say"), all.total ? "" : hoursState === "loading" ? L("Cargando", "Loading") : hoursState === "failed" ? L("No se pudo leer el historial. Se vuelve a intentar en un minuto.", "The history could not be read. It will be tried again in a minute.")
     : hours.length ? L("No hay nada guardado de este período", "There is nothing saved from this period") : L("El historial empieza a llenarse a los pocos minutos de abrir wattscope", "The history starts to fill up a few minutes after opening wattscope"));
-  setText($("plot-note"), !all.measured ? "" : [
+  setText($("plot-note"), !all.total ? "" : [
     all.most != null && !all.exact && L("El corchete de cada barra va del mínimo al máximo que pudo dar el enchufe.", "The bracket of each bar goes from the least to the most that the outlet can have given."),
     INSIDE[kind] && L(`Tocá una barra para ver ese ${kind === "year" ? "mes" : "día"}.`, `Click a bar to see that ${kind === "year" ? "month" : "day"}.`),
   ].filter(Boolean).join(" "));

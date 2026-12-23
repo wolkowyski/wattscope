@@ -73,6 +73,7 @@ function liveOf(s) {
   const estimated = s.total && [s.total[0] - s.sum, s.total[1] - s.sum], sees = hwinfoSees(s);
   return {
     cpu: s.cpu[0] == null ? ["none", "", L("En esta PC, Windows no lo informa. Con HWiNFO abierto se mide igual.", "On this PC, Windows does not report it. With HWiNFO open it is measured all the same.")]
+      : s.cpu[1] === "est" ? ["est", `≈ ${fmtRange(s.cpu.slice(3))}`, L("ahora. En esta PC nada lo mide, así que se estima por cuánto trabaja.", "now. On this PC nothing measures it, so it is estimated by how much it works.")]
       : ["meas", fmtW(s.cpu[0]), s.cpu[2] === "HWiNFO" ? L("ahora. En esta PC lo mide HWiNFO.", "now. On this PC HWiNFO measures it.") : L("ahora, en esta PC", "now, on this PC")],
     gpu: !meta.gpus.length ? ["none", "", L("Esta PC no tiene una placa de video aparte.", "This PC has no video card of its own.")]
       : gpus.length ? [gpus[0][0][1], gpus.map(([[w, kind]]) => `${kind === "est" ? "≈ " : ""}${fmtW(w)}`).join(" + "), L(`ahora, tu ${gpus.map(([, name]) => name).join(L(" y tu ", " and your "))}`, `now, your ${gpus.map(([, name]) => name).join(" and your ")}`)]
@@ -135,8 +136,8 @@ function showLogo(state) {
 }
 function renderHello(s) {
   if (!s) return;
-  const some = s.measured > 0;
-  setText($("hello-watts"), some ? `${nf0.format(s.measured)} W` : "");
+  const some = wattsNow(s);
+  setText($("hello-watts"), some);
   setText($("hello-say"), some ? L("usa tu PC ahora mismo", "is what your PC uses right now") : L("Cuánta electricidad usa tu PC", "How much electricity your PC uses"));
   for (const node of document.querySelectorAll("[data-live]")) {
     const [kind, figure, text] = liveOf(s)[node.dataset.live];
@@ -147,7 +148,7 @@ function renderHello(s) {
   showLogo(s.hwinfo);
   const check = $("hwinfo-check"), [title, text] = {
     on: [L("Listo", "Done"), L(`wattscope ya lee ${hwinfoSees(s)}.`, `wattscope already reads ${hwinfoSees(s)}.`)],
-    silent: [L("Falta un paso", "One step to go"), L("HWiNFO está abierto, pero no comparte los datos. Activá «Shared Memory Support» en su configuración.", "HWiNFO is open but it does not share its data. Turn on “Shared Memory Support” in its settings.")],
+    silent: [L("Falta un paso", "One step to go"), HWINFO_SILENT],
     closed: [L("Esperando a HWiNFO", "Waiting for HWiNFO"), L("Cuando lo abras, acá dice qué encontró. No hace falta volver a cargar la página.", "When you open it, this says what it found. There is no need to load the page again.")],
   }[s.hwinfo];
   check.dataset.state = s.hwinfo;

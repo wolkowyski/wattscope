@@ -469,13 +469,12 @@ button.primary:disabled { background: var(--ink); color: var(--paper); }
 .core .fill { position: absolute; inset: 0; background: var(--cpu); opacity: .75; transform: scaleY(0); transform-origin: bottom; transition: transform .5s ease-out; }
 .core-text { position: relative; z-index: 1; order: -1; display: grid; align-content: space-between; padding: var(--s2); font-size: var(--t-xs); color: var(--plate-ink); }
 .core-text b { font-size: var(--t-md); font-weight: 400; }
+/* With many cores, smaller blocks; the efficient ones have less ink. */
+.die.dense { grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr)); } .dense .core { min-height: 4.25rem; } .dense .core-text { padding: .375rem; } .dense .core-text b { font-size: var(--t-base); } .dense .lanes { padding: .375rem; }
+.core.slow .fill { opacity: .45; }
 .lanes { position: relative; display: flex; gap: .1875rem; padding: var(--s2); }
 .lane { width: .375rem; background: rgba(0, 0, 0, .35); border-radius: 1px; }
 .lane i { display: block; height: 100%; background: var(--plate-ink); border-radius: 1px; transform: scaleY(0); transform-origin: bottom; transition: transform .5s ease-out; }
-
-.strip-lanes { display: flex; gap: .25rem; height: 3.5rem; }
-.strip-lanes:empty { display: none; }
-.strip-lanes .lane { flex: 1; max-width: 1.5rem; }
 
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s5); align-items: center; }
 .gauges { display: grid; gap: var(--s2); }

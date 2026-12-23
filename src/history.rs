@@ -253,7 +253,8 @@ impl History {
         // The chart keeps its own detail while the program runs, so a failed line only loses its
         // averages: the rest is retried on the next flush.
         let slice = std::mem::take(&mut self.slice);
-        if self.pending.energy.measured <= 0.0 {
+        // A PC without a single meter only has the estimate.
+        if self.pending.energy.measured <= 0.0 && self.pending.energy.outlet.hi <= 0.0 {
             return;
         }
         let line = Line {
@@ -368,7 +369,7 @@ impl Line {
         let number = |value: Option<f64>, decimals: usize| {
             value.map_or(String::new(), |v| format!("{v:.decimals$}"))
         };
-        let known = |value: f64| (energy.known > 0.0).then_some(value);
+        let known = |value: f64| (energy.outlet.hi > 0.0).then_some(value);
         let alone = |value: f64| (self.hour.alone > 0.0).then_some(value);
         let mut fields = vec![self.time.to_string(), format!("{:.4}", energy.measured)];
         fields.push(format!("{on:.0}"));
@@ -455,6 +456,24 @@ mod tests {
             .unwrap()
             .hour;
         assert_eq!(hour.warmth.map(|w| w.highest()), [Some(61.0), Some(55.0)]);
+    }
+
+    #[test]
+    fn a_pc_without_meters_keeps_its_estimate() {
+        let dir = std::env::temp_dir().join(format!("wattscope-blind-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut h = History::load(dir.clone(), START, 0);
+        h.add(
+            START + 300,
+            300.0,
+            used(0.0, Some(Range::new(3.0, 9.0))),
+            &WATTS,
+            &HEAT,
+            false,
+        );
+        let total = History::load(dir.clone(), START + 400, 0).total();
+        assert_eq!((total.measured, total.outlet), (0.0, Range::new(3.0, 9.0)));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

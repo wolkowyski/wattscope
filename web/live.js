@@ -24,7 +24,7 @@ function render() {
     renderTrial();
     renderPhone();
     renderData();
-    if (s && !remote) renderEvery(s);
+    if (s && !remote) { renderEvery(s); $("cpu-w-field").hidden = s.cpu[1] === "meas"; }
     if (!remote) renderUsual();
     renderScreens();
   }
@@ -92,6 +92,8 @@ function connect() {
   };
   events.addEventListener("meta", (e) => {
     const fresh = JSON.parse(e.data);
+    Object.assign(fresh, { portable: fresh.form === "laptop", desktop: fresh.form === "desktop" });
+    if (!fresh.desktop) fresh.psu = null; // one that was chosen for another kind of PC
     if (meta && meta.version !== fresh.version) return location.reload(); // updated meanwhile
     const replaced = meta && meta.history !== fresh.history, first = !meta;
     for (const [key, at] of justSaved) if (meta && Date.now() - at < 3000) fresh.config[key] = meta.config[key]; else justSaved.delete(key);
@@ -138,8 +140,10 @@ function connect() {
       cpu: s.cpu[0], gpu: gpus.length ? gpus.reduce((a, b) => a + b, 0) : null, ram: s.ram[0],
       others: s.whole != null ? Math.max(s.whole - s.sum, 0) : s.total && middle(s.disks) + middle(s.fans) + middle(s.board),
     };
-    s.stack = s.whole ?? (s.total ? (s.total[0] + s.total[1]) / 2 : s.sum);
-    s.measured = watts = s.whole ?? s.sum; // energy and cost leave out what is estimated, like the history
+    s.stack = s.whole ?? (s.total ? half(s.total) : s.sum);
+    s.measured = s.whole ?? s.sum; // energy and cost leave out what is estimated, like the history
+    s.guess = !s.measured && s.total ? half(s.total) : 0;
+    watts = s.measured || s.guess;
     if (s.hour) Ledger.put(hours, s.hour);
     if (s.front !== frontsSeen && programsOn()) {
       frontsSeen = s.front;
@@ -148,11 +152,11 @@ function connect() {
     samples.push(s);
     const cutoff = s.t - LIVE_S * 1000;
     while (samples.length && samples[0].t < cutoff) samples.shift();
-    rimSpeed = (s.measured / 1000 / 3600) * REV_PER_KWH * RIM;
+    rimSpeed = (watts / 1000 / 3600) * REV_PER_KWH * RIM;
     setStatus("live", L("En vivo", "Live"));
     watchHwinfo(s);
-    setText($("bar-watts"), s.measured > 0 ? `${nf0.format(s.measured)} W` : "");
-    document.title = s.measured > 0 ? `${nf0.format(s.measured)} W, wattscope` : "wattscope";
+    setText($("bar-watts"), wattsNow(s));
+    document.title = [wattsNow(s), "wattscope"].filter(Boolean).join(", ");
     for (const each of glances) each.update(s);
     if (document.hidden && mini) moveDisc(1); // the small window goes on when the page is hidden
     if (document.hidden) return;

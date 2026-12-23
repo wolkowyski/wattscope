@@ -8,7 +8,7 @@ const { join } = require("node:path");
 const Pc3d = new Function(`${readFileSync(join(__dirname, "pc.js"), "utf8")}; return Pc3d;`)();
 const TOUCH = 0.6; // millimetres that two parts may share where they rest on each other
 
-const PC = { box: "mid", board: "atx", water: false, radiator: "top", ram: [1, 3, 0, 2], gpus: ["RTX 3090"], disks: ["SSD NVMe", "SSD NVMe", "HDD", "SSD SATA", "USB"], psu: "1000 W", cores: 8, fans: [] };
+const PC = { box: "mid", board: "atx", water: false, radiator: "top", ram: [1, 3, 0, 2], gpus: ["RTX 3090"], disks: ["SSD NVMe", "SSD NVMe", "HDD", "SSD SATA", "USB"], psu: "1000 W", cores: Array(8).fill(false), fans: [] };
 /** Every wall with all the fans that it can hold. */
 const full = (pc, { room }) => ({ ...pc, fans: Object.entries(room).map(([place, count]) => ({ place, count, lit: true })) });
 const boxesOf = (piece) => piece.bounds ?? piece.solid?.boxes ?? [];
@@ -70,8 +70,23 @@ test("in a fish tank the supply is behind the motherboard, away from the radiato
   assert(end < board, "it ends before the motherboard does");
 });
 
+for (const form of ["laptop", "mini", "aio"]) test(`${form}: nothing goes through anything`, () => {
+  const mixed = [...Array(8).fill(false), ...Array(16).fill(true)]; // an i9-13980HX
+  assert.deepEqual(clashes(Pc3d.layout({ ...PC, form, cores: mixed, fans: [{ place: "front", count: 1 }] })), []);
+});
+
+test("every core has its place, and the efficient ones are smaller", () => {
+  for (const form of ["desktop", "laptop", "mini", "aio"]) for (const [fast, slow] of [[6, 0], [8, 16], [2, 8], [0, 4], [64, 0]]) {
+    const { pieces } = Pc3d.layout({ ...PC, form, cores: [...Array(fast).fill(false), ...Array(slow).fill(true)] }), own = pieces.filter((p) => p.core != null);
+    assert.deepEqual(own.map((p) => p.core), Array.from({ length: fast + slow }, (_, i) => i));
+    own.forEach((p, i) => { for (const q of own.slice(i + 1)) assert(!across(boxesOf(p)[0].map((v) => v * 10), boxesOf(q)[0].map((v) => v * 10)), `${form}, ${fast}+${slow}`); });
+    const area = (p) => { const size = [0, 1, 2].map((k) => boxesOf(p)[0][k + 3] - boxesOf(p)[0][k]).sort((a, b) => b - a); return size[0] * size[1]; };
+    if (fast && slow) assert(area(own.at(-1)) < area(own[0]) / 3);
+  }
+});
+
 test("a laptop is drawn with what it has", () => {
-  const { pieces } = Pc3d.layout({ ...PC, portable: true, gpus: [], ram: [0], disks: ["USB", "SSD NVMe"] });
+  const { pieces } = Pc3d.layout({ ...PC, form: "laptop", gpus: [], ram: [0], disks: ["USB", "SSD NVMe"] });
   assert.deepEqual(pieces.filter((p) => p.key === "disks").map((p) => p.i), [1], "a USB stick is not one of its drives");
   const keys = new Set(pieces.map((p) => p.key).filter(Boolean));
   assert.deepEqual([...keys].sort(), ["battery", "board", "cpu", "disks", "fans", "psu", "ram"]);

@@ -6,8 +6,10 @@ use std::time::Duration;
 
 use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 
+use crate::estimate::usual_tdp;
 use crate::inventory::{
-    adapters, cpu_name, dedicated_gpus, disks, monitors, reserved_memory, smbios,
+    Adapter, adapters, cores, cpu_name, dedicated_gpus, disks, has_own_screen, monitors,
+    reserved_memory, smbios,
 };
 use crate::radeon::Radeon;
 use crate::sources::{CpuEnergyMeter, DiskActivity, Hwinfo, Nvml};
@@ -26,10 +28,13 @@ fn watts(value: Option<f64>) -> String {
 
 /// Takes two seconds: rates need an interval.
 pub fn report() -> String {
+    // Before anything else, because asking a card for its figures can wake it up.
+    let sleep = |a: &Adapter| a.sleep().map(|state| format!("D{state}"));
+    let slept: Vec<_> = adapters().iter().map(sleep).collect();
     let cpu = CpuEnergyMeter::open();
     let mut nvml = Nvml::open();
     if let Ok(nvml) = &mut nvml {
-        nvml.watts(); // where its energy counter starts
+        nvml.watts(|_| true); // where its energy counter starts
     }
     let activity = DiskActivity::open();
     let mut hwinfo = Hwinfo::new();
@@ -45,6 +50,15 @@ pub fn report() -> String {
         ),
         format!("- CPU: {}", or_none(cpu_name())),
         format!("- CPU family: {}", registry(CPU_KEY, "Identifier")),
+        format!("- Cores, as class x threads: {}", kinds_of_cores()),
+        format!(
+            "- TDP by its name: {}",
+            or_none(
+                cpu_name()
+                    .and_then(|n| usual_tdp(&n))
+                    .map(|r| format!("{} to {} W", r.lo, r.hi))
+            )
+        ),
         "\n## Energy Meter\n".into(),
     ];
     match &cpu {
@@ -56,7 +70,9 @@ pub fn report() -> String {
                 watts(reading.as_ref().map(|r| r.package))
             ));
             lines.push(format!("- Cores reported: {cores}"));
-            lines.push(format!("- Memory: {}", watts(reading.and_then(|r| r.dram))));
+            let (dram, graphics) = reading.map_or((None, None), |r| (r.dram, r.graphics));
+            lines.push(format!("- Memory: {}", watts(dram)));
+            lines.push(format!("- Graphics inside: {}", watts(graphics)));
             for (name, energy) in cpu.channels() {
                 lines.push(format!("- `{name}`: {:.3} Wh accumulated", energy / 1e12));
             }
@@ -67,7 +83,7 @@ pub fn report() -> String {
     lines.push("\n## Video cards\n".into());
     match &mut nvml {
         Ok(nvml) => {
-            let cards = nvml.watts();
+            let cards = nvml.watts(|_| true);
             for (name, w) in nvml.names.iter().zip(cards) {
                 let (now, mean) = (watts(w.map(|w| w.now)), watts(w.map(|w| w.mean)));
                 lines.push(format!("- NVML, {name}: {now}, {mean} by its counter"));
@@ -84,13 +100,13 @@ pub fn report() -> String {
     }
     const MB: u64 = 1 << 20;
     let cards: Vec<_> = dedicated_gpus().iter().map(|a| a.name.clone()).collect();
-    for a in adapters() {
+    for (a, slept) in adapters().iter().zip(slept) {
         let share = a
             .state()
             .power_fraction
             .map(|f| format!("{:.1} % of its limit", f * 100.0));
         lines.push(format!(
-            "- Windows, {}: {}, {} MB of its own, {}",
+            "- Windows, {}: {}, {} MB of its own, {}, {} before asking and {} after",
             a.name,
             or_none(share),
             a.dedicated_bytes / MB,
@@ -98,7 +114,9 @@ pub fn report() -> String {
                 "a card"
             } else {
                 "inside the processor or not real"
-            }
+            },
+            or_none(slept),
+            or_none(sleep(a))
         ));
     }
     lines.push(format!(
@@ -109,7 +127,12 @@ pub fn report() -> String {
     let smbios = smbios();
     lines.push("\n## Motherboard and RAM\n".into());
     lines.push(format!("- {}", or_none(smbios.board)));
-    lines.push(format!("- Portable: {}", smbios.portable));
+    lines.push(format!(
+        "- Form: {}, chassis {}, screen of its own: {}",
+        smbios.form.id(),
+        smbios.chassis,
+        has_own_screen()
+    ));
     for m in &smbios.modules {
         lines.push(format!(
             "- {} {} GB, {} MT/s, {}",
@@ -119,7 +142,12 @@ pub fn report() -> String {
 
     lines.push("\n## Battery and monitors\n".into());
     lines.push(match Battery::read() {
-        Some(b) => format!("- Battery: {}, {:.0} %", watts(b.watts), b.percent),
+        Some(b) => format!(
+            "- Battery: gives {}, takes {}, {:.0} %",
+            watts(b.watts),
+            watts(b.charging),
+            b.percent
+        ),
         None => "- No battery".into(),
     });
     lines.extend(monitors().iter().map(|name| format!("- {name}")));
@@ -144,10 +172,12 @@ pub fn report() -> String {
     }
 
     let extras = hwinfo.read();
+    let shared = Hwinfo::report();
     let mut out = lines.join("\n");
     let _ = write!(
         out,
-        "\n\n## HWiNFO (optional)\n\n- CPU: {}\n- RAM: {}\n- Fans: {:?}\n",
+        "\n\n## HWiNFO (optional)\n\n- State: {}\n- CPU: {}\n- RAM: {}\n- Fans: {:?}\n",
+        shared.state,
         watts(extras.cpu),
         or_none((!extras.dimms.is_empty()).then(|| {
             let each = extras.dimms.iter().map(|d| watts(Some(d.watts)));
@@ -155,5 +185,29 @@ pub fn report() -> String {
         })),
         extras.fans
     );
+    for sensor in shared.power.chunk_by(|a, b| a.sensor == b.sensor) {
+        let each = sensor
+            .iter()
+            .map(|p| format!("{} {:.2} W", p.label, p.watts));
+        let each: Vec<String> = each.collect();
+        let _ = writeln!(out, "- {}: {}", sensor[0].sensor, each.join(", "));
+    }
     out
+}
+
+/// "8 x 2, 16 x 1": how many there are of each kind, from the fastest one.
+fn kinds_of_cores() -> String {
+    let mut kinds: Vec<(u8, usize, usize)> = Vec::new();
+    for core in cores() {
+        let same = |k: &&mut (u8, usize, usize)| (k.0, k.2) == (core.class, core.threads.len());
+        match kinds.iter_mut().find(same) {
+            Some(kind) => kind.1 += 1,
+            None => kinds.push((core.class, 1, core.threads.len())),
+        }
+    }
+    kinds.sort_by_key(|kind| std::cmp::Reverse(kind.0));
+    let each = kinds
+        .iter()
+        .map(|(class, count, threads)| format!("{count} of class {class} with {threads} threads"));
+    each.collect::<Vec<_>>().join(", ")
 }

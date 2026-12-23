@@ -9,7 +9,7 @@ const GUIDE = [
   { id: "price", name: L("Precio", "Price"), title: L("Cargá el precio de la luz", "Fill in the price of electricity"), text: L("Dividí el total de tu última boleta por los kWh que te cobraron. Desde ahí todo se ve también en plata.", "Divide the total of your last bill by the kWh it charged. From then on everything shows in money too."), done: () => rates.price > 0 },
   { id: "phone", name: L("Celular", "Phone"), title: L("Miralo desde el celular", "See it on your phone"), text: L("Si querés. Activalo y escaneá el código con la cámara.", "If you like. Turn it on and scan the code with the camera."), done: () => !!meta.config.phone },
 ];
-const guideSteps = () => GUIDE.filter((step) => !(step.desk && meta.portable));
+const guideSteps = () => GUIDE.filter((step) => !(step.desk && !meta.desktop));
 let guideAt = Number(sessionStorage.getItem("wattscope.guide") ?? 0), guiding = sessionStorage.getItem("wattscope.guide") != null;
 function keepGuide(at) {
   document.querySelector(".guided")?.classList.remove("guided");

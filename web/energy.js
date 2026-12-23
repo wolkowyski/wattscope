@@ -192,7 +192,7 @@ function fillTable(body, rows) {
 /* ---------- today ---------- */
 function renderToday(s) {
   if (!s) return;
-  setRegister(s.used[0] / 1000);
+  setRegister((s.used[0] || half(s.used.slice(2, 4))) / 1000);
   renderBrief(s);
   if (hoursState === "loading") return; // a part of the day would look like all of it
   const now = new Date(), month = Ledger.marks("month", now);
@@ -213,7 +213,7 @@ function renderToday(s) {
   // A whole day like this instant, at the price of today.
   const [least, most] = s.plug != null ? [s.plug, s.plug] : s.outlet ?? [0, 0], known = s.plug != null || s.outlet ? s.measured * 24 : 0;
   const pace = amountOf(Ledger.sum([[Date.now() / 1000, s.measured * 24, known, least * 24, most * 24, 0, 0, 0, 0]], rates)).filter(Boolean).join(", ");
-  const perRev = s.measured > 0 ? 3600 / ((s.measured / 1000) * REV_PER_KWH) : Infinity;
+  const perRev = watts > 0 ? 3600 / ((watts / 1000) * REV_PER_KWH) : Infinity;
   setText($("disc"), !isFinite(perRev) ? L("Ahora no hay ningún dato en watts para sumar, así que el disco se queda quieto.", "Right now there is no figure in watts to add up, so the disc stands still.")
     : L(`A este ritmo, 24 horas son ${pace}. El disco da una vuelta cada `, `At this pace, 24 hours are ${pace}. The disc takes `) + (perRev < 120 ? L(`${nf0.format(perRev)} segundos`, `${nf0.format(perRev)} seconds`) : L(`${nf1.format(perRev / 60)} minutos`, `${nf1.format(perRev / 60)} minutes`))
       + L(`, como en un medidor de luz de ${REV_PER_KWH} vueltas por kWh.`, ` per turn, like in a household meter of ${REV_PER_KWH} turns per kWh.`));
