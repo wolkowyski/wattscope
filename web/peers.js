@@ -52,6 +52,8 @@ $("peer-add").addEventListener("submit", async (e) => {
   const name = $("peer-name").value.trim().replace(/[|;=\n]/g, " "), link = $("peer-link").value.trim().match(/^(?:https?:\/\/)?([\d.]+:\d+)\/?#([a-z0-9]{8,64})$/i);
   if (!name) { sayOption($("peers-set"), "error", L("Poné un nombre para reconocerla.", "Give it a name to tell it apart.")); return $("peer-name").focus(); }
   if (!link) { sayOption($("peers-set"), "error", L("Ese no es el enlace de otro wattscope. Copialo en la otra PC con el botón «Copiar enlace».", "That is not the link of another wattscope. Copy it on the other PC with the button “Copy link”.")); return $("peer-link").focus(); }
-  await savePeers([...readPeers().filter(([, address]) => address !== link[1]), [name, link[1], link[2]]]);
-  if ($("peers-set").querySelector(".set-status").dataset.state !== "error") $("peer-add").reset();
+  sayOption($("peers-set"), "wait", L("Entrando en esa PC", "Coming in to that PC"));
+  const res = await fetch("/peer", { method: "POST", body: [name, link[1], link[2]].join("|") }).catch(() => null), wrong = res?.ok ? "" : res ? await res.text() : NO_ANSWER;
+  sayOption($("peers-set"), wrong ? "error" : "ok", wrong || L("Agregada", "Added"));
+  if (!wrong) $("peer-add").reset();
 });

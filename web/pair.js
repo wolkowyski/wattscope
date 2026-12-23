@@ -11,7 +11,7 @@ async function pair(key) {
   try {
     const res = await fetch("/pair", { method: "POST", body: key });
     if (res.ok) return location.replace("/");
-    $("say").textContent = L("Esa clave no es la de ahora. Fijate en la PC si cambió.", "That is not the current key. Check on the PC if it changed.");
+    $("say").textContent = L("Esa clave ya se usó o cambió. Cada una deja entrar a un solo equipo: fijate en la PC cuál es la de ahora.", "That key was already used or it changed. Each one lets a single device in: check on the PC which one it is now.");
   } catch {
     $("say").textContent = L("La PC no responde. Fijate si wattscope sigue abierto.", "The PC does not answer. Check that wattscope is still open.");
   }

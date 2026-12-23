@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use crate::alerts::{self, Alerts, Moment, Notice};
 use crate::backup;
 use crate::browser;
-use crate::config::{Config, PlugKind};
+use crate::config::{self, Config, PlugKind};
 use crate::detail::{Cards, Detail};
 use crate::estimate::{self, Range};
 use crate::finish::Finish;
@@ -27,7 +27,8 @@ use crate::learned::Learned;
 use crate::load::Load;
 use crate::marks::Marks;
 use crate::nap::{Card, Nap};
-use crate::peers;
+use crate::peers::{self, Peer};
+use crate::phones::{Phones, SHARED, same_key};
 use crate::plug;
 use crate::programs::{self, Programs};
 use crate::psu::{Psu, Source, TIERS, loss_of_unknown};
@@ -672,28 +673,30 @@ pub struct Hub {
     data_dir: PathBuf,
     /// Pages open right now that want usage and temperatures.
     watchers: AtomicUsize,
-    /// The ones that came in through the door of the phones.
+    /// The ones that are looking through the door of the phones.
     visitors: Mutex<Vec<Visitor>>,
+    /// The ones that may come in through it. If the state is needed too, that one goes first.
+    phones: Mutex<Phones>,
 }
 
 /// Who is looking from another device.
 #[derive(Clone, PartialEq)]
 pub struct Visitor {
-    pub ip: IpAddr,
-    /// What its browser says it is.
-    pub kind: &'static str,
+    /// Which of the phones it is.
+    phone: u64,
+    ip: IpAddr,
     /// It goes through a network that encrypts what it carries.
-    pub encrypted: bool,
-    /// Unix time, in milliseconds: it also tells apart two pages of the same phone.
+    encrypted: bool,
+    /// Unix time, in milliseconds: it tells apart two pages of the same phone.
     since: u128,
 }
 
 impl Visitor {
-    pub fn new(ip: IpAddr, kind: &'static str, encrypted: bool) -> Self {
+    pub fn new(phone: u64, ip: IpAddr, encrypted: bool) -> Self {
         let since = unix_time().as_millis();
         Self {
+            phone,
             ip,
-            kind,
             encrypted,
             since,
         }
@@ -913,7 +916,13 @@ fn load_programs(dir: &Path) -> Programs {
 /// Loads what was saved and starts reading. The hub lives as long as the process.
 pub fn start(data_dir: PathBuf) -> &'static Hub {
     static HUB: OnceLock<Hub> = OnceLock::new();
-    let config = Config::load(&data_dir);
+    let mut config = Config::load(&data_dir);
+    let shared = config.phone.clone();
+    let phones = Phones::load(&data_dir, shared.as_deref());
+    if shared.is_some_and(|key| phones.find(&key).is_some()) {
+        config.phone = Some(config::new_key()); // it was for everybody, and an invitation is for one
+        let _ = config.save(&data_dir);
+    }
     lang::choose(config.lang);
     let history = load_history(&data_dir);
     let usual = Usual::of(&history, &config, unix_time().as_secs());
@@ -953,6 +962,7 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
         data_dir,
         watchers: AtomicUsize::new(0),
         visitors: Mutex::new(Vec::new()),
+        phones: Mutex::new(phones),
     });
     for worker in [sampler, plug_reader, updater, peer_reader] {
         std::thread::spawn(move || worker(hub));
@@ -978,30 +988,75 @@ impl Hub {
         !self.visitors.lock().unwrap().is_empty()
     }
 
-    /// The devices that are looking, each one once: a phone with two pages open is one phone.
-    fn visitors(&self) -> Vec<Visitor> {
-        let mut all: Vec<Visitor> = Vec::new();
-        for v in self.visitors.lock().unwrap().iter() {
-            match all.iter_mut().find(|o| (o.ip, o.kind) == (v.ip, v.kind)) {
-                Some(same) => same.since = same.since.min(v.since),
-                None => all.push(v.clone()),
-            }
-        }
-        all.sort_by_key(|v| v.since);
-        all
+    /// The devices that may look, and from where the ones that are looking now do it.
+    pub fn phones_json(&self) -> String {
+        let looking = self.visitors.lock().unwrap().clone();
+        self.phones.lock().unwrap().json(|id| {
+            let here = looking.iter().find(|visitor| visitor.phone == id)?;
+            Some((here.ip.to_string(), here.encrypted))
+        })
     }
 
-    /// `[{"ip", "kind", "since", "encrypted"}]`
-    pub fn visitors_json(&self) -> String {
-        json::list(self.visitors().iter().map(|v| {
-            format!(
-                r#"{{"ip":{},"kind":{},"since":{},"encrypted":{}}}"#,
-                json::text(&v.ip.to_string()),
-                json::text(v.kind),
-                v.since,
-                v.encrypted
-            )
-        }))
+    /// Whose key it is, while the user wants phones here.
+    pub fn phone_of(&self, key: &str) -> Option<u64> {
+        self.phone_key()?;
+        self.phones.lock().unwrap().find(key)
+    }
+
+    /// The key for one that shows an invitation, which only works once, or its own key again: a
+    /// phone keeps it in the icon of its home screen.
+    pub fn let_in(&self, shown: &str, kind: &str, from: IpAddr) -> Option<String> {
+        if self.phone_of(shown).is_some() {
+            return Some(shown.into());
+        }
+        let mut s = self.state.lock().unwrap();
+        let invited = s.config.phone.as_ref().is_some_and(|k| same_key(shown, k));
+        if !invited {
+            return None;
+        }
+        s.config.phone = Some(config::new_key());
+        let _ = s.config.save(&self.data_dir); // the next one is asked for again if this fails
+        let (now, key) = (unix_time(), config::new_key());
+        let mut phones = self.phones.lock().unwrap();
+        phones.admit(key.clone(), kind, now.as_millis() as u64);
+        drop(phones);
+        let told = alerts::came_in(now.as_secs(), kind, from);
+        s.alerts.1.tell(vec![told.clone()]);
+        s.alerts.0 = s.seq + 1;
+        s.notices.push_back(told);
+        s.config_version += 1; // the page gets the next invitation
+        drop(s);
+        self.saved.notify_all();
+        Some(key)
+    }
+
+    /// It opened the page. The ones that share the key of an older version get their own, which is
+    /// what it returns.
+    pub fn greet(&self, phone: u64, kind: &str) -> Option<String> {
+        let now = unix_time();
+        let mut phones = self.phones.lock().unwrap();
+        phones.see(phone, now.as_secs());
+        (phone == SHARED).then(|| {
+            let key = config::new_key();
+            phones.admit(key.clone(), kind, now.as_millis() as u64);
+            key
+        })
+    }
+
+    /// Removes a phone or gives it a name.
+    pub fn change_phones(&self, order: &str) {
+        self.phones.lock().unwrap().change(order);
+    }
+
+    /// Adds another PC, `name|address|invitation`, once it lets this one in.
+    pub fn add_peer(&self, text: &str) -> Result<(), String> {
+        let peer = Peer::parse(text.trim());
+        let peer = peer.ok_or_else(|| say!("Datos inválidos", "Invalid values"))?;
+        let peer = peer.join()?;
+        let others = self.state.lock().unwrap().config.peers.clone();
+        let others = others.iter().filter(|p| p.address != peer.address);
+        let all: Vec<String> = others.chain([&peer]).map(Peer::text).collect();
+        self.save_config(&format!("peers={}", all.join(";")))
     }
 
     /// Whether a phone can begin, finish and name sessions.

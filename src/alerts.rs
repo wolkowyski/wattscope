@@ -1,6 +1,7 @@
 //! What is worth interrupting for, only when the user asked to be told: a part that is too hot, the
 //! PC left on, more power than usual with nobody using it, and a month that gets expensive.
 
+use std::net::IpAddr;
 use std::time::Duration;
 
 use crate::estimate::Range;
@@ -231,6 +232,21 @@ pub fn notice(at: u64, title: [&str; 2], es: String, en: String) -> Notice {
 }
 
 /// The PC ended what it was doing.
+/// Somebody new can look at this PC. It is always told: if it was not the user, they have to know.
+pub fn came_in(at: u64, kind: &str, from: IpAddr) -> Notice {
+    let [es, en] = match kind {
+        "" => ["Un equipo", "A device"],
+        "wattscope" => ["Otra PC con wattscope", "Another PC with wattscope"],
+        known => [known; 2],
+    };
+    notice(
+        at,
+        ["Entró un equipo nuevo", "A new device came in"],
+        format!("{es}, desde {from}. Si no fuiste vos, sacalo en Tu PC, «Celular y pantallas»."),
+        format!("{en}, from {from}. If it was not you, remove it in Your PC, “Phone and screens”."),
+    )
+}
+
 pub fn done(d: &Done) -> Notice {
     let minutes = (d.seconds / 60.0).round();
     let long = if minutes < 60.0 {

@@ -179,6 +179,27 @@ async function setPhone(value) {
   phoneAsked = Date.now();
   await askDoor();
 }
+/** Asks for a change in the devices that may look: `drop` and which one, or `name`, which one and its name. */
+async function changePhone(...lines) {
+  const res = await fetch("/phone/change", { method: "POST", body: lines.join("\n") }).catch(() => null);
+  phoneError = res?.ok ? "" : NO_ANSWER;
+  await askDoor();
+}
+const DEVICES = { Mac: L("Mac o iPad", "Mac or iPad"), wattscope: L("Otra PC con wattscope", "Another PC with wattscope"), "": L("Otro equipo", "Another device") };
+/** One that may look, and whether it is doing it. The one without a date is all the ones that came in with the key that they shared, up to version 0.13. */
+function deviceRow({ id, name, kind, seen, ip, encrypted }) {
+  const shared = !id, usual = shared ? L("Entraron con la clave anterior", "Came in with the former key") : DEVICES[kind] ?? kind;
+  const title = el("input", { type: "text", value: name, maxLength: 40, placeholder: usual, readOnly: shared, title: shared ? "" : L("Ponele un nombre", "Give it a name"), ariaLabel: L(`Nombre del equipo: ${usual}`, `Name of the device: ${usual}`) }), drop = el("button", { type: "button" }, L("Sacar", "Remove"));
+  title.dataset.act = `name-${id}`;
+  title.addEventListener("change", () => changePhone("name", id, title.value));
+  title.addEventListener("keydown", (e) => { if (e.key === "Enter") title.blur(); });
+  drop.dataset.act = `drop-${id}`;
+  sureOf(drop, () => changePhone("drop", id));
+  const about = ip ? `${L("Mirando ahora", "Looking now")}, ${ip}, ${encrypted ? L("cifrado", "encrypted") : L("sin cifrar", "not encrypted")}` : shared ? L("Cada uno pasa a tener la suya cuando vuelve a abrir la página.", "Each one gets its own when it opens the page again.") : `${name ? `${usual}. ` : ""}${L("La última vez,", "Last time,")} ${isToday(seen * 1000) ? L("hoy", "today") : dateText(seen, { day: "numeric", month: "long", ...otherYear(seen) })}`;
+  const row = el("li", {}, icon(ip && !encrypted ? "open" : "lock"), el("div", { className: "log-name" }, title, el("span", {}, about)), drop);
+  row.dataset.here = String(!!ip);
+  return row;
+}
 /** Windows shows its own window to confirm it: wattscope never has more permission than that. */
 async function askWindows() {
   asking = true;
@@ -211,8 +232,8 @@ function phoneScreen() {
 function renderPhone() {
   if (remote || !meta) return;
   const key = meta.config.phone, control = meta.config.phone_control === "on", { nodes, link, shut, stuck } = phoneScreen();
-  const now = JSON.stringify([key, door, away, control, meta.config.phone_sleep, copied, stuck, phoneError, asking, door?.devices?.map(({ since }) => momentSince(since))]);
-  if (now === phoneDrawn) return;
+  const now = JSON.stringify([key, door, away, control, meta.config.phone_sleep, copied, stuck, phoneError, asking]);
+  if (now === phoneDrawn || document.activeElement?.dataset.act?.startsWith("name-")) return; // not while somebody types a name
   phoneDrawn = now;
   const focused = document.activeElement?.dataset?.act;
   const act = (name, text, run, className = "") => { const b = el("button", { type: "button", className }, text); b.dataset.act = name; b.addEventListener("click", run); return b; };
@@ -255,22 +276,21 @@ function renderPhone() {
     const sleeps = el("input", { type: "checkbox", checked: meta.config.phone_sleep === "on" });
     sleeps.dataset.act = "sleep";
     sleeps.addEventListener("change", async () => { phoneError = await saveConfig({ phone_sleep: sleeps.checked ? "on" : "" }).then(() => "", reasonOf); renderPhone(); });
-    /** For the browser of another device, or for the wattscope of another PC. It has the key: whoever has it can look. */
+    /** For the browser of another device, or for the wattscope of another PC. It has the invitation: the first one that uses it comes in. */
     const copyLink = async () => {
       copied = await navigator.clipboard.writeText(`${link}#${key}`).then(() => true, () => false);
       if (!copied) phoneError = L("Este navegador no dejó copiarlo.", "This browser did not let it be copied.");
       renderPhone();
       setTimeout(() => { copied = false; renderPhone(); }, 2500);
     };
-    const devices = door?.devices ?? [], KINDS = { Mac: L("Mac o iPad", "Mac or iPad"), "": L("Otro equipo", "Another device") };
+    const devices = (door?.devices ?? []).toSorted((a, b) => !!b.ip - !!a.ip || b.seen - a.seen);
     text.push(...(shut ? [] : [travels(away, away ? L("Cifrado de punta a punta por Tailscale.", "Encrypted from end to end by Tailscale.") : L("Sin cifrar, dentro de tu wifi. Para que vaya cifrado también en tu casa, usá el código de «Fuera de casa».", "Not encrypted, inside your wifi. To have it encrypted at home too, use the code of “Away from home”."))]),
-      el("div", { className: "devices" }, el("h3", {}, devices.length ? L("Mirando ahora", "Looking right now") : L("Nadie está mirando ahora", "Nobody is looking right now")),
-        ...(devices.length ? [el("ul", {}, ...devices.map(({ ip, kind, since, encrypted }) => el("li", {}, icon(encrypted ? "lock" : "open"), el("b", {}, KINDS[kind] ?? kind), el("span", {}, ip), el("span", {}, L(isToday(since) ? `desde las ${clock(since)}` : `desde el ${moment(since)}`, `since ${moment(since)}`)), el("span", {}, encrypted ? L("cifrado", "encrypted") : L("sin cifrar", "not encrypted")))))] : [])),
+      el("div", { className: "devices" }, el("h3", {}, devices.length ? L("Los que pueden entrar", "The ones that may come in") : L("Todavía no entró nadie", "Nobody has come in yet")), ...(devices.length ? [el("ul", {}, ...devices.map(deviceRow))] : [])),
       el("label", { className: "check" }, allow, L("Dejar que los celulares manejen las sesiones y pidan el aviso de que terminó", "Let phones control the sessions and ask to be told when it is done")),
       el("label", { className: "check" }, sleeps, L("Dejar que los celulares suspendan la PC", "Let phones put the PC to sleep")),
-      el("p", { className: "save" }, ...(link && !shut ? [act("link", copied ? L("Copiado", "Copied") : L("Copiar enlace", "Copy link"), copyLink)] : []), act("new", L("Cambiar la clave", "Change the key"), () => setPhone("new")), act("off", L("Apagar", "Turn off"), () => setPhone(""))),
+      el("p", { className: "save" }, ...(link && !shut ? [act("link", copied ? L("Copiado", "Copied") : L("Copiar enlace", "Copy link"), copyLink)] : []), ...(devices.length > 1 ? [act("clear", L("Sacar a todos", "Remove all of them"), () => ask(L("¿Sacar a todos los equipos?", "Remove all the devices?"), L("Para volver a entrar, cada uno va a tener que escanear un código nuevo.", "To come back, each one will have to scan a new code."), L("Sacar a todos", "Remove all of them")).then((yes) => yes && changePhone("drop", "all")))] : []), act("off", L("Apagar", "Turn off"), () => setPhone(""))),
       ...(shut ? [] : [note(away ? L("Tailscale es un servicio de otra empresa, gratis para uso personal. Une tus equipos en una red privada y cifrada: no hay que abrir nada en el router ni publicar la PC en internet.", "Tailscale is a service of another company, free for personal use. It joins your devices in a private, encrypted network: nothing has to be opened in the router and the PC is not published on the internet.")
-        : L("¿No carga? Fijate que el teléfono no esté en la red de invitados, que suele estar separada, ni usando una VPN. Cambiar la clave deja afuera a los teléfonos que ya entraron.", "It does not load? Check that the phone is not on the guest network, which is usually apart, nor using a VPN. Changing the key keeps out the phones that already came in."))]));
+        : L("¿No carga? Fijate que el teléfono no esté en la red de invitados, que suele estar separada, ni usando una VPN. Cada código deja entrar a un solo equipo: después aparece otro, y Windows te avisa quién entró.", "It does not load? Check that the phone is not on the guest network, which is usually apart, nor using a VPN. Each code lets a single device in: then there is another one, and Windows tells you who came in."))]));
   }
   if (phoneError) text.push(el("p", { role: "alert" }, phoneError));
   $("phone-text").replaceChildren(...text);

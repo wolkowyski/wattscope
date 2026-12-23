@@ -75,7 +75,7 @@ function showPane(name) {
 }
 showPane("gear");
 function renderSide() {
-  const { config } = meta, last = trials.done.at(-1), warned = [config.hot_cpu, config.hot_gpu, config.warn_alone, config.warn_resting, config.budget, config.updates].filter(Boolean).length, watching = door?.devices?.length;
+  const { config } = meta, last = trials.done.at(-1), warned = [config.hot_cpu, config.hot_gpu, config.warn_alone, config.warn_resting, config.budget, config.updates].filter(Boolean).length, watching = door?.devices?.filter(({ ip }) => ip).length;
   const says = {
     gear: plateTitle(),
     measure: rates.price ? L(`${money.format(rates.price)} por kWh`, `${money.format(rates.price)} per kWh`) : L("Falta el precio de la luz", "The price of electricity is missing"),

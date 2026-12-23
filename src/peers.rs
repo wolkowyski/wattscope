@@ -1,10 +1,12 @@
 //! Other PCs of the house that also run wattscope. Each one is asked for the reading of now by the
-//! same door that its phones use and with its key, so it is its owner who lets this one look.
+//! same door that its phones use. This one comes in with an invitation, like a phone, and gets a key
+//! of its own, so it is the owner of the other one who lets it look and who can show it the door.
 
 use std::net::SocketAddrV4;
 
 use crate::json;
 use crate::plug;
+use crate::say;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Peer {
@@ -38,6 +40,29 @@ impl Peer {
         format!("{}|{}|{}", self.name, self.address, self.key)
     }
 
+    /// Changes the invitation that came in its link for a key of its own. An older version gives back
+    /// the same one.
+    pub fn join(self) -> Result<Self, String> {
+        let Self { address, key, .. } = &self;
+        let request = format!(
+            "POST /pair HTTP/1.0\r\nHost: {address}\r\nUser-Agent: wattscope\r\nContent-Length: {}\r\n\r\n{key}",
+            key.len()
+        );
+        let answer = plug::send((*address).into(), &request).map_err(|_| {
+            say!(
+                "Esa PC no responde. Fijate que esté prendida, con wattscope abierto y el celular activado.",
+                "That PC does not answer. Check that it is on, with wattscope open and the phone turned on."
+            )
+        })?;
+        let key = key_in(&answer).ok_or_else(|| {
+            say!(
+                "Ese enlace ya se usó o cambió. Copiá uno nuevo en la otra PC.",
+                "That link was already used or it changed. Copy a new one on the other PC."
+            )
+        })?;
+        Ok(Self { key, ..self })
+    }
+
     /// What it answers when it is asked how it is, or None if it does not or its key is another one.
     fn ask(&self) -> Option<String> {
         let cookie = format!("Cookie: wattscope={}\r\n", self.key);
@@ -46,6 +71,17 @@ impl Peer {
         let good = head.split(' ').nth(1) == Some("200") && body.starts_with('{');
         good.then(|| body.to_string())
     }
+}
+
+/// The key that comes with a welcome.
+fn key_in(answer: &str) -> Option<String> {
+    let (head, _) = answer.split_once("\r\n\r\n")?;
+    let mut lines = head.lines();
+    let welcome = lines.next()?.split(' ').nth(1) == Some("200");
+    let cookie = lines.find_map(|line| line.strip_prefix("Set-Cookie: wattscope="))?;
+    let key = cookie.split(';').next()?;
+    let valid = key.len() >= 8 && key.bytes().all(|b| b.is_ascii_alphanumeric());
+    (welcome && valid).then(|| key.into())
 }
 
 /// Only the network of the house, or a private one made with Tailscale.
@@ -91,6 +127,20 @@ mod tests {
             "Living|192.168.0.20:8797",
         ] {
             assert_eq!(Peer::parse(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_invitation_turns_into_a_key_of_its_own() {
+        let welcome = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nSet-Cookie: wattscope=zzzzefgh23456789; Path=/\r\n\r\n";
+        assert_eq!(key_in(welcome).as_deref(), Some("zzzzefgh23456789"));
+        for bad in [
+            "HTTP/1.1 403 Forbidden\r\nSet-Cookie: wattscope=zzzzefgh23456789\r\n\r\n",
+            "HTTP/1.1 200 OK\r\n\r\nSet-Cookie: wattscope=zzzzefgh23456789",
+            "HTTP/1.1 200 OK\r\nSet-Cookie: wattscope=a|b;c\r\n\r\n",
+            "",
+        ] {
+            assert_eq!(key_in(bad), None, "{bad}");
         }
     }
 

@@ -850,7 +850,7 @@ select { font: inherit; color: var(--ink); }
 .phone .save { margin-top: var(--s1); }
 .travels { display: grid; grid-template-columns: auto 1fr; gap: var(--s2); align-items: start; font-size: var(--t-sm); color: var(--ink-2); } .travels .icon, .devices .icon { width: 1.25rem; height: 1.25rem; } .travels[data-safe="true"] .icon { color: var(--ok); }
 .devices { justify-self: stretch; } .devices h3 { font-size: var(--t-base); } .devices ul { margin: var(--s1) 0 0; padding: 0; list-style: none; }
-.devices li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--s2) var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--rule); font-size: var(--t-sm); } .devices li b { font-size: var(--t-base); font-weight: 600; } .devices li span { color: var(--ink-2); }
+.devices li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s2) var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--rule); } .devices li[data-here="true"] .icon { color: var(--ok); } .devices input::placeholder { font-weight: 600; color: var(--ink); } .devices button[data-sure] { border-color: var(--critical); color: var(--critical); }
 /* The outline of a phone, with the code on its screen. */
 .handset { display: grid; gap: var(--s2); justify-items: center; width: 16.75rem; min-height: 25rem; align-content: center; padding: 2.125rem 1.25rem 1.375rem; border: .1875rem solid var(--ink); border-radius: 1.875rem; background: var(--sheet); position: relative; text-align: center; font-size: var(--t-sm); }
 .handset::before { content: ""; position: absolute; top: .875rem; width: 3.5rem; height: .375rem; border-radius: .1875rem; background: var(--ink); }
@@ -1109,7 +1109,7 @@ footer .icon { width: 1.25rem; height: 1.25rem; color: var(--ink-2); }
   main { order: 2; grid-column: 1 / -1; min-width: 0; }
   .foot { grid-template-columns: 1fr 1fr; } .plate-name { grid-column: 1 / -1; }
   section { margin-top: var(--s6); scroll-margin-top: 4rem; }
-  .phone { grid-template-columns: 1fr; } .devices li { grid-template-columns: auto 1fr auto; } .devices li span:nth-of-type(n+2) { grid-column: 2 / -1; } .handset { justify-self: center; }
+  .phone { grid-template-columns: 1fr; } .handset { justify-self: center; }
   .marks { grid-template-columns: 1fr 1fr; } .marks div:nth-child(3) { border-left: 0; } .marks div:nth-child(n+3) { border-top: 1px solid var(--rule); }
   /* First what it costs, and the meter below. */
   .today { grid-template-columns: 1fr 1fr; grid-template-rows: none; } .today .meter { order: 1; grid-column: 1 / -1; border-radius: 0 0 var(--radius-m) var(--radius-m); padding: var(--s3); } .today #disc { order: 2; }

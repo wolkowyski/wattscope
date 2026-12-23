@@ -137,8 +137,8 @@ fn stream_events(
     let mut reader = hub.read(visitor, detail);
     loop {
         let events = reader.next();
-        if key.is_some() && hub.phone_key().as_deref() != key {
-            return Ok(()); // its key was withdrawn while it was watching
+        if key.is_some_and(|key| hub.phone_of(key).is_none()) {
+            return Ok(()); // it was shown the door while it was watching
         }
         // The comment also detects closed tabs.
         let data = if events.is_empty() {
@@ -313,6 +313,11 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
         }
         ("POST", "/sleep") => answer(&mut stream, hub.sleep()),
         ("GET", "/phone") => respond(&mut stream, "200 OK", JSON, &phone_json(hub, port)),
+        ("POST", "/phone/change") => {
+            hub.change_phones(&request.body);
+            respond(&mut stream, "200 OK", TEXT, "")
+        }
+        ("POST", "/peer") => answer(&mut stream, hub.add_peer(&request.body)),
         ("POST", "/phone/allow") => match firewall::ask(port + crate::PHONES) {
             Ok(()) => respond(&mut stream, "200 OK", TEXT, ""),
             Err(e) => respond(&mut stream, "409 Conflict", TEXT, &e),
@@ -353,15 +358,10 @@ pub fn serve(listener: TcpListener, hub: &'static Hub, port: u16) {
 
 // ---------- phones ----------
 
-/// Without stopping at the first difference, so the time it takes says nothing about the key.
-fn same_key(given: &str, key: &str) -> bool {
-    let differences = given.bytes().zip(key.bytes()).map(|(a, b)| a ^ b);
-    given.len() == key.len() && differences.fold(0, |all, d| all | d) == 0
-}
-
 /// The device that a browser says it is on. An iPad says that it is a Mac.
 fn device_of(agent: &str) -> &'static str {
-    const KNOWN: [(&str, &str); 6] = [
+    const KNOWN: [(&str, &str); 7] = [
+        ("wattscope", "wattscope"),
         ("iPhone", "iPhone"),
         ("iPad", "iPad"),
         ("Android", "Android"),
@@ -373,39 +373,49 @@ fn device_of(agent: &str) -> &'static str {
     found.map_or("", |(_, name)| name)
 }
 
-/// A phone shows its key once and gets a cookie that no script can read. With it, it can only look,
-/// unless the user also lets it begin and finish sessions.
+/// What keeps a phone in for a year since the last time: a cookie that no script can read.
+fn cookie_of(key: &str) -> String {
+    format!("Set-Cookie: {COOKIE}={key}; Max-Age=31536000; Path=/; HttpOnly; SameSite=Strict\r\n")
+}
+
+/// A phone shows the invitation once and gets a key of its own. With it, it can only look, unless
+/// the user also lets it begin and finish sessions.
 fn handle_phone(mut stream: TcpStream, hub: &Hub) -> std::io::Result<()> {
     stream.set_read_timeout(Some(TIMEOUT))?;
     stream.set_write_timeout(Some(TIMEOUT))?;
     let request = Request::read(&stream, None)?;
-    let Some(key) = hub.phone_key() else {
+    if hub.phone_key().is_none() {
         return Ok(());
-    };
+    }
+    let ip = stream.peer_addr()?.ip();
+    let kind = device_of(&request.agent);
     let (method, path) = (request.method.as_str(), request.path.as_str());
     if (method, path) == ("POST", "/pair") {
-        if !same_key(request.body.trim(), &key) {
+        let Some(key) = hub.let_in(request.body.trim(), kind, ip) else {
             std::thread::sleep(WRONG_KEY);
             return respond(&mut stream, "403 Forbidden", TEXT, "wrong key");
-        }
-        let cookie = format!(
-            "Set-Cookie: {COOKIE}={key}; Max-Age=31536000; Path=/; HttpOnly; SameSite=Strict\r\n"
-        );
-        return respond_with(&mut stream, "200 OK", TEXT, &cookie, b"");
+        };
+        return respond_with(&mut stream, "200 OK", TEXT, &cookie_of(&key), b"");
     }
-    let welcome = same_key(&request.key, &key);
+    let key = request.key.as_str();
+    let phone = hub.phone_of(key);
+    let welcome = phone.is_some();
     let own = |origin: &String| *origin == format!("http://{}", request.host);
     match (method, path) {
         ("GET", "/icon.png") => respond_with(&mut stream, "200 OK", "image/png", "", ICON),
         ("GET", "/") if !welcome => respond(&mut stream, "200 OK", HTML, PAIR_HTML),
         ("GET", "/pair.js") => respond(&mut stream, "200 OK", SCRIPT, PAIR_JS),
         _ if !welcome => respond(&mut stream, "401 Unauthorized", TEXT, "key needed"),
+        ("GET", "/") => {
+            let own = hub.greet(phone.unwrap_or_default(), kind);
+            let cookie = cookie_of(own.as_deref().unwrap_or(key));
+            respond_with(&mut stream, "200 OK", HTML, &cookie, PAGE[0].2.as_bytes())
+        }
         ("GET", EVENTS | EVENTS_WITH_DETAIL) => {
-            let ip = stream.peer_addr()?.ip();
             let encrypted = matches!(ip, IpAddr::V4(ip) if is_tailscale(ip));
-            let visitor = Visitor::new(ip, device_of(&request.agent), encrypted);
+            let visitor = Visitor::new(phone.unwrap_or_default(), ip, encrypted);
             let detail = path == EVENTS_WITH_DETAIL;
-            stream_events(stream, hub, Some((visitor, &key)), detail)
+            stream_events(stream, hub, Some((visitor, key)), detail)
         }
         ("POST", "/session")
             if hub.phone_controls()
@@ -425,7 +435,7 @@ fn handle_phone(mut stream: TcpStream, hub: &Hub) -> std::io::Result<()> {
         ("POST", "/sleep") if hub.phone_sleeps() && request.origin.as_ref().is_some_and(own) => {
             answer(&mut stream, hub.sleep())
         }
-        ("GET", "/app.json") => respond(&mut stream, "200 OK", JSON, &app_json(&key)),
+        ("GET", "/app.json") => respond(&mut stream, "200 OK", JSON, &app_json(key)),
         ("GET", path) if let Some(done) = look(&mut stream, hub, path) => done,
         _ => respond(&mut stream, "403 Forbidden", TEXT, "only on the PC"),
     }
@@ -494,7 +504,7 @@ fn address_towards(ip: Ipv4Addr) -> Option<Ipv4Addr> {
 }
 
 /// `{"open", "firewall", "home", "away", "devices"}`: whether phones can come in, where they find
-/// this PC and which ones are looking.
+/// this PC, which ones may look and which ones are doing it.
 fn phone_json(hub: &Hub, port: u16) -> String {
     const ANYWHERE: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1); // reserved for documentation
     const TAILSCALE: Ipv4Addr = Ipv4Addr::new(100, 100, 100, 100); // every member answers there
@@ -510,19 +520,13 @@ fn phone_json(hub: &Hub, port: u16) -> String {
         json::text(firewall::state(port + crate::PHONES)),
         link(home),
         link(away),
-        hub.visitors_json()
+        hub.phones_json()
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_key_has_to_match_whole() {
-        assert!(same_key("abcd", "abcd"));
-        assert!(!same_key("abcx", "abcd") && !same_key("abc", "abcd") && !same_key("", "abcd"));
-    }
 
     #[test]
     fn only_private_networks_are_near() {
@@ -539,7 +543,10 @@ mod tests {
             (device_of(iphone), device_of(android)),
             ("iPhone", "Android")
         );
-        assert_eq!(device_of("curl/8.0"), "");
+        assert_eq!(
+            (device_of("wattscope"), device_of("curl/8.0")),
+            ("wattscope", "")
+        );
     }
 
     #[test]

@@ -330,7 +330,7 @@ const KEY_LENGTH: usize = 16;
 /// 32 letters that are not mistaken for one another, in case the key has to be typed.
 const KEY_LETTERS: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
 
-fn new_key() -> String {
+pub fn new_key() -> String {
     let letter = |byte: u8| char::from(KEY_LETTERS[usize::from(byte % 32)]);
     random::<KEY_LENGTH>().map(letter).iter().collect()
 }
@@ -385,7 +385,7 @@ pub struct Config {
     pub updates: bool,
     /// The page already took the user through the first settings.
     welcomed: bool,
-    /// The key that lets phones in. Without it, nothing outside this PC can connect.
+    /// The invitation for the next phone. Without it, nothing outside this PC can connect.
     pub phone: Option<String>,
     /// From a phone, sessions can be begun, finished and named. Otherwise it only looks.
     pub phone_control: bool,

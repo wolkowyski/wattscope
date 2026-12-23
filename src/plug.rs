@@ -34,12 +34,17 @@ pub fn get(addr: SocketAddr, path: &str) -> std::io::Result<String> {
 
 /// `headers`: whole lines, each one with its ending.
 pub fn get_with(addr: SocketAddr, path: &str, headers: &str) -> std::io::Result<String> {
+    // HTTP/1.0 so the device answers in one piece and closes the connection.
+    let request = format!("GET {path} HTTP/1.0\r\nHost: {addr}\r\n{headers}\r\n");
+    send(addr, &request)
+}
+
+/// Sends a whole request and brings the whole answer.
+pub fn send(addr: SocketAddr, request: &str) -> std::io::Result<String> {
     let mut stream = TcpStream::connect_timeout(&addr, TIMEOUT)?;
     stream.set_read_timeout(Some(TIMEOUT))?;
     stream.set_write_timeout(Some(TIMEOUT))?;
-    // HTTP/1.0 so the device answers in one piece and closes the connection.
     // Sent as one block: small devices may only look at the first one.
-    let request = format!("GET {path} HTTP/1.0\r\nHost: {addr}\r\n{headers}\r\n");
     stream.write_all(request.as_bytes())?;
     let mut body = Vec::new();
     stream.take(MAX_RESPONSE).read_to_end(&mut body)?;

@@ -31,6 +31,7 @@ mod nap;
 mod own;
 mod peaks;
 mod peers;
+mod phones;
 mod plug;
 mod programs;
 mod psu;
