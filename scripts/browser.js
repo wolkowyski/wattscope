@@ -82,6 +82,7 @@ async function open({ width = 1600, height = 1000, keep = {}, phone = false, dra
   for (const domain of ["Page", "Runtime", "Log"]) await send(`${domain}.enable`);
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: phone });
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  if (phone) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   if (drawn) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   const first = `for (const [k, v] of Object.entries(${JSON.stringify({ "wattscope.welcomed": "yes", "wattscope.lang": "es", ...keep })})) if (localStorage.getItem(k) == null) localStorage.setItem(k, v);
     sessionStorage.setItem("wattscope.demo", "seen");

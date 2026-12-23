@@ -360,7 +360,7 @@ function renderStats(s) {
   for (const ser of SERIES) {
     ser.item.hidden = s?.series[ser.key] == null;
     ser.swatch.classList.toggle("hatched", !!isEstimated(ser, s));
-    setText(ser.value, fmtW(s?.series[ser.key]));
+    setText(ser.value, `${isEstimated(ser, s) ? "≈ " : ""}${fmtW(s?.series[ser.key])}`);
   }
   peakItem.hidden = span === LIVE_S;
   const { points } = charted();

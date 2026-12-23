@@ -57,6 +57,8 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
     }));
   });
 
+  /** What is pressed and is too low for a finger. The links inside a text are as tall as the text. */
+  const tiny = () => [...document.querySelectorAll("main :is(button, select, summary, label.check), #menu a, .prefs button")].filter((node) => node.checkVisibility({ visibilityProperty: true }) && node.getBoundingClientRect().height < 24).map((node) => `${node.tagName}#${node.id} ${node.textContent.trim().slice(0, 20)}`);
   test("a phone sees its own page, and only what it may", async () => {
     const tab = await open({ width: 390, height: 844, phone: true });
     for (const slug of ["ahora", "historial", "tu-pc"]) {
@@ -65,9 +67,46 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
       assert.deepEqual(await tab.run(() => [...document.querySelectorAll(".only-pc")].filter((node) => node.checkVisibility()).map((node) => node.id || node.className)), [], slug);
       assert.doesNotMatch(await tab.run(texts), LEFTOVERS, slug);
       assert.deepEqual(await overflow(tab), [], `${slug} is wider than the phone`);
+      assert.deepEqual(await tab.run(tiny), [], `${slug} has something too small for a finger`);
     }
+    await tab.run(() => { location.hash = "looks"; });
+    assert.deepEqual(await tab.run(tiny), []);
     assert.deepEqual(tab.wrong, []);
     await tab.close();
+  });
+
+  /* Other kinds of PC, that no one of ours is: what Windows would say about them, over the readings of the demo. */
+  const NONE = [null, "none", null], about = (lo, hi) => [(lo + hi) / 2, "est", null, lo, hi], measured = (watts) => [watts, "meas", "Windows Energy Meter"];
+  const BLANK = { psu: "", psu_w: "", fans: "", monitors: "", case: "", case_name: "", card_long: "" }, COLD = { heat: [null, null], rpm: [], busy: [], hwinfo: "closed", hwinfo_ms: null, hwinfo_age: null, monitor: null, rest: null };
+  const KINDS = {
+    "a PC without a single sensor": [{ gpus: ["AMD Radeon RX 6600"], cards: [{ maker: null, watts: null }], gpu_needs_limit: true, psu: null, cores: [], monitors: [], ram: [], disks: [], config: { ...BLANK, tariff: "", programs: "" } }, { ...COLD, cpu: NONE, cores: [], gpus: [NONE], ram: NONE, disks: NONE, fans: about(0.3, 9), board: NONE, measured: 0, total: null, loss: null, outlet: null }],
+    "a laptop on its battery": [{ gpus: ["NVIDIA GeForce RTX 4060 Laptop GPU"], form: "laptop", seems: "laptop", psu: null, graphics: "Intel(R) UHD Graphics", config: BLANK }, { ...COLD, cpu: measured(14.2), graphics: 1.2, gpus: [about(0, 1)], naps: ["off"], ram: about(1.4, 4), disks: about(0.1, 2), fans: NONE, board: about(8, 14), measured: 14.2, battery: [28.4, 63, null], total: [28.4, 28.4], loss: null, outlet: null, rest: [12, 13] }],
+    "a mini PC with only estimates": [{ gpus: [], cards: [], form: "mini", seems: "mini", psu: null, tdp: [28, 28], cores: [], monitors: [], config: BLANK }, { ...COLD, cpu: about(12, 40), cores: [], gpus: [], naps: [], ram: about(1.4, 6), disks: about(0.8, 7), fans: NONE, board: about(10, 26), measured: 0, total: [24, 79], loss: [5, 20], outlet: [29, 99] }],
+    "two video cards and many cores": [{ gpus: ["NVIDIA GeForce RTX 5090", "NVIDIA GeForce RTX 5090"], cards: [{ maker: "ASUS", watts: 575 }, { maker: "MSI", watts: 575 }], cores: Array.from({ length: 24 }, (_, i) => [i < 8 ? 1 : 0, [i]]), config: {} }, { cpu: measured(253), cores: Array(24).fill(9.5), gpus: [measured(575), measured(563)], naps: ["awake", "awake"], measured: 1394, total: [1450, 1500], loss: [90, 130], outlet: [1540, 1630] }],
+  };
+  /** Puts one of them in the place of the PC of the demo. */
+  function become([kind, reading]) {
+    const { onmessage, tell } = events, dress = (all) => ({ ...all, ...kind, config: { ...all.config, ...kind.config } });
+    events.onmessage = ({ data }) => { const all = JSON.parse(data); onmessage({ data: JSON.stringify({ ...all, ...reading, used: reading.measured ? all.used : [0, 0, ...all.used.slice(2)] }) }); };
+    events.tell = (name, text) => { const all = JSON.parse(text); if (name === "detail") all.gpus = kind.gpus.map(() => all.gpus[0]); tell.call(events, name, JSON.stringify(name === "meta" ? dress(all) : all)); };
+    samples = [];
+    events.tell("meta", JSON.stringify(meta));
+    for (let i = 5; i > 0; i--) events.push(Math.floor(Date.now() / 1000) - i);
+  }
+  for (const [name, kind] of Object.entries(KINDS)) test(name, async () => {
+    for (const phone of [false, true]) {
+      const tab = await open({ width: phone ? 390 : 1366, phone });
+      for (const slug of ["ahora", "historial", "tu-pc", ...(phone ? [] : ["sources", "bienvenida"])]) {
+        await tab.go(slug);
+        await tab.run(become, kind);
+        await wait(300);
+        assert.doesNotMatch(await tab.run(texts), LEFTOVERS, slug);
+        assert.deepEqual(await overflow(tab), [], `${slug} does not fit`);
+        if (slug === "ahora") for (const [text, guessed] of await tab.run(() => SERIES.filter(({ item }) => !item.hidden).map((ser) => [ser.value.textContent, isEstimated(ser, samples.at(-1))]))) assert.equal(text.startsWith("≈"), guessed, `the legend says ${text}`);
+      }
+      assert.deepEqual(tab.wrong, []);
+      await tab.close();
+    }
   });
 
   /** Texts that are hard to read on what they have behind, by the rule AA of WCAG. */
