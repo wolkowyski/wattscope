@@ -29,9 +29,10 @@ function stretchesOf(from, to) {
 }
 function renderAwake() {
   loadUptime();
-  const marks = sightMarks(), section = $("awake"), days = kind === "day" ? [marks[0], marks.at(-1)] : marks;
-  section.hidden = !uptime || kind === "year";
-  if (section.hidden) return;
+  const marks = sightMarks(), none = !uptime || kind === "year", days = kind === "day" ? [marks[0], marks.at(-1)] : marks;
+  $("times").dataset.kind = none ? "" : kind;
+  $("times-on").hidden = $("times-say").hidden = none;
+  if (none) return;
   const now = `${uptimeAt}|${days}|${Math.floor(Date.now() / 60_000)}|${meta.config.lang}`;
   if (now === awakeDrawn) return;
   awakeDrawn = now;
@@ -54,7 +55,7 @@ function renderAwake() {
   setText($("awake-say"), [
     L(`Prendida ${duration(on * 1000)}${starts.length ? `, y arrancó ${starts.length === 1 ? "una vez" : `${starts.length} veces`}` : ""}.`, `On for ${duration(on * 1000)}${starts.length ? `, and it started ${starts.length === 1 ? "once" : `${starts.length} times`}` : ""}.`),
     of("asleep").length && L(`Suspendida ${duration(long(of("asleep")) * 1000)}.`, `Asleep for ${duration(long(of("asleep")) * 1000)}.`),
-    cuts.length && L(`${cuts.length === 1 ? "Se apagó de golpe una vez" : `Se apagó de golpe ${cuts.length} veces`}: ${cuts.slice(0, 4).map(([a]) => when(a)).join(", ")}${cuts.length > 4 ? "…" : ""}.`, `It went off all of a sudden ${cuts.length === 1 ? "once" : `${cuts.length} times`}: ${cuts.slice(0, 4).map(([a]) => when(a)).join(", ")}${cuts.length > 4 ? "…" : ""}.`),
+    cuts.length && L(`${cuts.length === 1 ? "Se apagó de golpe una vez" : `Se apagó de golpe ${cuts.length} veces`}: ${cuts.slice(0, 4).map(([a]) => when(a)).join(", ")}${cuts.length > 4 ? ` y ${cuts.length - 4} más` : ""}.`, `It went off all of a sudden ${cuts.length === 1 ? "once" : `${cuts.length} times`}: ${cuts.slice(0, 4).map(([a]) => when(a)).join(", ")}${cuts.length > 4 ? ` and ${cuts.length - 4} more` : ""}.`),
     missed > 1800 && L(`wattscope no midió ${duration(missed * 1000)} de ese tiempo porque estaba cerrado: con «Iniciar con Windows», en el ícono de al lado del reloj, no se pierde nada.`, `wattscope did not measure ${duration(missed * 1000)} of that time because it was closed: with “Start with Windows”, on the icon next to the clock, nothing is missed.`),
   ].filter(Boolean).join(" "));
 }

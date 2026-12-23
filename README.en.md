@@ -51,7 +51,7 @@ The page has three parts: **Now**, with the live consumption; **History**, with 
 
 The history keeps what is measured apart from what is estimated at the outlet, and shows the cost of both. It also tells which part of the PC used it, at what hours you use it most, how long it was on with nobody using it, how the month will end and what all of that is equal to. Any period can be printed or downloaded for Excel. If the price of electricity changes, what came before keeps the one it had, and there can be hours with another price.
 
-**What changed** compares each period with the one before: whether it was on for longer or it worked harder, and which part explains it. **When it was on** shows each day as a strip, with the times it slept and the power cuts. It comes from the log of Windows, so it includes weeks before wattscope was installed. On a laptop that is plugged in, the total is estimated with what the battery taught while you used it unplugged: ten minutes are enough.
+**What changed** compares each period with the one before: whether it was on for longer or it worked harder, and which part explains it. **When you use it** shows each day as a strip, with the times it slept and the power cuts, and beside it the hours of a usual week that use the most. The strips come from the log of Windows, so they include weeks before wattscope was installed. On a laptop that is plugged in, the total is estimated with what the battery taught while you used it unplugged: ten minutes are enough.
 
 ### Which program used it
 

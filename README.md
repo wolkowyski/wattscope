@@ -61,7 +61,9 @@ El gráfico en vivo va de los últimos 5 minutos a las últimas 24 horas, con la
 
 El historial guarda por separado lo medido y lo que se estima en el enchufe, y muestra el costo de los dos. También dice en qué parte de la PC se fue, a qué horas la usás más, cuánto tiempo estuvo prendida sin que nadie la usara, cómo va a cerrar el mes y a qué equivale todo eso. Si cambia el precio de la luz, lo anterior conserva el que tenía. Cada período se puede imprimir o bajar para Excel.
 
-**Qué cambió** compara cada período con el anterior: si estuvo más tiempo prendida o si trabajó más, y qué parte lo explica. **Cuándo estuvo prendida** muestra cada día en una tira, con las suspensiones y los cortes de luz. Sale del registro de Windows, así que incluye semanas anteriores a instalar wattscope.
+**Qué cambió** compara cada período con el anterior: si estuvo más tiempo prendida o si trabajó más, y qué parte lo explica. **Cuándo la usás** muestra cada día en una tira, con las suspensiones y los cortes de luz, y al lado las horas de más consumo de una semana típica. Las tiras salen del registro de Windows, así que incluyen semanas anteriores a instalar wattscope.
+
+![Qué cambió contra el mes anterior y cuándo estuvo prendida la PC, con datos de ejemplo](docs/img/when.png)
 
 Si tu boleta cobra distinto según la hora o por escalones, el precio también. En una notebook enchufada, el total se estima con lo que la batería enseñó mientras la usabas desenchufada: con diez minutos alcanza.
 
@@ -225,7 +227,7 @@ La lista de fuentes sale de la [exportación oficial de 80 PLUS](https://www.cle
 
 `node demo/build.mjs target/demo` arma la misma página con unos minutos grabados en la PC de desarrollo y un historial de ejemplo, sin nada detrás: cualquier servidor de archivos la muestra. El workflow *Demo* la publica en GitHub Pages.
 
-`packaging/winget.ps1 -Version 0.11.0` escribe y valida los manifiestos de winget de una versión ya publicada.
+`packaging/winget.ps1 -Version 0.11.1` escribe y valida los manifiestos de winget de una versión ya publicada.
 
 Al subir una etiqueta `v*`, GitHub compila el ejecutable, comprueba que arranque y publica la versión con lo que dice de ella `CHANGELOG.md`.
 

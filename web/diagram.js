@@ -3,7 +3,7 @@
 // Thicker and faster means more power; the square root keeps a 2 W RAM visible next to a 350 W GPU.
 const SVG = "http://www.w3.org/2000/svg";
 const STRAND_GAP = 3, TIP = 9, BUNDLE = 48;
-const narrow = matchMedia("(max-width: 860px)"); // the diagram turns vertical
+const narrow = matchMedia("(max-width: 860px)"), upright = matchMedia("(max-width: 1100px)"); // how the diagram stands
 const cables = new Map();
 let wiring = null; // what drawCables has to draw: { feed, parts }
 const cableWidth = (c) => c.kind === "none" ? 2 : Math.min(12, 2.5 + Math.sqrt(Math.max(c.watts, 0)) * 0.55);
@@ -66,7 +66,7 @@ function sendPulse(key) {
 }
 function drawCables() {
   if (!wiring) return;
-  const { feed, parts } = wiring, vertical = narrow.matches, origin = rectOf($("diagram"));
+  const { feed, parts } = wiring, vertical = upright.matches, origin = rectOf($("diagram"));
   $("cables").setAttribute("viewBox", `0 0 ${origin.w} ${origin.h}`);
   // With several cards at full work, all of them get thinner to fit in the same bundle.
   const wide = parts.map(cableWidth), sum = (list) => list.reduce((a, b) => a + b, 0), thin = Math.min(1, BUNDLE / sum(wide)), widths = wide.map((w) => w * thin);

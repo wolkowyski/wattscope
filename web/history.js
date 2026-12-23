@@ -247,7 +247,7 @@ function renderHabits() {
     return cell;
   })]);
   box.replaceChildren(el("span"), ...Array.from({ length: 24 }, (_, h) => el("span", {}, h % 6 ? "" : `${h} h`)), ...cells);
-  const at = flat.indexOf(top), peak = L(`Lo más alto es los ${dayName(Math.floor(at / 24), "long")} a las ${at % 24} h, con ${fmtW(top)} de promedio.`, `The highest is on ${dayName(Math.floor(at / 24), "long")}s at ${at % 24}:00, with ${fmtW(top)} on average.`);
+  const at = flat.indexOf(top), peak = L(`Lo más alto: los ${dayName(Math.floor(at / 24), "long")} a las ${at % 24} h, con ${fmtW(top)} de promedio.`, `The highest is on ${dayName(Math.floor(at / 24), "long")}s at ${at % 24}:00, with ${fmtW(top)} on average.`);
   const missing = flat.includes(null);
   setText($("week-note"), !top ? L("Aparece cuando haya una hora completa guardada.", "It shows up when a whole hour is saved.")
     : `${peak} ${missing ? L("Las horas vacías todavía no pasaron ninguna vez desde que empezó el historial.", "The empty hours have not come yet since the history began.") : L(`Promedio de las últimas ${WEEKS} semanas; con la PC apagada cuenta cero.`, `Average of the last ${WEEKS} weeks; with the PC off it counts as zero.`)}`);

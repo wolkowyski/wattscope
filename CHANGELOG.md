@@ -2,6 +2,16 @@
 
 Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wolkowyski/wattscope/releases).
 
+## 0.11.1
+
+Lo más útil primero, y todo un poco más fácil de leer.
+
+- **Quién la hace trabajar ahora** pasa a estar debajo del diagrama, con los cuatro programas que más suman.
+- **Cuándo la usás** junta en un solo lugar las horas en que estuvo prendida y el mapa de una semana típica.
+- Las listas van sobre papel, así las líneas del relieve ya no cruzan las letras.
+- Los números de los núcleos, los motores y los ventiladores del diagrama son más grandes.
+- Con la ventana en media pantalla se cortaban los watts de cada parte. Ahora el diagrama se para y entra entero.
+
 ## 0.11.0
 
 El total también en notebooks, mini PC y PC sin medidor, un aviso cuando la PC termina lo que está haciendo, y qué cambió de un período a otro.

@@ -110,7 +110,7 @@ $("programs-on").addEventListener("click", async () => {
 
 /* ---------- who makes it work right now ---------- */
 // The same estimate as in the history, of the last few seconds.
-const WORKING_ROWS = 6;
+const WORKING_ROWS = 4; // the style keeps their room, so that nothing below moves
 let workers = null, workersAt = 0;
 async function takeWorkers() {
   if (!programsOn() || document.hidden || page !== "now" || !onScreen.has("working") || Date.now() - workersAt < 4500) return;

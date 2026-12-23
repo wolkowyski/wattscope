@@ -30,7 +30,7 @@ function renderChanges() {
   if (now.alone >= 1800) say(duration(now.alone * 1000), L(`prendida sin que nadie la usara${rates.price ? `, que costaron ${fmtCost(now.cost.wasted, true)} o más` : ""}`, `on with nobody using it${rates.price ? `, which cost ${fmtCost(now.cost.wasted, true)} or more` : ""}`));
   if (kind !== "day") {
     const spans = marks.slice(0, -1).map((t, i) => [used(t, marks[i + 1]).total, t]), [wh, t] = spans.reduce((a, b) => b[0] > a[0] ? b : a), name = dateText(t, kind === "year" ? { month: "long" } : { weekday: "long", day: "numeric", ...(kind === "month" ? { month: "long" } : {}) });
-    if (spans.filter(([each]) => each).length > 1) say(`≈ ${fmtWh(wh)}`, L(`${kind === "year" ? "en" : "el"} ${name}, lo más alto`, `${kind === "year" ? "in" : "on"} ${name}, the highest`));
+    if (spans.filter(([each]) => each).length > 1) say(`≈ ${fmtWh(wh)}`, L(`${kind === "year" ? "en" : "el"} ${name.replace(",", "")}, lo más alto`, `${kind === "year" ? "in" : "on"} ${name}, the highest`));
   }
   const [first] = programsOn() && programs.state === "ready" ? [...Ledger.byProgram(programs.rows, rates)].map(([place, one]) => [one.own[0] + one.own[1], place]).filter(([, place]) => programs.names[place][0]).sort(([a], [b]) => b - a) : [];
   if (first?.[0] >= 1) say(`≈ ${fmtWh(first[0])}`, L(`de ${programName(programs.names, first[1])}, lo que más la hizo trabajar`, `of ${programName(programs.names, first[1])}, what made it work the most`));

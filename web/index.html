@@ -294,6 +294,17 @@
       </div>
     </section>
 
+    <section id="working" class="only-pc" aria-labelledby="working-title">
+      <div>
+        <h2 id="working-title" data-en="Who makes it work right now">Quién la hace trabajar ahora</h2>
+        <p class="note" data-en="What each program adds over the PC at rest, estimated: the CPU in blue and the GPU in orange. The rest of the day is in <a href='#programs'>History</a>.">Lo que cada programa le suma a la PC en reposo, estimado: en azul la CPU y en naranja la GPU. Lo del resto del día está en <a href="#programs">Historial</a>.</p>
+      </div>
+      <div>
+        <ul class="workers" id="workers"></ul>
+        <p class="plain" id="workers-say"></p>
+      </div>
+    </section>
+
     <section id="today" class="today" aria-label="Lo que va gastando" data-en-aria-label="What it has used so far">
       <figure class="meter" id="meter" aria-label="Medidor de energía" data-en-aria-label="Energy meter">
         <div class="register-line">
@@ -440,13 +451,6 @@
         <button type="button" id="stretch-out" data-en="Remove">Quitar</button>
       </div>
     </section>
-
-    <section id="working" class="only-pc" aria-labelledby="working-title">
-      <div class="title"><h2 id="working-title" data-en="Who makes it work right now">Quién la hace trabajar ahora</h2></div>
-      <ul class="workers" id="workers"></ul>
-      <p class="plain" id="workers-say"></p>
-      <p class="note" data-en="An estimate: it shares out what the processor and the video card use above rest, by how much each program makes them work. The CPU is in blue and the GPU in orange. The rest of the day is in <a href='#programs'>History</a>.">Es una estimación: reparte lo que el procesador y la placa de video gastan por encima del reposo, según cuánto los hace trabajar cada programa. En azul la CPU y en naranja la GPU. Lo del resto del día está en <a href="#programs">Historial</a>.</p>
-    </section>
   </div>
 
   <div class="page" data-page="history" hidden>
@@ -508,12 +512,24 @@
       <p class="plain" id="changes-none" hidden></p>
     </section>
 
-    <section id="awake" aria-labelledby="awake-title" hidden>
-      <div class="title"><h2 id="awake-title" data-en="When it was on">Cuándo estuvo prendida</h2>
-        <ul class="key awake-key" aria-label="Cómo leerlo" data-en-aria-label="How to read it"><li><i class="on"></i><span data-en="On">Prendida</span></li><li><i class="asleep"></i><span data-en="Asleep">Suspendida</span></li><li><i class="down"></i><span data-en="Off">Apagada</span></li><li><i class="cut"></i><span data-en="Went off all of a sudden">Se apagó de golpe</span></li></ul></div>
-      <div class="awake" id="awake-rows"></div>
-      <p class="plain" id="awake-say"></p>
-      <p class="note" data-en="It comes from the log of Windows, so it also knows the time when wattscope was not open.">Sale del registro de Windows, así que también sabe del tiempo en que wattscope no estaba abierto.</p>
+    <section id="awake" aria-labelledby="awake-title">
+      <div class="title"><h2 id="awake-title" data-en="When you use it">Cuándo la usás</h2></div>
+      <div class="times" id="times">
+        <div id="times-on">
+          <div class="times-head"><h3 data-en="On, hour by hour">Prendida, hora por hora</h3>
+            <ul class="key awake-key" aria-label="Cómo leerlo" data-en-aria-label="How to read it"><li><i class="on"></i><span data-en="On">Prendida</span></li><li><i class="asleep"></i><span data-en="Asleep">Suspendida</span></li><li><i class="down"></i><span data-en="Off">Apagada</span></li><li><i class="cut"></i><span data-en="Went off all of a sudden">Se apagó de golpe</span></li></ul></div>
+          <div class="awake" id="awake-rows"></div>
+        </div>
+        <div id="times-say">
+          <p class="plain" id="awake-say"></p>
+          <p class="note" data-en="It comes from the log of Windows, so it also knows the time when wattscope was not open.">Sale del registro de Windows, así que también sabe del tiempo en que wattscope no estaba abierto.</p>
+        </div>
+        <div id="habits">
+          <div class="times-head"><h3 data-en="In a usual week">En una semana típica</h3><p class="week-scale" id="week-scale" hidden><span>0 W</span><i></i><span></span></p></div>
+          <div class="week" id="week" role="img"></div>
+          <p class="note" id="week-note"></p>
+        </div>
+      </div>
     </section>
 
     <section id="programs" class="only-pc" aria-labelledby="programs-title">
@@ -584,18 +600,11 @@
       </div>
     </section>
 
-    <div class="two" id="routine">
-      <section id="habits" aria-labelledby="habits-title">
-        <div class="title"><h2 id="habits-title" data-en="When you use it">Cuándo la usás</h2></div>
-        <div class="week" id="week" role="img"></div>
-        <div class="week-foot"><p class="note" id="week-note"></p><p class="week-scale" id="week-scale" hidden><span>0 W</span><i></i><span></span></p></div>
-      </section>
-      <section id="equals" aria-labelledby="equals-title">
-        <div class="title"><h2 id="equals-title" data-en="What it is equal to">A qué equivale</h2></div>
-        <ul class="equals" id="equals-list"></ul>
-        <p class="note" id="equals-note"></p>
-      </section>
-    </div>
+    <section id="equals" aria-labelledby="equals-title">
+      <div class="title"><h2 id="equals-title" data-en="What it is equal to">A qué equivale</h2></div>
+      <ul class="equals" id="equals-list"></ul>
+      <p class="note" id="equals-note"></p>
+    </section>
   </div>
 
   <div class="page pc-grid" data-page="pc" hidden>

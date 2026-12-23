@@ -18,14 +18,14 @@ looksBox.addEventListener("change", (e) => {
 
 /* Which sections there are on two of the pages, and in which order. */
 const BLOCKS = {
-  now: [...(pocket ? [["board", L("Los números grandes", "The big figures")], ["today", L("Hoy, este mes y la sesión", "Today, this month and the session")], ["chart-section", L("La potencia en el tiempo", "Power over time")]] : []), ["flow", L("Por dónde pasa la energía", "Where the power goes")], ...(pocket ? [] : [["today", L("Hoy, este mes y la sesión", "Today, this month and the session")]]), ["finish", L("Aviso cuando termina", "Notice when it is done")], ["peers", L("Las otras PC", "The other PCs")], ["inside", L("La PC en 3D y cada parte", "The PC in 3D and each part")], ...(pocket ? [] : [["chart-section", L("La potencia en el tiempo", "Power over time")]]), ...(remote ? [] : [["working", L("Qué programas la hacen trabajar", "Which programs make it work")]])],
-  history: [["period", L("El consumo del período", "The consumption of the period")], ["changes", L("Qué cambió", "What changed")], ["awake", L("Cuándo estuvo prendida", "When it was on")], ["programs", L("Programas", "Programs")], ["sessions", L("Sesiones", "Sessions")], ["routine", L("Cuándo la usás y a qué equivale", "When you use it and what it is equal to")]],
+  now: [...(pocket ? [["board", L("Los números grandes", "The big figures")], ["today", L("Hoy, este mes y la sesión", "Today, this month and the session")], ["chart-section", L("La potencia en el tiempo", "Power over time")]] : []), ["flow", L("Por dónde pasa la energía", "Where the power goes")], ...(remote ? [] : [["working", L("Quién la hace trabajar", "Who makes it work")]]), ...(pocket ? [] : [["today", L("Hoy, este mes y la sesión", "Today, this month and the session")]]), ["finish", L("Aviso cuando termina", "Notice when it is done")], ["peers", L("Las otras PC", "The other PCs")], ["inside", L("La PC en 3D y cada parte", "The PC in 3D and each part")], ...(pocket ? [] : [["chart-section", L("La potencia en el tiempo", "Power over time")]])],
+  history: [["period", L("El consumo del período", "The consumption of the period")], ["changes", L("Qué cambió", "What changed")], ["awake", L("Cuándo la usás", "When you use it")], ["programs", L("Programas", "Programs")], ["sessions", L("Sesiones", "Sessions")], ["equals", L("A qué equivale", "What it is equal to")]],
 };
 /** `{ now: [[id, shows]], history: … }`: what was chosen, with any section that is new at the end. */
 function chosenBlocks() {
   const kept = JSON.parse(localStorage.getItem("wattscope.blocks") ?? "{}");
   return Object.fromEntries(Object.entries(BLOCKS).map(([name, all]) => {
-    const own = (kept[name] ?? []).map((id) => id[0] === "-" ? [id.slice(1), false] : [id, true]).filter(([id]) => all.some(([known]) => known === id));
+    const own = (kept[name] ?? []).map((id) => id.replace("routine", "equals")).map((id) => id[0] === "-" ? [id.slice(1), false] : [id, true]).filter(([id]) => all.some(([known]) => known === id));
     return [name, [...own, ...all.filter(([id]) => !own.some(([other]) => other === id)).map(([id]) => [id, true])]];
   }));
 }
