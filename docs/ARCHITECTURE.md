@@ -40,8 +40,9 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `main` | Arranque, puerto, una sola instancia, reemplazo de una versión anterior, subcomando `diagnose` |
 | `collector` | Lee todo cada 1 a 10 segundos, arma el balance y guarda las últimas muestras |
 | `sources` | Energy Meter, NVML, actividad de discos y memoria compartida de HWiNFO |
+| `radeon` | Los watts de las placas AMD, con ADL |
 | `plug` | Enchufes Shelly y Tasmota por HTTP |
-| `inventory` | Qué componentes tiene la PC |
+| `inventory` | Qué componentes tiene la PC, y qué monitores |
 | `estimate` | Rangos para lo que no tiene sensor |
 | `psu` | Lista de fuentes de alimentación y lo que pierden |
 | `detail` | Uso, frecuencias y temperaturas; solo se lee con la página abierta |
@@ -59,7 +60,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `http` | Página, flujo en vivo, historial, lista de fuentes, configuración e informe; y la puerta de solo lectura para celulares |
 | `tray`, `badge` | Ícono, menú e inicio con Windows; y los watts dibujados como ícono |
 | `firewall` | Si el firewall de Windows deja entrar a los celulares, y pedir ese permiso |
-| `win` | Ayudas comunes para llamar a Windows |
+| `win` | Ayudas comunes para llamar a Windows, y la batería |
 | `web/index.html`, `web/style.css` | El contenido de la página y su aspecto, incluidos en el ejecutable |
 | `web/boot.js` | Tema, tinta, tamaño de letra e idioma, antes de que se dibuje nada |
 | `web/base.js`, `web/live.js` | Lo que usan todos los demás, y la conexión con el recolector |
@@ -68,11 +69,13 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `web/history.js`, `web/programs.js`, `web/sessions.js` | La página Historial: los períodos, los hábitos y las equivalencias; los programas; y las sesiones |
 | `web/settings.js`, `web/data.js`, `web/alerts.js`, `web/trial.js`, `web/looks.js` | La página Tu PC: la configuración y el celular; los datos guardados; los avisos; la prueba guiada; y la apariencia |
 | `web/glance.js`, `web/card.js` | El tablero de la mini ventana, la pantalla completa, OBS y el celular; y la tarjeta de la PC |
-| `web/guide.js`, `web/pocket.js` | La guía de los primeros ajustes con el aviso de versión nueva; y lo que cambia en un celular |
+| `web/hello.js`, `web/guide.js`, `web/pocket.js` | La bienvenida; la guía de los primeros ajustes con el aviso de versión nueva; y lo que cambia en un celular |
 | `web/ledger.js` | Las cuentas del historial: qué suma cada período y cuánto costó. No toca la página, así que tiene sus propias pruebas |
 | `web/motion.js` | El reloj de las animaciones y el relieve del fondo |
 | `web/pc.js` | La PC en 3D: dónde va cada pieza y cómo se dibuja |
 | `web/pair.html`, `web/pair.js` | Lo que ve un celular hasta que muestra su clave |
+| `demo/` | La página sin wattscope detrás, para publicarla: unos minutos grabados y un historial de ejemplo |
+| `packaging/` | Los manifiestos de winget |
 
 ## 4. Decisiones
 
@@ -84,12 +87,15 @@ Cada componente usa la primera fuente disponible:
 |---|---|---|---|
 | CPU | Energy Meter de Windows | HWiNFO | «Sin sensor» |
 | GPU NVIDIA | NVML, del driver (potencia y contador de energía) | — | «Sin sensor» |
+| GPU AMD | ADL, del driver: la placa entera | ADL, solo el chip: +10 a +30 % | Como otra GPU |
 | Otra GPU | — | — | % de su límite según Windows × límite que carga el usuario, ±10 % |
 | RAM | HWiNFO (DDR5) | Canal DRAM de Energy Meter | Por tipo y tamaño de cada módulo |
 | Discos | — | — | Entre lo que declara para dormir y para trabajar, según su actividad |
-| Ventiladores | — | — | Cubo de la velocidad que informa HWiNFO × cuántos hay en cada conector, más las luces y la bomba; sin datos, 1 a 6 ventiladores |
+| Ventiladores | — | — | Cubo de la velocidad que informa HWiNFO × cuántos hay en cada conector, más las luces según su color y la bomba; con su etiqueta, menos margen; sin datos, 1 a 6 ventiladores |
 | Placa madre | — | — | Mediciones publicadas + 5 a 15 % del consumo de la CPU |
-| Total en el enchufe | Shelly o Tasmota | — | Suma de todo + pérdidas de la fuente |
+| Monitor | — | — | Los watts de su ficha, de la mitad al máximo; dormido, menos de 0,5 W |
+| Notebook desenchufada | Lo que entrega la batería, según Windows | — | Sin total |
+| Total en el enchufe | Shelly o Tasmota | — | Suma de todo + pérdidas de la fuente + monitor |
 
 La CPU y la GPU no se estiman sin datos de la propia PC: usan demasiado, y un error ahí taparía a todo lo demás. Si falta una de las dos, tampoco hay total.
 
@@ -105,7 +111,11 @@ El uso, las frecuencias y las temperaturas se leen únicamente mientras hay una 
 - **Sirve para cualquier marca.** No se pregunta el modelo de los ventiladores ni de la placa madre: el rango cubre los modelos comunes. Sí se puede cargar cuántos hay, porque la placa solo ve conectores: en la PC de desarrollo, HWiNFO muestra 4 y los ventiladores son 14.
 - **Con enchufe inteligente** el total es una medición. La diferencia con los sensores muestra cuánto usan en conjunto las partes sin sensor.
 - **Pérdida de la fuente:** hay tres niveles de precisión: el modelo exacto (lista de 80 PLUS o ficha del fabricante), la certificación (lo que hace el 80 % de las fuentes de esa categoría) o ninguna. Se interpolan las pérdidas en watts y no la eficiencia, porque crecen casi en línea recta.
-- **Notebooks:** no hay total. La pantalla usa una parte grande y no hay datos para estimarla.
+- **Notebooks:** enchufadas no hay total, porque la pantalla usa una parte grande y no hay datos para estimarla. Desenchufadas, la batería informa los watts que entrega, y eso es todo lo que usan. Se cuenta como medido, y del enchufe no sale nada.
+- **El monitor cuelga del enchufe y no de la fuente:** por eso no entra en su pérdida ni en su carga. Con enchufe inteligente no se suma, porque ya se mide lo que esté conectado ahí.
+- **Las luces** gastan según su color: cada LED tiene tres, y una que recorre todos los colores tiene en promedio la mitad prendida.
+- **Cuánto hay en cada módulo de RAM** se sabe en dos casos. Si la BIOS separa la memoria en nodos NUMA, Windows informa cada uno, y se lo reconoce por su tamaño. Y si los módulos son iguales y están en varios canales, el procesador reparte los datos en pedacitos entre todos, así que están igual de llenos. En los demás se muestra solo el total.
+- **Cada núcleo** se llena según su uso, el promedio de sus hilos, así todos juntos dan el uso del procesador. Hasta la 0.8 se comparaba con el que más gastaba, y los seis parecían llenos.
 - **Sin doble conteo:** la GPU integrada ya está dentro del paquete de la CPU. En los AMD de varios chips, los contadores repetidos se cuentan una vez.
 
 ### 4.3 Energía e historial
@@ -138,8 +148,8 @@ El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y
 
 **Los programas** son dos respuestas distintas que nunca se suman:
 
-- **Lo que gastó la PC mientras lo usabas.** Es medido: toda la energía de la PC mientras ese programa era la ventana en uso y había alguien usándola. No dice que todo sea culpa de él.
-- **Lo de cada uno, estimado.** Ningún sensor mide los watts de un programa. Lo que se reparte es lo que la CPU y la GPU gastaron **por encima de la hora más tranquila del último mes**: si se repartiera todo, a un programa que trabaja un 1 % en una PC quieta le tocaría el consumo entero. La CPU se reparte por los ciclos que usó cada proceso y la GPU por cuánto ocupó cada uno los motores que dibujan y calculan. Lo que queda (el reposo, y los programas que casi no trabajaron) se muestra aparte, así que la suma da siempre lo medido. No incluye la fuente, los ventiladores ni el resto.
+- **Lo que gastó la PC mientras lo usabas.** Es medido, y Windows dice cuál es la ventana: toda la energía de la PC mientras ese programa era la ventana en uso y había alguien usándola. No dice que todo sea culpa de él.
+- **Lo de cada uno, estimado.** Ningún sensor mide los watts de un programa. Lo que se reparte es lo que la CPU y la GPU gastaron **por encima de la hora más tranquila del último mes**: si se repartiera todo, a un programa que trabaja un 1 % en una PC quieta le tocaría el consumo entero. La CPU se reparte por los ciclos que usó cada proceso y la GPU por cuánto ocupó cada uno los motores que dibujan y calculan. Lo que queda (el reposo, y los programas que casi no trabajaron) se muestra aparte, así que la suma da siempre lo medido. No incluye la fuente, los ventiladores ni el resto. De cada uno se guarda además el máximo propio y cuántos segundos trabajó. Es lo que la página muestra primero: con lo otro, estar en un editor de texto mientras se dibuja un juego le ponía al editor los watts del juego.
 
 Los procesos se miran cada 5 segundos. Sus contadores solo crecen, así que nada se pierde en el medio, salvo un programa que abre y cierra entre dos miradas: eso queda sin repartir. Windows entrega la lista completa en una sola llamada (0,7 ms con 145 procesos) y los motores de la GPU en otra (0,4 ms). Todo lo que está en la carpeta de Windows, o a lo que Windows no deja preguntarle, va junto con el nombre «Windows».
 
@@ -164,6 +174,8 @@ El límite del procesador viene en 95 °C porque el de la PC de desarrollo llega
 - **Un solo tablero** para la mini ventana, la pantalla completa, OBS y el celular: cambia de tamaño y de orden con el lugar donde se lo pone. La mini ventana usa Document Picture-in-Picture, que por ahora solo tienen los navegadores basados en Chromium.
 - **`/now.json`** es la puerta para otros programas. Tiene nombres claros y no cambia con la página, que usa otro formato más compacto.
 - **HTML, CSS y JavaScript sin framework.** Se incluye en el ejecutable y no carga nada de internet. Cada tema tiene su archivo, pero los scripts viajan unidos en uno: comparten lo que definen sin un paso de compilación, y nada puede pasar en la página cuando llegó solo una parte.
+- **Una bienvenida, una sola vez.** La configuración dice si ya se vio, y no el navegador, para que otro navegador no la repita. No aparece si la dirección pide otra cosa. Usa un segundo dibujo 3D, que existe solo mientras se la mira.
+- **Los ajustes se guardan solos y de a uno.** Viaja únicamente lo que cambió, y el recolector lo aplica sobre lo que tiene: con la configuración entera, dos páginas abiertas se pisaban.
 - **Tres páginas en una dirección.** Ahora, Historial y Tu PC son partes del mismo documento, y lo que sigue al `#` dice cuál se ve (`/#historial`) o a qué sección ir (`/#phone`). Comparten la conexión y los datos: cambiar de página no pide nada, y las que no se ven no se dibujan. El botón de volver del navegador funciona, y en el celular es igual.
 - **Server-Sent Events y no WebSocket.** Los datos van en un solo sentido y el navegador reconecta solo.
 - **Una instancia.** Al abrirlo de nuevo se reconoce al que ya está corriendo y se abre su página. Usa el primer puerto libre entre 8787 y 8796. Si el que corre es de una versión anterior, le pide que guarde y se cierre, y toma su lugar: si no, abrir una descarga nueva mostraría la página vieja.
@@ -173,7 +185,7 @@ El límite del procesador viene en 95 °C porque el de la PC de desarrollo llega
 
 Las animaciones comparten un reloj de 12 cuadros por segundo, y la PC en 3D tiene el suyo, de 30, porque a 12 los ventiladores se verían a los saltos. Se detienen si la página no tiene el foco o está oculta, y cada una se detiene también cuando su parte de la página no está a la vista. Una animación CSS infinita se redibuja a la frecuencia del monitor, y a 240 Hz eso aparecía en el consumo de la GPU que se está mostrando. Con «reducir movimiento» activado en Windows se quitan la entrada y los puntos en circulación.
 
-El relieve del fondo lo dibuja un shader, porque en la GPU cuesta mucho menos que en el procesador, a 3 cuadros por segundo (6 detrás de la PC): se mueve tan lento que no se nota. Si el navegador no tiene WebGL, o lo haría con el procesador, no se dibuja y todo lo demás funciona igual.
+El relieve del fondo lo dibuja un shader, porque en la GPU cuesta mucho menos que en el procesador. Tiene su propio ritmo, y cada uno lo elige: quieto, 3, 30 o 60 cuadros por segundo. Viene en 30, y en 3 en un celular. A 3, como hasta la 0.8, se veía a los saltos. Se detiene como todo lo demás, y si la placa no da abasto baja sola la resolución y después el ritmo; con la batería de una notebook no pasa de 10. Si el navegador no tiene WebGL, o lo haría con el procesador, no se dibuja y todo lo demás funciona igual.
 
 La PC en 3D solo se mueve si está a la vista y la ventana tiene el foco; si no, se redibuja cuando hay un dato nuevo. En la RTX 3090 cada cuadro lleva entre 0,9 y 1,7 ms, y a 30 por segundo no se notó diferencia en su consumo. En un equipo que no llega a ese ritmo baja sola la resolución, hasta el 40 %.
 
@@ -257,11 +269,13 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D22 | Ventana propia con el navegador que ya está | Cero peso y ninguna dependencia | WebView2 (hay que manejar una ventana y una API más); Tauri |
 | D23 | Apariencia por navegador y no en la configuración | Cada pantalla pide lo suyo, y así un celular no cambia la PC | Guardarla en `config.txt` |
 | D24 | Aviso de versión nueva apagado, leyendo adónde manda `releases/latest` | No hace falta la API ni una clave, y son unos pocos bytes por día | Actualizarse solo (habría que descargar y ejecutar algo sin firma); avisar por defecto (rompería que nada salga a internet) |
+| D25 | Placas AMD con ADL y no con ADLX | Las dos son de AMD y vienen con el driver. ADL son funciones sueltas de C, y ADLX, objetos de C++: sin una placa para probar, un error en su tabla de funciones cerraría el programa | ADLX; solo el porcentaje que informa Windows |
+| D26 | El monitor con los watts de su ficha | Windows dice el modelo y si está dormido, pero ninguno informa su consumo | Una lista de modelos (no hay una fuente abierta); no contarlo |
+| D27 | Demo con respuestas inventadas del lado de la página | Es la misma página que el programa, así que no hay otra que mantener | Un servidor en internet; una grabación en video |
 
 ## 6. Próximos pasos posibles
 
-1. GPU AMD medida con ADLX, e investigar el equivalente de Intel.
-2. En notebooks, el total con la descarga de la batería que informa Windows.
-3. El consumo de los ventiladores según los amperes de su etiqueta.
-4. El monitor como una parte más, y bajar el límite de una placa NVIDIA desde la página.
-5. El ejecutable firmado, y publicarlo en winget.
+1. Probar en una placa AMD, en una notebook y con Intel, e investigar cómo se miden las placas Intel.
+2. El ejecutable firmado, y publicarlo en winget.
+3. Que vaya cifrado de punta a punta también en casa, y avisos en el celular con la página cerrada.
+4. Una aplicación propia, sin depender del navegador que haya.

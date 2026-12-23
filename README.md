@@ -19,7 +19,9 @@ Hace falta Windows 11 de 64 bits. No pide permisos de administrador ni instala d
 1. Descargá `wattscope.exe` de la [última versión](https://github.com/wolkowyski/wattscope/releases/latest) y guardalo donde quieras. Es un solo archivo, sin instalador.
 2. Abrilo. Como no está firmado, Windows puede mostrar un aviso de SmartScreen la primera vez.
 3. Se abre la página y queda un ícono al lado del reloj con los watts de ahora. Desde ahí se vuelve a abrir, se empieza una sesión, se elige si arranca con Windows y se cierra.
-4. Una guía de cuatro pasos te lleva a lo que Windows no sabe: la fuente, el gabinete, el precio de la luz y el celular. Todo se puede saltar.
+4. La primera vez, una bienvenida cuenta de dónde sale cada dato, enseña a poner HWiNFO y te lleva a lo que Windows no sabe: la fuente, el gabinete, el precio de la luz y el celular. Todo se puede saltar.
+
+![La bienvenida: lo que usa la PC en ese momento, junto al dibujo que después se desarma](docs/img/welcome.png)
 
 Para actualizar alcanza con abrir el ejecutable nuevo: cierra el anterior y sigue con tu configuración y tu historial.
 
@@ -27,33 +29,40 @@ Para actualizar alcanza con abrir el ejecutable nuevo: cierra el anterior y sigu
 
 | Componente | Consumo | Además |
 |---|---|---|
-| Procesador | Medido, total y por núcleo | Uso y frecuencia de cada hilo; temperaturas con HWiNFO |
-| Placa de video NVIDIA | Medido | Uso de cada motor (3D, copia, video), memoria dedicada y compartida, temperatura, ventiladores |
-| Placa de video de otra marca | Estimado, si cargás el límite de su ficha | Lo mismo |
-| Memoria RAM | Medido con HWiNFO si es DDR5; si no, estimado | Uso; watts y temperatura de cada módulo con HWiNFO |
+| Procesador | Medido, total y por núcleo | Uso de cada núcleo, uso y frecuencia de cada hilo; temperaturas con HWiNFO |
+| Placa de video NVIDIA | Medido | Uso de cada motor (3D, copia, video), memoria dedicada y compartida, temperatura, ventiladores, cuánto le queda hasta su límite y qué la frena |
+| Placa de video AMD | Medido por su driver, si lo informa | Lo mismo, salvo el límite |
+| Placa de video de otra marca | Estimado, si cargás el límite de su ficha | Lo mismo, salvo el límite |
+| Memoria RAM | Medido con HWiNFO si es DDR5; si no, estimado | Cuánto hay en cada módulo, si se puede saber; watts y temperatura de cada uno con HWiNFO |
 | Discos | Estimado con lo que declara cada NVMe y su actividad | Actividad, lectura, escritura y temperatura |
-| Ventiladores y bomba | Estimado por su velocidad y cuántos hay en cada conector | RPM con HWiNFO |
+| Ventiladores y bomba | Estimado por su velocidad, sus luces y cuántos hay en cada conector | RPM con HWiNFO |
 | Placa madre | Estimado con mediciones publicadas | Temperaturas con HWiNFO |
 | Fuente | Estimado: lo que pierde en calor | Eficiencia y curva según la carga |
+| Monitor | Estimado con los watts de su ficha, si los cargás | Windows dice cuál es y si está apagado |
+| Notebook desenchufada | Medido: lo que entrega la batería | Cuánta carga queda |
 | Total en el enchufe | Medido con un enchufe inteligente; si no, estimado | Costo, historial, sesiones y máximos de cada parte |
 
 La PC se ve en 3D: se gira, se separan sus piezas y se pinta por consumo, temperatura o uso. El relieve de atrás muestra lo mismo: cuanto más alta la montaña, más consume esa parte. Las partes son las tuyas. Lo que Windows no informa se elige con **Armar**: el gabinete (mid tower, full tower, pecera o chico), el tamaño de la placa madre, el cooler, el grosor y la posición de la placa de video, las luces, y dónde va y para dónde sopla cada ventilador. **Aire** dibuja por dónde pasa, y **Foto** guarda la PC como imagen.
+
+![El aire de la PC: entra por los costados y por abajo, se calienta y sale por arriba y por atrás](docs/img/air.webp)
 
 ![Armar la PC: el gabinete, el cooler y los ventiladores de cada conector, con los lugares libres a la vista](docs/img/build.png)
 
 Cuando el consumo de una parte sube de golpe, un pulso recorre su cable y la parte se ilumina.
 
-La página tiene tres partes: **Ahora**, con el consumo en vivo; **Historial**, con lo que gastó cada día, semana, mes y año; y **Tu PC**, con la configuración.
+La página tiene tres partes: **Ahora**, con el consumo en vivo; **Historial**, con lo que gastó cada día, semana, mes y año; y **Tu PC**, con la configuración ordenada en grupos.
+
+![Tu PC: el menú dice cómo está cada grupo, y Medición muestra qué fuente responde](docs/img/settings.png)
 
 El gráfico en vivo va de los últimos 5 minutos a las últimas 24 horas, con las temperaturas abajo; arrastrando sobre él se ve cuánto gastó ese rato. Los sensores se leen cada 1 a 10 segundos, a elección. La página y el ícono están en español y en inglés, y el costo se calcula en la moneda que elijas.
 
-El historial guarda por separado lo medido y lo que se estima en el enchufe, y muestra el costo de los dos. También dice en qué parte de la PC se fue, a qué horas la usás más, cuánto tiempo estuvo prendida sin que nadie la usara, cómo va a cerrar el mes y a qué equivale todo eso. Si cambia el precio de la luz, lo anterior conserva el que tenía. Cada período se puede imprimir o bajar para Excel. En una notebook no se estima el total, porque la pantalla usa mucho y no hay datos para calcularla.
+El historial guarda por separado lo medido y lo que se estima en el enchufe, y muestra el costo de los dos. También dice en qué parte de la PC se fue, a qué horas la usás más, cuánto tiempo estuvo prendida sin que nadie la usara, cómo va a cerrar el mes y a qué equivale todo eso. Si cambia el precio de la luz, lo anterior conserva el que tenía. Cada período se puede imprimir o bajar para Excel. En una notebook enchufada no se estima el total, porque la pantalla usa mucho y no hay datos para calcularla; desenchufada, lo mide la batería.
 
 ### Con qué programa se fue
 
-Si lo activás, wattscope anota qué programa es la ventana en uso y cuánto gasta la PC mientras tanto: horas, promedio, máximo, energía y costo. Aparte, siempre con ≈, estima cuánto hizo gastar cada uno a la CPU y a la GPU. Viene apagado: guarda solo el nombre del programa, nunca el título de la ventana, y no sale de tu PC.
+Si lo activás, wattscope estima cuánto hizo gastar cada programa a la CPU y a la GPU, esté adelante o detrás: cuánto trabajó, promedio, máximo, energía y costo. Ningún sensor mide los watts de un programa, así que siempre van con ≈. Aparte muestra lo que gastó toda la PC mientras cada uno era la ventana en uso, que sí es medido. En **Ahora** se ve quién la hace trabajar en ese momento. Viene apagado: guarda solo el nombre del programa, nunca el título de la ventana, y no sale de tu PC.
 
-![Lo que gastó la PC con cada programa, con datos de ejemplo](docs/img/programs.png)
+![Lo que gastó cada programa, con datos de ejemplo](docs/img/programs.png)
 
 Con eso una **sesión** puede empezar sola al abrir un juego y terminar al cerrarlo. También se empiezan a mano, y dos sesiones se comparan parte por parte: por ejemplo, el mismo juego antes y después de cambiar la calidad gráfica.
 
@@ -73,7 +82,7 @@ En **Tu PC**, la prueba hace trabajar a la PC por etapas y mide cada una: en rep
 
 ### A tu gusto
 
-Cuatro tintas (la de siempre, cianotipo, sepia y alto contraste), en claro y en oscuro; letra más grande; colores para daltonismo; más o menos relieve, y qué secciones se ven y en qué orden. Cada navegador guarda las suyas.
+Cuatro tintas (la de siempre, cianotipo, sepia y alto contraste), en claro y en oscuro; letra más grande; colores para daltonismo; más o menos relieve, quieto o en movimiento, y qué secciones se ven y en qué orden. Cada navegador guarda las suyas.
 
 ![La misma página en cianotipo](docs/img/blueprint.png)
 
@@ -150,9 +159,10 @@ El de PowerShell está probado; los de Rainmeter y Home Assistant siguen su docu
 
 ## Mejoras opcionales
 
-- **HWiNFO:** abrilo y activá *Shared Memory Support* en su configuración para sumar la RAM DDR5, las temperaturas y las RPM. La versión gratuita lo apaga cada 12 horas; la página avisa cuando pasa.
+- **HWiNFO:** la bienvenida y **Tu PC** → *Ayuda* muestran cómo ponerlo en cuatro pasos. Con *Shared Memory Support* activado suma la RAM DDR5, las temperaturas y las RPM. La versión gratuita lo apaga cada 12 horas; la página avisa cuando pasa.
 - **Fuente de alimentación:** buscá la tuya en **Tu PC** entre más de 11.000 modelos medidos por el laboratorio de 80 PLUS. Con eso se achica el margen del total.
-- **Ventiladores:** la placa madre ve conectores, no ventiladores. Si tenés varios en cadena, tocá **Armar** en el dibujo de la PC y poné los que cuelgan de cada conector en su lugar. La estimación los cuenta a todos.
+- **Ventiladores:** la placa madre ve conectores, no ventiladores. Si tenés varios en cadena, tocá **Armar** en el dibujo de la PC y poné los que cuelgan de cada conector en su lugar. La estimación los cuenta a todos, y si copiás ahí lo que dice su etiqueta (los amperes del motor y de las luces), el margen se achica.
+- **Monitor:** en **Tu PC** aparece el que tenés conectado. Con los watts de su ficha se suma a lo que sale del enchufe.
 - **Enchufe inteligente:** mide el total real por la red local, sin nube ni contraseña. Se probó con un simulador, todavía no con un equipo real.
 
 ## Privacidad
@@ -168,7 +178,8 @@ El de PowerShell está probado; los de Rainmeter y Home Assistant siguen su docu
 | | Probado | Debería andar, sin probar |
 |---|---|---|
 | Procesador | AMD Ryzen de escritorio | Intel y AMD de escritorio y notebook que informen su energía a Windows 11 |
-| Placa de video | NVIDIA (RTX 3090) | Otras NVIDIA; AMD e Intel, con el límite cargado a mano |
+| Placa de video | NVIDIA (RTX 3090) | Otras NVIDIA; AMD, por su driver; Intel, con el límite cargado a mano |
+| Equipo | De escritorio | Notebooks: sin total cuando están enchufadas, y con lo que entrega la batería cuando no |
 | Memoria | DDR5 con HWiNFO | DDR4 y anteriores, estimadas |
 | Enchufe inteligente | Simulador | Shelly y Tasmota reales |
 | Celular | iPhone 14 con Safari, por wifi | Android; fuera de casa, con Tailscale |
@@ -177,7 +188,7 @@ Si lo probás en otro equipo, contalo en un [issue](https://github.com/wolkowysk
 
 ## Reportar un problema
 
-En **Tu PC**, el botón *Copiar informe técnico* junta lo que expone tu equipo, sin números de serie ni datos personales. Pegalo en un [issue](https://github.com/wolkowyski/wattscope/issues). También sirve si todo anda bien en un equipo distinto de los que figuran en [las pruebas](docs/RESEARCH.md).
+En **Tu PC** → *Ayuda*, el botón *Copiar informe técnico* junta lo que expone tu equipo, sin números de serie ni datos personales. Pegalo en un [issue](https://github.com/wolkowyski/wattscope/issues). También sirve si todo anda bien en un equipo distinto de los que figuran en [las pruebas](docs/RESEARCH.md).
 
 ## Desarrollo
 
@@ -199,7 +210,15 @@ La última comprueba que en el dibujo de la PC ninguna pieza atraviese a otra, e
 
 La lista de fuentes sale de la [exportación oficial de 80 PLUS](https://www.clearesult.com/80plus/certified-psus/all-certified-psus). Para actualizarla, descargala y corré `py scripts/psu_list.py <archivo>`.
 
+`node demo/build.mjs target/demo` arma la misma página con unos minutos grabados en la PC de desarrollo y un historial de ejemplo, sin nada detrás: cualquier servidor de archivos la muestra. El workflow *Demo* la publica en GitHub Pages.
+
+`packaging/winget.ps1 -Version 0.9.0` escribe y valida los manifiestos de winget de una versión ya publicada.
+
 Al subir una etiqueta `v*`, GitHub compila el ejecutable, comprueba que arranque y publica la versión con lo que dice de ella `CHANGELOG.md`.
+
+### Quién decide y qué se firma
+
+El ejecutable todavía no está firmado. Lo compila GitHub Actions a partir del código de cada etiqueta, y la descripción de cada versión trae su SHA-256. Quien mantiene el proyecto, [wolkowyski](https://github.com/wolkowyski), revisa los cambios y aprueba cada versión.
 
 - [CHANGELOG.md](CHANGELOG.md): las novedades de cada versión.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): cómo está hecho y por qué.

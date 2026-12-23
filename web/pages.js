@@ -23,6 +23,7 @@ function showPage(name) {
   markPage();
   showGlance(name);
 }
+if (remote) document.querySelector(".brand a").href = L("#ahora", "#now"); // the welcome is about setting up the PC
 /** Opens the page of a section, if it is in another one, and goes there. */
 function goTo(section) {
   const name = section.closest("[data-page]").dataset.page;

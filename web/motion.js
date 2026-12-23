@@ -34,7 +34,8 @@ setInterval(() => {
 }, FRAME_MS);
 /** Calls back so many times per second. A plain requestAnimationFrame would wake the page up on every one of the 240 of some monitors. */
 const paced = (rate, run) => setTimeout(() => requestAnimationFrame(run), 1000 / rate - 1000 / 120);
-let flowRate = Number(localStorage.getItem("wattscope.motion") ?? 30), flowing = false, flowedAt = 0, lateFrames = 0, coarse = 1;
+const USUAL_MOTION = pocket ? "3" : "30"; // a phone has a battery to look after
+let flowRate = Number(localStorage.getItem("wattscope.motion") ?? USUAL_MOTION), flowing = false, flowedAt = 0, lateFrames = 0, coarse = 1;
 function flow(now = performance.now()) {
   flowing = flowRate > 0 && reliefPower > 0 && page !== "obs" && goesByItself();
   if (!flowing) return;

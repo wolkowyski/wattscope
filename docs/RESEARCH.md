@@ -51,7 +51,12 @@ Percentiles 10 y 90 de cada certificación, en porcentaje. Son los que usa el pr
 | Módulo de RAM | 0,7 W a 3 W por cada 8 GB, con tope de 5 W | En la PC de prueba, dos DDR5 usan 0,8 y 1,1 W en reposo. [Crucial](https://eu.crucial.com/eur/en/how-much-power-does-memory-use) recomienda calcular 3 W cada 8 GB y 5 W por módulo |
 | GPU que no es NVIDIA | ±10 % | Contra una NVIDIA, el porcentaje de Windows quedó dentro del 5 % |
 
-Los números de AnandTech, Elektroda, Noctua, Igor's Lab, Crucial, las bombas y las luces se tomaron de los resúmenes de un buscador: sus páginas no se abrieron para confirmarlos.
+| Ventilador con su etiqueta | La mitad a la totalidad de amperes × 12 V × (RPM ÷ RPM máximas)³, más hasta 0,5 W | Seasonic declara para un mismo modelo [0,10 A de uso y 0,18 A como máximo](https://ko.seasonic.com/pub/media/pdf/consumer/datasheet/MagFlow-ARGB.pdf): por eso el mínimo es la mitad |
+| Color de las luces | Blanco, todo; un color, la suma de sus tres canales; todos los colores, la mitad | Cada LED son tres, y su brillo es proporcional al tiempo que está prendido |
+| Monitor | De la mitad de su consumo normal a su máximo; sin máximo, 1,4 veces lo normal | BenQ declara 25 W y 35 W para el [GW2790T](https://www.benq.com/en-us/monitor/home/gw2790t/spec.html), 25 y 33 para el [GW2790P](https://www.benq.com/en-us/monitor/home/gw2790p/spec.html) y 20 y 25 para el [GW2791](https://www.benq.eu/en-eu/monitor/home/gw2791/spec.html), y menos de 0,5 W dormidos los tres. La mitad como mínimo es un criterio propio: ninguno lo declara |
+| Radeon que informa solo su chip | +10 a +30 % | En una RX 6800, el programa mostró [203 W](https://www.servethehome.com/amd-radeon-rx-6800-16gb-gpu-review/6/) y la placa entera midió [237 W](https://kitguru.net/components/graphic-cards/dominic-moass/amd-rx-6800-review/30): 17 % más. Son dos equipos distintos |
+
+Los números de AnandTech, Elektroda, Noctua, Igor's Lab, Crucial, Seasonic, ServeTheHome, KitGuru, las bombas y las luces se tomaron de los resúmenes de un buscador: sus páginas no se abrieron para confirmarlos.
 
 ### Tiras de luces del gabinete
 
@@ -84,7 +89,10 @@ El país sale de la región que tiene Windows, y para los que no están en la li
 | LibreHardwareMonitor 0.9.6 | CPU, GPU; DIMM sin potencia | Sí (PawnIO) | Coincide con HWiNFO; útil como referencia | MPL-2.0 |
 | PawnIO | Acceso a MSR/SMBus | Sí | No hace falta: Windows ya expone RAPL | Driver firmado; módulos LGPL-2.1 |
 | **Windows Energy Meter** (PDH, `\Energy Meter(*)\Power`) | Paquete y núcleos de la CPU, en mW | **No** | ✅ Elegido para CPU | Parte de Windows |
-| **NVML** (`nvml.dll` del driver) | Potencia de placa de la GPU, en mW | **No** | ✅ Elegido para GPU NVIDIA | Parte del driver NVIDIA |
+| **NVML** (`nvml.dll` del driver) | Potencia de placa de la GPU, en mW; su límite y qué la frena | **No** | ✅ Elegido para GPU NVIDIA | Parte del driver NVIDIA |
+| **ADL** (`atiadlxx.dll` del driver) | Watts de la placa entera (sensor 73) o de su chip (sensor 23) | **No** | Elegido para GPU AMD, sin probar en una | Parte del driver AMD; los números salen de sus [encabezados](https://github.com/GPUOpen-LibrariesAndSDKs/display-library) |
+| **Batería** (`CallNtPowerInformation`) | mW que entrega y cuánta carga queda | **No** | Elegido para notebooks, sin probar en una | Parte de Windows |
+| **Nodos NUMA** (PDH, `\NUMA Node Memory(*)`) | Memoria total y libre de cada nodo | **No** | ✅ Elegido para la RAM de cada módulo | Parte de Windows |
 
 ## Mediciones
 
@@ -198,6 +206,8 @@ La prueba no es concluyente, porque otros programas también usaban la GPU, pero
 
 **Relieve del fondo (0.5).** Mediana de la GPU durante 20 s, con los demás programas quietos: 31,0 W con el relieve y 31,0 W sin él; 31,1 W con la PC en 3D a la vista. Cada cuadro a ventana completa le lleva 0,9 ms a una RTX 3090. En una de cada cuatro cargas de la página la placa subió a unos 120 W durante 2 o 3 segundos; no se comprobó la causa. Falta medirlo en una GPU integrada.
 
+**Relieve con más curvas y a 30 cuadros (0.9).** Cada cuadro de la ventana entera (1905 × 957 px) le lleva 0,22 ms a la RTX 3090, contra 0,37 ms antes de simplificar la parte más lenta del dibujo. A 30 por segundo son 6,6 ms de cada segundo. El efecto en watts no se pudo medir: mientras tanto había un juego abierto, y la placa pasaba de 34 a 230 W por él.
+
 **PC en 3D con WebGL (0.6).** Mediana de la GPU en W durante 8 s, alternando el dibujo quieto con distintas velocidades y con otros programas abiertos:
 
 | Modo | En cada tanda |
@@ -252,6 +262,14 @@ Medido el 2026-12-22 en la PC de desarrollo (Windows 11, Ryzen 5 7600, RTX 3090)
 - **Las cuentas cierran:** en 30 segundos con un juego abierto, los sensores dieron 53,4 W de CPU y 193,4 W de GPU, y la suma de lo repartido y lo que quedó sin repartir, 55,1 y 196,8 W. La diferencia es de los segundos que entran en cada ventana. Con dos procesos de cálculo sumados aparecieron con su parte (6,8 W) y la suma volvió a cerrar.
 - **Lo que no se puede comprobar:** que la parte de cada programa sea la real. No hay ningún medidor por programa contra el cual compararla; por eso va siempre con ≈.
 
+### La memoria de cada módulo
+
+En la PC de desarrollo hay un módulo de 16 GB y otro de 32 GB, y la BIOS los separa en dos nodos NUMA. Windows informa 32.405 y 16.351 MB, así que cada nodo es un módulo entero, aunque el primero no es el del canal A. Con 11,5 GB en uso había 11,1 GB en el de 32 y 0,4 GB en el de 16: llena uno y después el otro.
+
+### HWiNFO
+
+Los pasos de la bienvenida salen de su manual, que se instala con la versión 8.50: las dos formas de bajarlo, el permiso de administrador, «Sensors-only», la pestaña «General / User Interface», «Shared Memory Support», «Auto Start» y el límite de 12 horas. El ejecutable está firmado por «REALiX, s.r.o.».
+
 ## Acceso desde fuera de casa
 
 Consultado el 2026-12-22, en resúmenes de búsqueda de la documentación oficial. Falta probarlo con una cuenta real.
@@ -279,7 +297,9 @@ Del código GPL no se copia nada: se estudian el enfoque y los resultados, y se 
 | 1 | Volver de suspensión | El código descarta los intervalos largos; falta probarlo en vivo |
 | 2 | Otras PCs: Intel, Ryzen anteriores, notebooks, Windows 10 y Windows en otro idioma | Informe técnico de cada equipo |
 | 3 | Notebooks: si leer NVML mantiene despierta la GPU dedicada | Comparar la batería con y sin wattscope |
-| 4 | GPU AMD e Intel | Requiere ese hardware |
+| 4 | GPU AMD (ADL) e Intel | Requiere ese hardware: hasta ahora solo se probó qué pasa cuando no está |
+| 12 | La batería de una notebook | Requiere ese hardware: el dibujo se probó con una lectura inventada |
+| 13 | El consumo de un monitor contra un medidor | Medidor de enchufe, con brillo mínimo y máximo |
 | 5 | Enchufe inteligente real | Hasta ahora solo se probó con un simulador que responde como indica la documentación de Shelly |
 | 6 | Huella durante horas | Contadores del proceso |
 | 7 | El total estimado contra un medidor real | Medidor de enchufe, en reposo y con carga |

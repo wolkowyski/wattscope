@@ -869,7 +869,7 @@ select { font: inherit; color: var(--ink); }
 .side a + a { border-top: 1px solid var(--rule); } .side .icon { grid-row: span 2; align-self: center; }
 .side b { font-weight: 600; color: var(--ink); } .side small { font-size: var(--t-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side a[aria-current] { background: var(--ink); color: var(--paper); } .side a[aria-current] b { color: var(--paper); }
-.pane section { margin-top: 0; } .pane { display: grid; gap: var(--s4); } .pane .title { margin-top: 0; }
+.pane section { margin-top: 0; } .pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); } .pane .title { margin-top: 0; }
 .pane .edge { align-items: baseline; gap: 0 var(--s4); padding-right: var(--s4); } .pane .edge p { padding: var(--s2) 0; font-size: var(--t-sm); color: var(--ink-2); }
 /* One setting: at the left what it is and why, at the right what to do. */
 .set { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: var(--s2) var(--s5); padding: var(--s4); scroll-margin-top: 5rem; }
@@ -1051,6 +1051,7 @@ footer .icon { width: 1.25rem; height: 1.25rem; color: var(--ink-2); }
   .today .amount { font-size: var(--t-lg); } .when button { width: 2.5rem; height: 2.5rem; }
   .week { grid-template-columns: 1.75rem repeat(24, minmax(0, 1fr)); gap: 1px; } .week-foot { flex-wrap: wrap; gap: var(--s2); }
   .as-table { overflow-x: auto; } .as-table :is(td, th) { white-space: nowrap; }
+  .pane .edge { padding: 0; } .pane .edge p { padding: 0 var(--s3) var(--s2); }
   .card, .plate, .set, .pane .phone, .trial-run, #trial-result { padding: var(--s3); } .row { grid-template-columns: 1fr; gap: var(--s1); } .plate dl { grid-template-columns: 1fr; } .chores p { grid-template-columns: 1fr; gap: var(--s1); } .palettes, .blocks-lists { grid-template-columns: 1fr 1fr; } .blocks-lists { grid-template-columns: 1fr; }
   .wrap { padding: 0 var(--s3) var(--s5); }
   section { margin-top: var(--s5); }

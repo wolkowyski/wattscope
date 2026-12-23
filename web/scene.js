@@ -188,27 +188,35 @@ function planLeaders({ w: W, h: H }) {
   /** Gives each part, in order, the way that crosses the fewest lines already chosen. */
   const choose = (order) => {
     const chosen = [];
-    let total = 0;
+    let total = 0, crossed = false;
     order.forEach((slot, i) => {
       const priced = ways[i][slot].map((way) => ({ way, cost: way.cost + chosen.reduce((sum, { line }) => sum + (cross(line, way.line) ? 12 : 0) + (Math.hypot(line[1][0] - way.line[1][0], line[1][1] - way.line[1][1]) < 26 ? 4 : 0), 0) }));
       const best = priced.reduce((a, b) => b.cost < a.cost ? b : a, { way: null, cost: Infinity });
       if (!best.way) return;
+      crossed ||= chosen.some(({ line }) => cross(line, best.way.line));
       chosen.push(best.way);
       total += best.cost;
     });
-    return { chosen, total };
+    return { chosen, total, crossed };
   };
   let order = names.map((_, i) => i), best = choose(order);
   const [yaw, pitch] = scene.layout.home, first = scene.yaw === yaw && scene.pitch === pitch && scene.zoom === 1 && scene.apart === 0 && scene.near === 0;
-  // Two names change places while that makes it better.
-  for (let better = first; better;) {
-    better = false;
-    for (let i = 0; i < order.length; i++) for (let j = i + 1; j < order.length; j++) {
-      const other = order.slice();
-      [other[i], other[j]] = [other[j], other[i]];
-      const plan = choose(other);
-      if (plan.total < best.total - 0.5) { [order, best, better] = [other, plan, true]; }
+  // Two names change places while that makes it better. If some line still crosses another one, it is
+  // tried again from other places: the best way to go from the first ones is not always the best one.
+  for (let turn = 0; first && turn < 4 && (!turn || best.crossed); turn++) {
+    let mine = turn ? order.map((_, i) => order[(i * [1, 3, 5, 7][turn] + turn) % order.length]) : order;
+    if (new Set(mine).size < mine.length) mine = order.toReversed();
+    let plan = choose(mine);
+    for (let better = true; better;) {
+      better = false;
+      for (let i = 0; i < mine.length; i++) for (let j = i + 1; j < mine.length; j++) {
+        const other = mine.slice();
+        [other[i], other[j]] = [other[j], other[i]];
+        const next = choose(other);
+        if (next.total < plan.total - 0.5) { [mine, plan, better] = [other, next, true]; }
+      }
     }
+    if (plan.total < best.total - 0.5) [order, best] = [mine, plan];
   }
   names.forEach((key, i) => { const way = best.chosen.find(({ spot }) => spot.p.key === key); if (way && spots[i].length) scene.spots.set(key, way.spot); });
   if (order.every((slot, i) => slot === i)) return false;

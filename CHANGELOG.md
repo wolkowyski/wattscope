@@ -2,6 +2,38 @@
 
 Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wolkowyski/wattscope/releases).
 
+## 0.9.0
+
+La primera vez que se abre, wattscope ahora se presenta. Y cada número se acerca más a lo que pasa en tu PC.
+
+**Bienvenida**
+- La primera vez se abre una página que muestra cuánto usa tu PC en ese momento y la desarma mientras cuenta de dónde sale cada dato: qué mide Windows, qué mide el driver, qué suma HWiNFO y qué se estima.
+- Trae un tutorial de cuatro pasos para poner HWiNFO, que se da cuenta solo de si ya funciona, los primeros ajustes y el código para el celular.
+- No vuelve a aparecer, salvo que lo pidas. Queda en Ayuda y al tocar el nombre de wattscope.
+
+**Tu PC**
+- Ordenada en ocho grupos que se ven de a uno, y el menú dice cómo está cada uno. Cada ajuste tiene su renglón y se guarda solo.
+- Medición muestra qué fuente responde en tu equipo y cuál no.
+
+**Lo que mide**
+- **Núcleos:** cada uno se llena según lo que trabaja, de 0 a 100 %. Antes se comparaba con el que más gastaba en ese momento, y parecían todos llenos aunque la PC estuviera casi libre.
+- **Programas:** lo primero que se ve es lo que gastó cada uno, con su máximo y cuánto trabajó, esté adelante o detrás. En Ahora se ve quién hace trabajar a la PC en ese momento. Lo que gastó toda la PC mientras lo usabas sigue, en su propia vista.
+- **Memoria RAM:** cuánto hay en cada módulo, con los nodos NUMA si tu BIOS los separa.
+- **Placa de video:** cuánto le queda hasta su límite, y si la frena la temperatura o el consumo.
+- **Monitor:** Windows dice cuál es, vos cargás sus watts y se suma a lo que sale del enchufe.
+- **Ventiladores:** las luces se calculan según su color, y con lo que dice la etiqueta de los tuyos el margen se achica más.
+- **Placas AMD:** los watts que informa su driver. Todavía sin probar en una placa real.
+- **Notebooks:** desenchufada, el total es lo que entrega la batería. También sin probar en un equipo real.
+
+**Cómo se ve**
+- El relieve del fondo tiene más curvas, como un mapa, y se mueve fluido. En Apariencia se elige cuánto: quieto, ahorro, fluido o máximo.
+- El aire de la PC en 3D gira al salir de cada ventilador, con estelas suaves y polvo.
+- Los ventiladores del diagrama tienen forma de ventilador.
+
+**Correcciones**
+- Dos páginas abiertas a la vez ya no se pisan los ajustes.
+- Las líneas de la PC en 3D se cruzan menos.
+
 ## 0.8.0
 
 Más formas de ver el consumo: en el reloj de Windows, en una ventana aparte, en una transmisión, en el celular y en una tarjeta para mandar.

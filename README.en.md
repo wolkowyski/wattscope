@@ -17,7 +17,9 @@ It needs 64-bit Windows 11. It does not ask for administrator rights or install 
 1. Download `wattscope.exe` from the [latest release](https://github.com/wolkowyski/wattscope/releases/latest) and keep it wherever you like. It is a single file, without an installer.
 2. Open it. It is not signed, so Windows may show a SmartScreen warning the first time.
 3. The page opens and an icon with the current watts stays next to the clock. From there you can open it again, begin a session, choose whether it starts with Windows, and close it.
-4. A guide of four steps takes you to what Windows does not know: the supply, the case, the price of electricity and the phone. All of it can be skipped.
+4. The first time, a welcome tells where each figure comes from, teaches how to set up HWiNFO and takes you to what Windows does not know: the supply, the case, the price of electricity and the phone. All of it can be skipped.
+
+![The welcome: what the PC uses at that moment, beside the drawing that comes apart later](docs/img/welcome.png)
 
 To update, just open the new file: it closes the old one and carries on with your settings and your history.
 
@@ -25,27 +27,32 @@ To update, just open the new file: it closes the old one and carries on with you
 
 | Part | Power | Also |
 |---|---|---|
-| Processor | Measured, total and per core | Usage and clock of each thread; temperatures with HWiNFO |
-| NVIDIA video card | Measured | Usage of each engine (3D, copy, video), dedicated and shared memory, temperature, fans |
-| Video card of another brand | Estimated, if you fill in the limit from its specifications | The same |
-| RAM | Measured with HWiNFO if it is DDR5; otherwise estimated | Usage; watts and temperature of each module with HWiNFO |
+| Processor | Measured, total and per core | Usage of each core, usage and clock of each thread; temperatures with HWiNFO |
+| NVIDIA video card | Measured | Usage of each engine (3D, copy, video), dedicated and shared memory, temperature, fans, how far it is from its limit and what holds it back |
+| AMD video card | Measured by its driver, if it reports it | The same, except the limit |
+| Video card of another brand | Estimated, if you fill in the limit from its specifications | The same, except the limit |
+| RAM | Measured with HWiNFO if it is DDR5; otherwise estimated | How much there is in each module, if it can be known; watts and temperature of each one with HWiNFO |
 | Disks | Estimated from what each NVMe declares and its activity | Activity, reads, writes and temperature |
-| Fans and pump | Estimated by their speed and how many hang from each header | RPM with HWiNFO |
+| Fans and pump | Estimated by their speed, their lights and how many hang from each header | RPM with HWiNFO |
 | Motherboard | Estimated with published measurements | Temperatures with HWiNFO |
 | Power supply | Estimated: what it loses as heat | Efficiency, and its curve by load |
+| Monitor | Estimated with the watts of its specifications, if you fill them in | Windows tells which one it is and whether it is off |
+| Unplugged laptop | Measured: what the battery delivers | How much charge is left |
 | Total at the outlet | Measured with a smart plug; otherwise estimated | Cost, history, sessions and the highest reading of each part |
 
 The PC is shown in 3D: you can turn it, take it apart and colour it by power, temperature or usage. The relief behind it shows the same: the higher the hill, the more that part uses. The parts are yours. What Windows does not report is chosen with **Build**: the case (mid tower, full tower, fish tank or small), the size of the motherboard, the cooler, the thickness and position of the video card, the lights, and where each fan goes and which way it blows. **Air** draws where it goes, and **Photo** saves the PC as an image.
 
-The page has three parts: **Now**, with the live consumption; **History**, with what each day, week, month and year used; and **Your PC**, with the settings. The live chart goes from the last 5 minutes to the last 24 hours, with the temperatures below, and dragging over it tells what that while used.
+![The air of the PC: it comes in at the side and the bottom, warms up and goes out at the top and the rear](docs/img/air.webp)
 
-The history keeps what is measured apart from what is estimated at the outlet, and shows the cost of both. It also tells which part of the PC used it, at what hours you use it most, how long it was on with nobody using it, how the month will end and what all of that is equal to. Any period can be printed or downloaded for Excel. If the price of electricity changes, what came before keeps the one it had. On a laptop the total is not estimated, because the screen uses a lot and there is no data to work it out.
+The page has three parts: **Now**, with the live consumption; **History**, with what each day, week, month and year used; and **Your PC**, with the settings in groups. The live chart goes from the last 5 minutes to the last 24 hours, with the temperatures below, and dragging over it tells what that while used.
+
+The history keeps what is measured apart from what is estimated at the outlet, and shows the cost of both. It also tells which part of the PC used it, at what hours you use it most, how long it was on with nobody using it, how the month will end and what all of that is equal to. Any period can be printed or downloaded for Excel. If the price of electricity changes, what came before keeps the one it had. On a laptop that is plugged in the total is not estimated, because the screen uses a lot and there is no data to work it out; unplugged, the battery measures it.
 
 ### Which program used it
 
-If you turn it on, wattscope writes down which program is the window in use and what the PC uses meanwhile: hours, average, highest, energy and cost. Apart from that, always with ≈, it estimates how much each one made the CPU and the GPU use. It is off by default: it only keeps the name of the program, never the title of its window, and it does not leave your PC.
+If you turn it on, wattscope estimates how much each program made the CPU and the GPU use, in front or behind: how long it worked, average, highest, energy and cost. No sensor measures the watts of a program, so they always come with ≈. Apart from that it shows what the whole PC used while each one was the window in use, which is measured. **Now** tells who makes it work at that moment. It is off by default: it only keeps the name of the program, never the title of its window, and it does not leave your PC.
 
-![What the PC used with each program, with sample data](docs/img/programs.png)
+![What each program used, with sample data](docs/img/programs.png)
 
 With it, a **session** can begin by itself when a game opens and end when it closes. You can also start them by hand, and two sessions are compared part by part: for example, the same game before and after changing its graphics settings.
 
@@ -64,7 +71,7 @@ In **Your PC**, the test makes the PC work in stages and measures each one: at r
 
 ### As you like it
 
-Four inks (the usual one, blueprint, sepia and high contrast), light and dark; bigger letters; colours for colour blindness; more or less relief, and which sections show and in which order.
+Four inks (the usual one, blueprint, sepia and high contrast), light and dark; bigger letters; colours for colour blindness; more or less relief, still or moving, and which sections show and in which order.
 
 ### Warnings
 
@@ -83,9 +90,10 @@ In **Your PC**, *On your phone* turns on the access from a phone, which is off b
 
 ## Optional improvements
 
-- **HWiNFO:** open it and turn on *Shared Memory Support* in its settings to add DDR5 memory, temperatures and RPM. The free version turns it off every 12 hours; the page tells you when it happens.
+- **HWiNFO:** the welcome and **Your PC** → *Help* show how to set it up in four steps. With *Shared Memory Support* on it adds DDR5 memory, temperatures and RPM. The free version turns it off every 12 hours; the page tells you when it happens.
 - **Power supply:** look yours up in **Your PC** among more than 11,000 models measured by the 80 PLUS laboratory. It makes the margin of the total smaller.
-- **Fans:** the motherboard sees headers, not fans. If you have several in a chain, press **Build** on the drawing of the PC and put the ones of each header in their place. The estimate counts them all.
+- **Fans:** the motherboard sees headers, not fans. If you have several in a chain, press **Build** on the drawing of the PC and put the ones of each header in their place. The estimate counts them all, and if you copy there what their label says (the amperes of the motor and of the lights), the margin gets smaller.
+- **Monitor:** **Your PC** shows the one that is connected. With the watts of its specifications it is added to what comes from the outlet.
 - **Smart plug:** measures the real total over the local network, without cloud or password. It was tested with a simulator, not yet with a real device.
 
 ## Privacy
