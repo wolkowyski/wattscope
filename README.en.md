@@ -53,6 +53,10 @@ The history keeps what is measured apart from what is estimated at the outlet, a
 
 **What changed** compares each period with the one before: whether it was on for longer or it worked harder, and which part explains it. **When you use it** shows each day as a strip, with the times it slept and the power cuts, and beside it the hours of a usual week that use the most. The strips come from the log of Windows, so they include weeks before wattscope was installed. On a laptop that is plugged in, the total is estimated with what the battery taught while you used it unplugged: ten minutes are enough.
 
+**Before and after** tells whether a change was worth it. Write down “Changed the thermal paste”, and wattscope puts the days before it beside the ones after: consumption, cost, hours on and temperatures. These are compared **with the same work** too, only with the hours when the part used almost the same watts, so that playing more does not look like running hotter. The same figures put any two periods side by side.
+
+In **Your PC**, **Measuring** tells for each figure what measures it or how it is estimated, its margin and what would make it better, and also what wattscope itself uses. A search finds any setting.
+
 ### Which program used it
 
 If you turn it on, wattscope estimates how much each program made the CPU and the GPU use, in front or behind: how long it worked, average, highest, energy and cost. No sensor measures the watts of a program, so they always come with ≈. Apart from that it shows what the whole PC used while each one was the window in use, which is measured. **Now** tells who makes it work at that moment. It is off by default: it only keeps the name of the program, never the title of its window, and it does not leave your PC.

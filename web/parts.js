@@ -1,6 +1,7 @@
 /* ---------- each part from the inside ---------- */
 let detail = null; // latest usage and temperatures from the collector
 const PART_NAMES = { cpu: L("Procesador", "Processor"), psu: L("Fuente", "Power supply") }; // the rest are as in the diagram
+const longName = (p) => PART_NAMES[p.key] ?? p.name.replace("GPU", L("Placa de video", "Video card"));
 const tabs = new Map();
 let openPart = localStorage.getItem("wattscope.part") ?? "cpu", panel = null;
 
@@ -395,7 +396,7 @@ function renderParts(s) {
     t.kind = p.kind;
     t.node.setAttribute("aria-selected", selected);
     t.node.tabIndex = selected ? 0 : -1;
-    setText(t.name, p.key === "psu" && meta.portable ? L("Cargador", "Charger") : PART_NAMES[p.key] ?? p.name.replace("GPU", L("Placa de video", "Video card")));
+    setText(t.name, p.key === "psu" && meta.portable ? L("Cargador", "Charger") : longName(p));
     setText(t.watts, partWatts(p));
     setText(t.extra, detail ? (gpu ? extras.gpu(gpu[1]) : extras[p.key]()).filter(Boolean).join(", ") : "");
   }

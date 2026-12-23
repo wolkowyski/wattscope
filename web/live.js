@@ -23,6 +23,8 @@ function render() {
     renderSide();
     renderPlate(s);
     renderSources(s);
+    renderQuality(s);
+    renderOwn(s);
     renderTrial();
     renderPhone();
     renderData();

@@ -170,7 +170,7 @@ function fillSides(body, rows) {
       if (color) { line.firstChild.style.width = `${value / top * 100}%`; line.style.setProperty("--c", `var(${color})`); }
       return el("td", {}, say ? say(value) : value, ...(color ? [line] : []));
     });
-    return el("tr", {}, el("th", { scope: "row" }, name), ...cells, el("td", {}, difference ?? (Math.abs(by) < least ? "=" : `${sign}${gap(Math.abs(by))}${percent ? `, ${sign}${percent} %` : ""}`)));
+    return el("tr", {}, el("th", { scope: "row" }, name), ...cells, el("td", {}, difference ?? (Math.abs(by) < least ? "=" : `${sign}${gap(Math.abs(by))}${percent ? `, ${sign}${percent}\u00a0%` : ""}`)));
   }));
 }
 /** Two sessions side by side: the first column is the one from before. */

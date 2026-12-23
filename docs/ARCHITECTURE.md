@@ -45,6 +45,8 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `inventory` | Qué componentes tiene la PC, y qué monitores |
 | `estimate` | Rangos para lo que no tiene sensor |
 | `learned` | Cuánto usan la pantalla y la placa de una notebook, aprendido mientras anduvo a batería |
+| `marks` | Las marcas que el usuario anota en el historial, una por línea en `marks.txt` |
+| `own` | Lo que usa el propio wattscope: procesador, memoria y disco, según Windows |
 | `nap` | Cuándo dejar en paz a la placa de video de una notebook para que se pueda apagar |
 | `psu` | Lista de fuentes de alimentación y lo que pierden |
 | `detail` | Uso, frecuencias y temperaturas; solo se lee con la página abierta |
@@ -71,9 +73,9 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `web/base.js`, `web/live.js`, `web/away.js` | Lo que usan todos los demás, la conexión con el recolector y lo que se ve cuando se corta |
 | `web/pages.js` | Qué página se ve, según lo que sigue al `#` |
 | `web/diagram.js`, `web/energy.js`, `web/parts.js`, `web/scene.js`, `web/chart.js` | La página Ahora: el diagrama, el medidor con los precios, cada parte, el dibujo en 3D y el gráfico |
-| `web/history.js`, `web/changes.js`, `web/uptime.js`, `web/programs.js`, `web/sessions.js` | La página Historial: los períodos, los hábitos y las equivalencias; qué cambió contra el período anterior; cuándo estuvo prendida; los programas; y las sesiones |
+| `web/history.js`, `web/changes.js`, `web/beside.js`, `web/uptime.js`, `web/programs.js`, `web/sessions.js` | La página Historial: los períodos, los hábitos y las equivalencias; qué cambió contra el período anterior; las marcas y las comparaciones; cuándo estuvo prendida; los programas; y las sesiones |
 | `web/finish.js`, `web/peers.js` | En Ahora: el aviso de que terminó, con el botón para suspender desde el celular; y las otras PC |
-| `web/settings.js`, `web/data.js`, `web/alerts.js`, `web/trial.js`, `web/looks.js` | La página Tu PC: la configuración y el celular; los datos guardados; los avisos; la prueba guiada; y la apariencia |
+| `web/settings.js`, `web/quality.js`, `web/find.js`, `web/data.js`, `web/alerts.js`, `web/trial.js`, `web/looks.js` | La página Tu PC: la configuración y el celular; qué tan bueno es cada dato y lo que usa wattscope; el buscador; los datos guardados; los avisos; la prueba guiada; y la apariencia |
 | `web/glance.js`, `web/card.js` | El tablero de la mini ventana, la pantalla completa, OBS y el celular; y la tarjeta de la PC |
 | `web/hello.js`, `web/guide.js`, `web/pocket.js` | La bienvenida; la guía de los primeros ajustes con el aviso de versión nueva; y lo que cambia en un celular |
 | `web/ledger.js` | Las cuentas del historial: qué suma cada período y cuánto costó. No toca la página, así que tiene sus propias pruebas |
@@ -157,7 +159,7 @@ El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y
 
 **Que terminó** se sabe por el consumo, sin preguntarle nada a ningún programa: baja a menos de un tercio del camino entre su reposo habitual, o lo que usaba cuando se lo pidieron si después trabajó más, y lo más alto que llegó, y se queda ahí un minuto. Si hay otra cosa trabajando, como un video, alcanza con la mitad del camino durante tres minutos. Si nunca se la vio en reposo, cuenta la mitad de lo más alto. Un esfuerzo de menos de 20 segundos, como abrir un programa, no se toma por el trabajo. Una descarga casi no cambia el consumo, así que no se nota. Si se pidió que después se suspenda, espera un minuto más y solo lo hace si nadie tocó el teclado ni el mouse.
 
-**Respaldo.** Es un archivo de texto con el historial, las sesiones, los programas y la configuración, sin la clave del celular ni las de las otras PC: quien tenga el archivo no debe poder entrar con ellas. Al restaurar se revisa entero antes de tocar nada, y lo que había queda al lado con la terminación `.bak`. Borrar lo medido borra también esa copia.
+**Respaldo.** Es un archivo de texto con el historial, las marcas, las sesiones, los programas y la configuración, sin la clave del celular ni las de las otras PC: quien tenga el archivo no debe poder entrar con ellas. Al restaurar se revisa entero antes de tocar nada, y lo que había queda al lado con la terminación `.bak`. Borrar lo medido borra también esa copia.
 
 **Las horas siguen al reloj local.** En países como la India la hora local está corrida 30 minutos respecto de la universal; si se agruparan por esta, el día cortaría a las 0:30.
 
@@ -166,6 +168,8 @@ El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y
 **El gráfico de 24 horas** sale de la memoria, con un punto cada 10 segundos (unos 400 KB). Después de reiniciar, lo anterior vuelve desde el archivo con un punto cada 5 minutos. El servidor agrupa los puntos para que nunca viajen más de unos 360, y como un promedio esconde los picos, cada uno lleva además su mínimo y su máximo.
 
 **Las sesiones** las guarda el recolector y no el navegador: así siguen con la página cerrada, y la PC y el celular ven las mismas. La que está en curso es una marca (hora y energía acumulada) con sus máximos, en `session.txt`; se escribe al empezar, junto con cada línea del historial y al cerrar, para que tampoco se pierda si se apaga la PC. Al empezar se guarda también lo pendiente del historial: si no, un corte de luz en los primeros minutos le dejaría a la sesión una marca más alta que el total que quedó en disco. Las terminadas quedan en `sessions.txt`, una por línea.
+
+**Las marcas y el antes y después.** Una marca es una hora y un texto. La página compara los días de un lado con los del otro, y no la energía total sino por día y por hora prendida, porque los dos lados casi nunca duran lo mismo. La hora de la marca no cuenta, porque tiene algo de los dos. Para las temperaturas eso no alcanza: después de cambiar la pasta térmica se suele probar con un juego, y el promedio sube aunque el cooler ande mejor. Por eso se agrupan las horas según los watts promedio de esa parte (de a 10 W la CPU y de a 25 W la GPU) y se comparan solo los grupos que existen en los dos lados, cada uno con el peso del lado que menos duró. Hace falta una hora en común, y menos de 2 °C se cuenta como igual: es lo que cambia una habitación de un día al otro. «Las horas más tranquilas» son el 10 % de abajo, y no la mínima, para que una sola hora rara no decida.
 
 **Por qué texto y no SQLite:** solo se guardan promedios cada 5 minutos, son unos 8 MB por año con la PC siempre prendida, no suma dependencias y casi no escribe en disco.
 
@@ -316,6 +320,7 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D31 | Estimar la CPU sin medidor por su uso y su TDP | Sin eso, una PC vieja o con Windows 10 no tenía total. El margen queda a la vista | Pedir HWiNFO y no mostrar nada; un único número por TDP |
 | D32 | La línea del día sale del registro de Windows | Ya está escrito, no agrega actividad de disco y cubre el tiempo en que wattscope estaba cerrado | Un archivo propio, que empezaría vacío y no vería los cortes |
 | D33 | La vista Real con luz de estudio, y las demás como un plano | La luz y los materiales acercan el dibujo a una PC de verdad sin sumar un solo archivo, y una escala de colores se lee mejor sin reflejos | Modelos 3D de cada producto (licencias, y 19 MB por una sola placa de video frente a los 3 MB del programa); reflejos en todas las vistas |
+| D34 | Comparar temperaturas solo entre horas con los mismos watts | Es lo que aísla el cambio del uso, con datos que ya estaban guardados | El promedio a secas (sube si se jugó más); pedir una prueba guiada antes y otra después (exacta, pero hay que acordarse de hacer la primera) |
 | D33 | A las otras PC les pregunta el recolector y no la página | La página solo habla con su propio servidor (CSP). La clave de cada una queda en esta PC y el celular no la ve | Que la página se conecte a todas, abriendo la CSP y CORS |
 | D34 | Suspender desde el celular, apagado de fábrica y con permiso propio | Es la única acción que cambia algo en la PC. No alcanza con el de las sesiones, y desde otro sitio web se rechaza | Incluirlo en el permiso de las sesiones |
 

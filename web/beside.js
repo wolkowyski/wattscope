@@ -58,6 +58,7 @@ function pickFlag(t, go = false) {
 /** Where the flags go on the chart of a period, as `[x, time, text]`. */
 const flagsBetween = (marks, left, each) => flags.filter(([t]) => t >= marks[0] && t < marks.at(-1)).map(([t, text]) => { const i = marks.findLastIndex((from) => from <= t); return [left + each * (i + (t - marks[i]) / (marks[i + 1] - marks[i])), t, text]; });
 
+const quoted = (text) => L(`«${text}»`, `“${text}”`);
 /* The two whiles: each one is `{ name, about, from, to }`, the earlier one first. */
 const shortDay = (t) => dateText(t, { day: "numeric", month: "short", ...otherYear(t) });
 /** "16 dic. al 22 dic.", with the last day that counts and not the moment when it ends. */
@@ -66,8 +67,8 @@ function aroundFlag() {
   const flag = flags.find(([t]) => t === pickedFlag);
   if (!flag) return null;
   const days = Number(chosenIn($("reach"))) * Ledger.DAY, at = hourOf(flag[0]), from = Math.max(at - days, hours[0]?.[0] ?? at), next = at + 3600, to = Math.min(next + days, thisHour()); // the hour when it changed has something of both
-  const others = flags.filter(([t]) => t !== flag[0] && t >= from && t < to).map(([, text]) => `«${text}»`);
-  return { title: `«${flag[1]}»`, others, pair: [{ name: L("Antes", "Before"), from, to: at }, { name: L("Después", "After"), from: next, to }] };
+  const others = flags.filter(([t]) => t !== flag[0] && t >= from && t < to).map(([, text]) => quoted(text));
+  return { title: quoted(flag[1]), others, pair: [{ name: L("Antes", "Before"), from, to: at }, { name: L("Después", "After"), from: next, to }] };
 }
 /** The pairs that are ready to choose. Each one ends at the same point, so that both are as long. */
 function readyPair(which) {
@@ -99,7 +100,8 @@ function verdictOf(a, b, same) {
   if (Math.abs(share) >= 3) says.push(L(`prendida, la PC usa ${Math.abs(share)} % ${more(share > 0, "más", "menos")}`, `while it is on, the PC uses ${Math.abs(share)} % ${more(share > 0, "more", "less")}`));
   const calm = a.calm != null && b.calm != null ? Math.round(b.calm - a.calm) : 0;
   if (Math.abs(calm) >= 3) says.push(L(`en sus horas tranquilas usa ${Math.abs(calm)} W ${more(calm > 0, "más", "menos")}`, `in its quiet hours it uses ${Math.abs(calm)} W ${more(calm > 0, "more", "less")}`));
-  return says.length ? `${upper(says.join(". ").replace(/\. (.)/g, (_, c) => `. ${c.toUpperCase()}`))}.` : L("No se nota un cambio claro.", "No clear change shows.");
+  // A figure and its unit never go on different lines.
+  return says.length ? `${upper(says.join(". ").replace(/\. (.)/g, (_, c) => `. ${c.toUpperCase()}`)).replace(/(\d) (?=%|°C|W)/g, "$1\u00a0")}.` : L("No se nota un cambio claro.", "No clear change shows.");
 }
 function besideRows(a, b, same) {
   const both = (pick) => [pick(a), pick(b)], about = (say) => (value) => `≈ ${say(value)}`, wh = (value) => fmtWh(value), W = { say: about(fmtW), gap: fmtW, share: true };

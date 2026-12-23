@@ -2,6 +2,19 @@
 
 Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wolkowyski/wattscope/releases).
 
+## 0.13.0
+
+Para saber si un cambio sirvió, y cuánto creerle a cada número.
+
+- **Antes y después,** en el Historial. Anotás cuándo cambiaste algo en la PC, como la pasta térmica o la placa de video, y wattscope pone los días de antes al lado de los de después: consumo, costo, horas prendida y temperaturas. La marca queda en el gráfico, y tocándola se ve la comparación.
+- **Las temperaturas se comparan a igual trabajo:** solo cuentan las horas en que la parte usó casi los mismos watts. Así, jugar más no se confunde con calentar más.
+- **Dos períodos cualquiera,** en el mismo lugar: los últimos 7 días con los anteriores, este mes con el pasado o con el del año pasado, o las fechas que elijas.
+- **Qué tan bueno es cada dato,** en Tu PC → Medición: quién lo mide o cómo se estima, hace cuánto se leyó, con qué margen, por qué y qué lo mejoraría. Arriba dice qué parte del total está medida y dónde está la mayor duda.
+- **Un buscador en Tu PC.** Encuentra cualquier ajuste o pregunta de la ayuda por su nombre o por lo que dice. Se abre también con la tecla `/`.
+- **Lo que usa wattscope:** cuánto procesador, cuánta memoria y cuánto escribe en el disco, contado por Windows.
+- Las marcas van en el respaldo y en el archivo para Excel. El celular las ve, pero no las cambia.
+- En el celular, las comparaciones entran enteras sin correr la tabla de costado.
+
 ## 0.12.0
 
 La PC del dibujo, casi como en una foto.

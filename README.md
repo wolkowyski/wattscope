@@ -55,7 +55,9 @@ Cuando el consumo de una parte sube de golpe, un pulso recorre su cable y la par
 
 La página tiene tres partes: **Ahora**, con el consumo en vivo; **Historial**, con lo que gastó cada día, semana, mes y año; y **Tu PC**, con la configuración ordenada en grupos.
 
-![Tu PC: el menú dice cómo está cada grupo, y Medición muestra qué fuente responde](docs/img/settings.png)
+En **Medición** cada dato cuenta quién lo mide o cómo se estima, con qué margen y qué lo mejoraría. Ahí también está lo que usa el propio wattscope. Un buscador encuentra cualquier ajuste.
+
+![Tu PC: el buscador, el menú con cómo está cada grupo y, en Medición, qué tan bueno es cada dato](docs/img/settings.png)
 
 El gráfico en vivo va de los últimos 5 minutos a las últimas 24 horas, con las temperaturas abajo; arrastrando sobre él se ve cuánto gastó ese rato. Los sensores se leen cada 1 a 10 segundos, a elección. La página y el ícono están en español y en inglés, y el costo se calcula en la moneda que elijas.
 
@@ -64,6 +66,10 @@ El historial guarda por separado lo medido y lo que se estima en el enchufe, y m
 **Qué cambió** compara cada período con el anterior: si estuvo más tiempo prendida o si trabajó más, y qué parte lo explica. **Cuándo la usás** muestra cada día en una tira, con las suspensiones y los cortes de luz, y al lado las horas de más consumo de una semana típica. Las tiras salen del registro de Windows, así que incluyen semanas anteriores a instalar wattscope.
 
 ![Qué cambió contra el mes anterior y cuándo estuvo prendida la PC, con datos de ejemplo](docs/img/when.png)
+
+**Antes y después** dice si un cambio sirvió. Anotás «Cambié la pasta térmica», y wattscope pone los días de antes al lado de los de después: consumo, costo, horas prendida y temperaturas. Estas también se comparan **a igual trabajo**, solo con las horas en que la parte usó casi los mismos watts, para que jugar más no parezca calentar más. Los mismos números sirven para poner dos períodos cualquiera uno al lado del otro.
+
+![Antes y después de cambiar la pasta térmica, con datos de ejemplo: el procesador quedó más frío a igual trabajo](docs/img/before.png)
 
 Si tu boleta cobra distinto según la hora o por escalones, el precio también. En una notebook enchufada, el total se estima con lo que la batería enseñó mientras la usabas desenchufada: con diez minutos alcanza.
 
@@ -227,7 +233,7 @@ La lista de fuentes sale de la [exportación oficial de 80 PLUS](https://www.cle
 
 `node demo/build.mjs target/demo` arma la misma página con unos minutos grabados en la PC de desarrollo y un historial de ejemplo, sin nada detrás: cualquier servidor de archivos la muestra. El workflow *Demo* la publica en GitHub Pages.
 
-`packaging/winget.ps1 -Version 0.12.0` escribe y valida los manifiestos de winget de una versión ya publicada.
+`packaging/winget.ps1 -Version 0.13.0` escribe y valida los manifiestos de winget de una versión ya publicada.
 
 Al subir una etiqueta `v*`, GitHub compila el ejecutable, comprueba que arranque y publica la versión con lo que dice de ella `CHANGELOG.md`.
 

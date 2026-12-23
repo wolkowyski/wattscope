@@ -8,7 +8,7 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
   const chance = (seed) => { const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
   const listeners = new Set(), started = now(), round = (v, d = 2) => Number(v.toFixed(d));
   let data = null, edition = 1, spent = [0, 0, 0, 0, 0, 0, 0, 0], hour = null, session = null;
-  const finished = [], LINES = 300;
+  const finished = [], LINES = 300, flags = [];
 
   /* What it answers with: some weeks of an ordinary PC. */
   const PROGRAMS = [["", ""], ["game.exe", "Juego de ejemplo"], ["editor.exe", "Editor de video"], ["browser.exe", "Navegador"], ["windows", "Windows"]];
@@ -20,7 +20,7 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
     return { watts: busy ? [62 + 14 * luck, 235 + 60 * luck, 4.1, 34] : [38 + 9 * luck, 36 + 14 * luck, 3.2, 27], on: luck < 0.12 ? 0.5 : 1, busy, alone: !busy && luck > 0.86 };
   }
   const rowOf = (t, { watts, on, busy, alone }) => {
-    const [cpu, gpu, ram, rest] = watts.map((w) => w * on), measured = cpu + gpu + ram, seconds = on * HOUR, warm = busy ? [68, 63] : [52, 44];
+    const [cpu, gpu, ram, rest] = watts.map((w) => w * on), measured = cpu + gpu + ram, seconds = on * HOUR, old = t < thisHour() - 16 * DAY ? [7, 0] : [0, 0], warm = (busy ? [68, 63] : [52, 44]).map((c, i) => c + old[i] + Math.round(2 * chance(t + i)));
     return [t, ...[measured, measured, (measured + rest * 0.7) * 1.07, (measured + rest * 1.4) * 1.1, cpu, gpu, ram, rest].map((v) => round(v)), seconds, alone ? seconds : 0, alone ? round(measured) : 0, ...warm.flatMap((c, i) => [c, seconds, c + 6 - i])];
   };
   const thisHour = () => { const at = new Date(); at.setMinutes(0, 0, 0); return at.getTime() / 1000; };
@@ -84,7 +84,8 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
     hour[9]++;
     [[12, sample.heat[0]], [15, sample.heat[1]]].forEach(([i, c]) => { hour[i] = c; hour[i + 1]++; hour[i + 2] = Math.max(hour[i + 2], c); });
     [["total", sample.measured], ["cpu", sample.cpu[0], sample.heat[0]], ["gpu0", sample.gpus[0][0], sample.heat[1]], ["ram", sample.ram[0], 42]].forEach((one) => record(...one));
-    return [{ t: t * 1000, front: 1, graphics: null, naps: sample.gpus.map(() => "awake"), learned: 0, ...sample, outlet, monitor: screens, used: spent.map((v) => round(v, 4)), hour }, detail];
+    detail.own = [(t - started) * 4 + 900, (t - started) * 1000 + 60_000, 25e6, 4096]; // as on the PC of the recording
+    return [{ t: t * 1000, front: 1, graphics: null, naps: sample.gpus.map(() => "awake"), learned: 0, hwinfo_age: 400, plug_age: null, ...sample, outlet, monitor: screens, used: spent.map((v) => round(v, 4)), hour }, detail];
   }
   class Stream extends EventTarget {
     static CLOSED = 2; static OPEN = 1;
@@ -98,6 +99,7 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
         this.tell("meta", JSON.stringify(meta()));
         this.tell("trial", JSON.stringify(trials));
         this.tell("alerts", "[]");
+        this.tell("marks", JSON.stringify(flags));
         for (let i = LINES; i > 0; i--) this.push(now() - i);
         this.tell("sessions", JSON.stringify(sessions()));
       });
@@ -124,6 +126,14 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
       send("finish", body === "off" ? null : { since: at, sleep: body === "sleep", done: null });
       return reply("");
     },
+    "/mark"(body) {
+      const [what, which, time, text = ""] = body.split("\n"), i = flags.findIndex(([t]) => String(t) === which);
+      if (i >= 0) flags.splice(i, 1);
+      if (what === "put") flags.push([Number(time), text.trim()]);
+      flags.sort(([a], [b]) => a - b);
+      send("marks", flags);
+      return reply("");
+    },
     "/session"(body) {
       const [what, ...rest] = body.split("\n");
       if (what === "start") session = { start: Date.now(), before: spent.map((v) => round(v, 4)), auto: null, parts: {} };
@@ -140,6 +150,7 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
     data.meta.config = { card_fans: "", card_lights: "", strips: "", case_name: "", form: "", ...data.meta.config }; // newer than the recording
     Object.assign(data.meta.config, { lang: es() ? "es" : "en", every: "1", tariff: es() ? "150" : "0.17", currency: es() ? "ARS" : "USD", programs: "on", welcome: sessionStorage.getItem("wattscope.demo") ? "done" : "" });
     sessionStorage.setItem("wattscope.demo", "seen");
+    flags.push([thisHour() - 16 * DAY + 1500, es() ? "Cambié la pasta térmica (ejemplo)" : "Changed the thermal paste (example)"]);
     PROGRAMS.splice(1, 3, ...(es() ? [["game.exe", "Juego de ejemplo"], ["editor.exe", "Editor de video"], ["browser.exe", "Navegador"]] : [["game.exe", "Example game"], ["editor.exe", "Video editor"], ["browser.exe", "Browser"]]));
   });
   globalThis.fetch = async (path, { method = "GET", body = "" } = {}) => {

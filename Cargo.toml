@@ -1,6 +1,6 @@
 [package]
 name = "wattscope"
-version = "0.12.0"
+version = "0.13.0"
 edition = "2024"
 description = "Consumo eléctrico de la PC en tiempo real, parte por parte: lo que miden los sensores y, aparte, lo que se puede estimar."
 license = "MIT"
