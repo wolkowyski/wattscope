@@ -272,6 +272,7 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D25 | Placas AMD con ADL y no con ADLX | Las dos son de AMD y vienen con el driver. ADL son funciones sueltas de C, y ADLX, objetos de C++: sin una placa para probar, un error en su tabla de funciones cerraría el programa | ADLX; solo el porcentaje que informa Windows |
 | D26 | El monitor con los watts de su ficha | Windows dice el modelo y si está dormido, pero ninguno informa su consumo | Una lista de modelos (no hay una fuente abierta); no contarlo |
 | D27 | Demo con respuestas inventadas del lado de la página | Es la misma página que el programa, así que no hay otra que mantener | Un servidor en internet; una grabación en video |
+| D28 | El logo de HWiNFO se lee del ejecutable que haya en la PC, cargado solo como datos | Es de su autor y su licencia no autoriza a repartirlo | Incluirlo en el programa; pedirlo a su sitio, que avisaría que alguien abrió la página |
 
 ## 6. Próximos pasos posibles
 

@@ -2,6 +2,28 @@
 
 Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wolkowyski/wattscope/releases).
 
+## 0.10.0
+
+La PC en 3D más fiel a la tuya, y las vistas de color con la misma terminación que la real.
+
+**PC en 3D**
+- **Consumo, temperatura y uso:** cada parte brilla con el color de su dato, con curvas de nivel que se juntan cuando sube, y tiñe a las de al lado. Cada vista tiene sus colores, y la escala marca dónde está cada parte.
+- **Placa de video:** se elige si tiene uno, dos o tres ventiladores y qué luces lleva. En automático se usa lo más común para su límite de fábrica.
+- En los gabinetes tipo pecera, la fuente va atrás de la placa madre, con sus cables. Antes aparecía detrás del radiador.
+- Los pendrives van enchufados, cada uno en su puerto.
+- Las luces se reflejan en la mesa.
+
+**Barra de arriba**
+- El idioma y el tema ahora son dos botones chicos. Claro, oscuro o como Windows también se elige en Apariencia.
+- El cambio de tema se anima desde el botón. Antes la animación no llegaba a verse.
+
+**Bienvenida**
+- Cada parada tiene su ficha, con ícono, color y el dato de tu PC en grande, y todas cuelgan de un cable.
+- El logo de HWiNFO aparece en cuanto está en la PC: se lee de tu propia copia.
+
+**Lo que mide**
+- Quién fabricó la placa de video, y si su límite cambió respecto del de fábrica.
+
 ## 0.9.0
 
 La primera vez que se abre, wattscope ahora se presenta. Y cada número se acerca más a lo que pasa en tu PC.

@@ -147,14 +147,16 @@ const PANELS = {
       if (g) shared.set(g.shared[0] / g.shared[1], gb(g.shared[0]));
       limit.node.hidden = !g?.limit || part.watts == null;
       if (g?.limit) limit.set(part.watts / g.limit, `${nf0.format(part.watts)} ${L("de", "of")} ${nf0.format(g.limit)} W`);
+      const { maker, watts: factory } = meta.cards?.[index] ?? {};
       return {
-        title: meta.gpus[index],
+        title: maker ? `${meta.gpus[index]}, ${L("de", "by")} ${maker}` : meta.gpus[index],
         facts: [[L("Temperatura", "Temperature"), celsius(g?.temp)], [L("Frecuencia", "Clock"), g?.mhz ? `${nf0.format(g.mhz)} MHz` : "—"],
           g?.rpm && [L("Ventiladores", "Fans"), `${nf0.format(g.rpm)} RPM`],
           g?.limit && [L("Le queda", "Room to spare"), `${nf0.format(Math.max(g.limit - (part.watts ?? 0), 0))} W`],
           g?.hot && [L("Punto más caliente", "Hot spot"), celsius(g.hot)], g?.mem_temp && [L("Memoria de video", "Video memory"), celsius(g.mem_temp)]],
         note: [
           part.note,
+          g?.limit && factory && Math.round(g.limit) !== factory && L(`Salió de fábrica con un límite de ${nf0.format(factory)} W y ahora tiene ${nf0.format(g.limit)} W.`, `It came with a limit of ${nf0.format(factory)} W and now it has ${nf0.format(g.limit)} W.`),
           g?.brake === "heat" && L("Ahora la frena la temperatura: con mejor refrigeración rendiría más.", "Right now the temperature holds it back: with better cooling it would do more."),
           g?.brake === "power" && L("Ahora la frena su límite de consumo, que es lo normal cuando trabaja a fondo.", "Right now its power limit holds it back, which is usual at full work."),
           L(`Cada bloque es ${step} GB de memoria. La compartida es RAM común que la placa toma prestada.`, `Each block is ${step} GB of memory. The shared one is ordinary RAM that the card borrows.`),

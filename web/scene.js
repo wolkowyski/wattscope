@@ -42,7 +42,9 @@ function ramSlots() {
  * no program can see it. The ones that NVIDIA itself sells have fewer. What was chosen comes first.
  */
 function cardShape(i) {
-  const { maker, watts } = meta.cards?.[i] ?? {}, name = meta.gpus[i], [, series, tier] = name.match(/(\d{1,2})(\d0)\b/) ?? [];
+  const { maker, watts } = meta.cards?.[i] ?? {}, name = meta.gpus[i], [, series, last] = name.match(/(\d{1,2})(\d0)\b/) ?? [];
+  // A Radeon says it in the hundreds, like the RX 7900, except the last ones, like the RX 9070.
+  const tier = /\bRX \d{3}\b/.test(name) ? 60 : last === "00" ? `${series.at(-1)}0` : last;
   const usual = watts ?? Number(meta.config.gpu_w || { 90: 350, 80: 300, 70: 220, 60: 170, 50: 75 }[tier] || 170), own = maker === "NVIDIA" && series;
   const fans = Number(meta.config.card_fans) || (own ? (series >= 20 ? 2 : 1) : usual <= 80 ? 1 : usual <= 235 ? 2 : 3);
   return { fans, thick: Number(meta.config.slots) || Math.min(usual <= 200 || own ? 2 : usual < 400 ? 3 : 4, fans + 1) };

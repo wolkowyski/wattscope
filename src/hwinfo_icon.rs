@@ -76,7 +76,9 @@ fn ico(group: &[u8], picture: impl Fn(u16) -> Option<Vec<u8>>) -> Option<Vec<u8>
     const WRITTEN: u32 = 22; // the head of a file with a single picture
     let (all, _) = group.get(HEAD..)?.as_chunks::<LISTED>();
     // The width is a byte, where 0 stands for 256. Among equal ones, the one with more colours.
-    let best = all.iter().max_by_key(|entry| (entry[0].wrapping_sub(1), entry[6]))?;
+    let best = all
+        .iter()
+        .max_by_key(|entry| (entry[0].wrapping_sub(1), entry[6]))?;
     let picture = picture(u16::from_le_bytes([best[12], best[13]]))?;
     let mut file = vec![0, 0, 1, 0, 1, 0];
     file.extend_from_slice(&best[..8]);
