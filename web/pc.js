@@ -350,7 +350,7 @@ const Pc3d = (() => {
       t.look("#0b0d0f", 0.95).box(cx - 18, cy - 14, 156.6, 36, 22, 0.8, 0.3).look(INK, 0.3, 0.1).box(cx - 18, cy - 20, 156.6, 36, 1.8, 0.8, 0.2);
       const pulled = [-20, 40, 215];
       put("cpu", t, pulled, { pin: [cx - 6, cy + 34, 157] });
-      put("cpu", null, pulled, { live: "cpu", label: { text: " ", at: [cx - 16, cy - 10, 157.6], w: 32, h: 14, middle: true } });
+      put("cpu", null, pulled, { live: true, label: { text: " ", at: [cx - 16, cy - 10, 157.6], w: 32, h: 14, middle: true } });
     }
 
     const lamps = pieces.filter((p) => p.mesh === "halo").map((p) => ({ at: through(p.base, [0, 0, 24]), hue: p.hue, away: p.away, colour: p.colour, of: p }));
@@ -500,7 +500,7 @@ const Pc3d = (() => {
     for (let k = 0; k < 9; k++) { b(138, 56 + k * 7, 1.9, small ? 9 : 19, 0.9, 0.3, 0); b(76 + k * 6, 124, 1.9, 0.9, small ? 40 : 58, 0.3, 0); }
     if (!small) for (let k = 0; k < 7; k++) { b(150 + k * 4, 172, 1.9, 0.9, 46 + k * 6, 0.3, 0); b(30 + k * 3, 196 + k * 4.4, 1.9, 118 - k * 3, 0.9, 0.3, 0); }
     for (let k = 0; k < (small ? 26 : 74); k++) { // where nothing else goes, always in the same places
-      const x = 60 + k * 37 % (bw - 76), down = 136 + k * 53 % (bh - 146);
+      const some = (n) => Math.abs(Math.sin(k * n + 1) * 437.5) % 1, x = 60 + some(12.9) * (bw - 76), down = 136 + some(78.2) * (bh - 146);
       m.look(["#0b0d0f", "#6f5a3c", "#8f9497"][k % 3], 0.5); b(x, down, 1.9, k % 4 ? 1.7 : 3.6, k % 4 ? 3 : 3.6, 1.1, 0.2);
     }
     // The cover of the ports, with a cut corner, and what they show at the back.
@@ -630,7 +630,7 @@ const Pc3d = (() => {
         shelf += h + (dual ? 12 : 5);
         s.look(disk ? "#8f9497" : "#2f3639", 0.65).box(0, 0, 0, w, h, d, 1.5);
         s.look("#c9cccb", 0.25).box(w * 0.16, h, d * 0.18, w * 0.6, 0.4, d * 0.6, 0.1);
-        if (disk) s.look("#b3b7b9", 0.85).round([w * 0.4, h, d * 0.5], 1, 38, 0.7, 34).look("#1d3a33", 0.4).box(4, -0.6, 6, w - 30, 0.6, d - 12, 0.1);
+        if (disk) s.look("#b3b7b9", 0.85).round([w * 0.4, h, d * 0.5], 1, 38, 0.7, 34).look("#17302a", 0.4).box(4, -0.6, 6, w - 30, 0.6, d - 12, 0.1);
         put("disks", s, dual ? [-345, 130, -40] : [70, -90, 190], { i, pin: add(s.o, [w * 0.6, h * 0.5, d]) });
       }
     });
@@ -661,7 +661,7 @@ const Pc3d = (() => {
     pump.look("#07090a", 0.97).round([cx, cy, z + 46], 2, 30, 2.4, 0, 64).look(INK, 0.26, 0).round([cx, cy, z + 46.6], 2, 32.4, 1.6, 29.6, 72, 0.6);
     pump.look(INK, 0.2, 0.1).box(cx - 11, cy - 13.4, z + 48.4, 22, 1.4, 0.4, 0);
     put("cpu", pump, PUMP_AWAY, { pin: [cx - 16, cy + 18, z + 48.6] });
-    put("cpu", null, PUMP_AWAY, { live: "cpu", label: { text: " ", at: [cx - 22, cy - 8, z + 49], w: 44, h: 19, middle: true } });
+    put("cpu", null, PUMP_AWAY, { live: true, label: { text: " ", at: [cx - 22, cy - 8, z + 49], w: 44, h: 19, middle: true } });
 
     const hoses = new Solid().look("#101214", 0.5), left = place === "rear" || tight;
     for (const k of [0, 1]) {
@@ -698,11 +698,11 @@ const Pc3d = (() => {
       put("fans", null, rise(125), { i: own, unknown: !g, mesh: "blades", spins: true, bounds: [], base: basis([0.6, 0, 0], [0, 0, -0.6], [0, 0.42, 0], [fx, 10, fz]) });
     });
     pc.ram.slice(0, 2).forEach((_, i) => {
-      const s = new Solid(at.ram[i][0], 6, at.ram[i][1]).look("#1d3a33", 0.4).box(0, 0, 0, 68, 1.2, 30, 0.2).look("#0d0f11", 0.45);
+      const s = new Solid(at.ram[i][0], 6, at.ram[i][1]).look("#17302a", 0.4).box(0, 0, 0, 68, 1.2, 30, 0.2).look("#0d0f11", 0.45);
       for (let k = 0; k < 4; k++) s.box(5 + k * 15.6, 1.2, 7, 11, 1.4, 15, 0.3);
       put("ram", s.look("#b8964a", 0.8).box(2, 0, 30, 64, 1.2, 2, 0.1), rise(48), { i });
     });
-    pc.disks.map((kind, i) => [kind, i]).filter(([kind]) => kind !== "USB").slice(0, 2).forEach(([, i], k) => put("disks", new Solid(at.disks[k][0], 6, at.disks[k][1]).look("#1d3a33", 0.4).box(0, 0, 0, 80, 1.2, 22, 0.2).look("#0d0f11", 0.45).box(8, 1.2, 3, 13, 1.6, 16, 0.4).box(25, 1.2, 3, 19, 1.6, 16, 0.4).box(50, 1.2, 3, 19, 1.6, 16, 0.4), rise(48), { i }));
+    pc.disks.map((kind, i) => [kind, i]).filter(([kind]) => kind !== "USB").slice(0, 2).forEach(([, i], k) => put("disks", new Solid(at.disks[k][0], 6, at.disks[k][1]).look("#17302a", 0.4).box(0, 0, 0, 80, 1.2, 22, 0.2).look("#0d0f11", 0.45).box(8, 1.2, 3, 13, 1.6, 16, 0.4).box(25, 1.2, 3, 19, 1.6, 16, 0.4).box(50, 1.2, 3, 19, 1.6, 16, 0.4), rise(48), { i }));
   }
   /** The external supply of the ones that have it, with its cable. */
   const brickOf = (x, z, end) => new Solid().look("#1f2326", 0.45).box(x, 0, z, 55, 28, 125, 5).look("#101214", 0.4).hose([x + 28, 14, z], [x + 28, 14, z - 60], [end[0] + 39, end[1], end[2] - 10], end, 2.4, 10, 30);
@@ -837,7 +837,7 @@ const Pc3d = (() => {
    * just looks it up.
    */
   function cellsOf({ pieces, core, box }, beams) {
-    const [from, to] = core ?? box, low = from.map((v) => v - RIM * CELL), size = to.map((v, k) => Math.ceil((v - from[k]) / CELL) + 2 * RIM), [w, h, d] = size, full = new Float32Array(w * h * d);
+    const [from, to] = core ?? box, low = from.map((v) => v - RIM * CELL), size = to.map((v, k) => 2 * Math.ceil((v - from[k]) / CELL / 2) + 2 * RIM), [w, h, d] = size, full = new Float32Array(w * h * d);
     const fill = (b, much) => {
       // A thin plate also stops the light: it counts five times what it takes up.
       const [X, Y, Z] = [0, 1, 2].map((k) => { const p = (b[k] - low[k]) / CELL, q = (b[k + 3] - low[k]) / CELL, all = []; for (let i = Math.max(Math.floor(p), 0); i < Math.min(q, size[k]); i++) all.push([i, Math.min((Math.min(q, i + 1) - Math.max(p, i)) * 5, 1)]); return all; });
@@ -845,13 +845,14 @@ const Pc3d = (() => {
     };
     for (const p of pieces) if (!p.glass && !p.fades && !p.die && p.core == null) for (const b of p.bounds ?? p.solid?.boxes ?? []) fill(b, p.mesh || p.sheer ? 0.3 : 1); // some light goes through a fan and through a plate with holes
     for (let i = 0; i < full.length; i++) full[i] = Math.min(full[i], 1);
-    const seen = [0, 1].map(() => new Uint8Array(full.length * 4).fill(255));
+    // The lamps are as wide as a fan, so their shadows are soft: with half of the cells each way it is enough.
+    const seen = [0, 1].map(() => new Uint8Array(full.length / 2).fill(255));
     beams.forEach(({ at }, n) => {
       const [lx, ly, lz] = at.map((v, k) => (v - low[k]) / CELL), own = seen[n >> 2];
-      for (let z = 0, i = n & 3; z < d; z++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
-        const [dx, dy, dz] = [lx - x - 0.5, ly - y - 0.5, lz - z - 0.5], far = Math.hypot(dx, dy, dz);
+      for (let z = 1, i = n & 3; z < d; z += 2) for (let y = 1; y < h; y += 2) for (let x = 1; x < w; x += 2, i += 4) {
+        const dx = lx - x, dy = ly - y, dz = lz - z, far = Math.sqrt(dx * dx + dy * dy + dz * dz);
         let left = 1;
-        for (let s = 1.4; s < far - 1.4 && left > 0.02; s++) left *= 1 - 0.8 * full[Math.floor(x + 0.5 + dx * s / far) + w * (Math.floor(y + 0.5 + dy * s / far) + h * Math.floor(z + 0.5 + dz * s / far))];
+        for (let s = 1.4; s < far - 1.4 && left > 0.02; s++) left *= 1 - 0.8 * full[Math.floor(x + dx * s / far) + w * (Math.floor(y + dy * s / far) + h * Math.floor(z + dz * s / far))];
         own[i] = left * 255;
       }
     });
@@ -934,7 +935,7 @@ vec3 develop(vec3 x) { x *= .82; return pow(clamp(x * (2.51 * x + .03) / (x * (2
 uniform sampler3D cells, beamsA, beamsB; uniform vec3 low, span; uniform float whole, day; uniform bool raw;
 vec3 hue(float h) { return pow(.5 + .5 * cos((h + vec3(0, 2. / 3., 1. / 3.)) * 6.28318), vec3(1.6)); }
 vec3 lamp(float h) { return power * (lights == 2 ? hue(h - time * .07) : lights == 1 ? dye : vec3(0)); }
-float full(vec3 p, float far) { return textureLod(cells, (p - low) / span, far).r * whole; }
+float full(vec3 p, float far) { vec3 q = (p - low) / span, e = abs(q - .5); return textureLod(cells, q, far).r * smoothstep(.6, .5, max(e.x, max(e.y, e.z))) * whole; }
 /* How much of the room is seen from here that way, looking up what is in between. */
 float open(vec3 way) { return exp(-1.25 * (full(at + way * 15., 0.) * .5 + full(at + way * 36., 1.) * .6 + full(at + way * 80., 2.) * .7 + full(at + way * 160., 3.) * .5)); }
 float panel(vec2 p, vec2 size, float soft) { vec2 q = smoothstep(size + soft, size - soft, abs(p)); return q.x * q.y; }
@@ -942,10 +943,10 @@ float panel(vec2 p, vec2 size, float soft) { vec2 q = smoothstep(size + soft, si
    dim one in front. The rougher the surface, the more they blur. */
 vec3 studio(vec3 d, float rough) {
   vec3 p = at - vec3(ground.x, 0, ground.y); float soft = mix(20., 900., rough * rough);
-  vec3 c = mix(vec3(.012, .013, .015), vec3(.06, .063, .07), d.y * .5 + .5);
+  vec3 c = mix(vec3(.02, .021, .024), vec3(.09, .094, .104), d.y * .5 + .5);
   if (d.y > .01) c += vec3(3.1, 3., 2.85) * panel(p.xz + d.xz * (1250. - p.y) / d.y - vec2(-60., 210.), vec2(520., 200.), soft);
   if (abs(d.x) > .01) { float side = sign(d.x); c += (side > 0. ? vec3(1.1, 1.15, 1.25) : vec3(.9, .85, .8)) * panel(p.zy + d.zy * (side * 1300. - p.x) / d.x - vec2(260., 420.), vec2(110., 520.), soft); }
-  if (d.z > .01) c += vec3(.2, .205, .215) * panel(p.xy + d.xy * (1900. - p.z) / d.z - vec2(-500., 700.), vec2(900., 420.), soft + 120.);
+  if (d.z > .01) c += vec3(.34, .35, .37) * panel(p.xy + d.xy * (1900. - p.z) / d.z - vec2(-500., 700.), vec2(900., 420.), soft + 120.);
   return c;
 }
 /* How much of a light a surface throws towards the eye. */
@@ -959,11 +960,12 @@ void main() {
   vec3 v = normalize(eye - at);
   if (mode == FLOOR) {
     vec3 spill = vec3(0); for (int i = 0; i < lampCount; i++) { vec3 d = lamps[i].xyz - at; float q = dot(d, d); spill += dyes[i] * d.y * inversesqrt(q) * 3600. / (q + 16000.); }
-    float fade = smoothstep(1., .3, length((at.xz - ground) / vec2(760., 620.))), dark = 1. - open(vec3(0, 1, 0)) * mix(.45, 1., shadow(vec3(0, 1, 0)));
+    // Alpha is how much of a dark room there is around: on paper only the shadow and the squares show.
+    float fade = smoothstep(1., .3, length((at.xz - ground) / vec2(660., 600.))), dark = 1. - open(vec3(0, 1, 0)) * mix(.45, 1., shadow(vec3(0, 1, 0)));
     // A square every ten centimetres, to see how big it is.
     vec2 g = at.xz / 100., w = fwidth(g), e = abs(fract(g - .5) - .5); vec2 mark = 1. - smoothstep(w * .6, w * 1.6, e);
-    vec3 c = (vec3(.006, .0065, .007) + spill * .3) * (1. + max(mark.x, mark.y) * .9) * (1. - dim) * fade * fade * (1. - dark * .5);
-    color = vec4(raw ? c : develop(c), mix(.5, .8, dark) * fade); return; // it also covers some of the relief behind
+    vec3 c = (vec3(.006, .0065, .007) + spill * .3) * (1. + max(mark.x, mark.y) * .9) * (1. - dim) * fade * fade * (1. - dark * .5) * alpha;
+    color = vec4(raw ? c : develop(c), mix(dark * .55 + max(mark.x, mark.y) * .07, mix(.5, .8, dark), alpha) * fade); return; // in the dark it also covers some of the relief behind
   }
   vec3 n = normalize(normal); if (dot(n, v) < 0.) n = -n;
   float facing = max(dot(n, v), .001), graze = pow(1. - facing, 5.);
@@ -991,7 +993,7 @@ void main() {
   if (led > .5) { vec3 e = lamp(led - 1. + hue0); c = mix(base * (.25 + .5 * free), (e + dot(e, vec3(.2, .7, .1)) * .09 + .01) * gloss * 11., lights > 0 ? power : 0.); }
   if (heat.a > 0.) c = mix(c, heat.rgb * (.25 + dot(c, vec3(.6))), heat.a);
   c += pick.rgb * (pow(1. - facing, 2.) * .7 + .05) * pick.a;
-  c = min(c * (1. - dim), 12.);
+  c = min(c, led > .5 ? 12. : 2.2) * (1. - dim); // a spark on an edge thinner than a dot would blink
   color = vec4(raw ? c : develop(c), 1) * alpha * plate();
 }`;
   const CORNERS = "#version 300 es\nout vec2 uv; void main() { uv = vec2(gl_VertexID << 1 & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0, 1); }";
@@ -1007,12 +1009,12 @@ void main() {
   color = vec4(c, back);
 }`;
   const FINISH = `#version 300 es
-precision highp float; in vec2 uv; uniform sampler2D from, glow; uniform bool raw; out vec4 color;${DEVELOP}
+precision highp float; in vec2 uv; uniform sampler2D from, glow; uniform bool raw; uniform float table; out vec4 color;${DEVELOP}
 void main() {
   vec4 c = texture(from, uv); color = c; if (!raw) return;
   // A grain that the eye does not see hides the steps between two almost equal dark tones.
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5;
-  color = vec4(develop(c.rgb + texture(glow, uv).rgb * .4) + grain / 255. * step(.001, c.a), c.a);
+  color = vec4(develop(c.rgb + texture(glow, uv).rgb * .4 * mix(table, 1., c.a)) + grain / 255. * step(.001, c.a), c.a);
 }`;
   // The air: ribbons that always face the camera. Each one is a faint haze with a thin bright thread
   // that goes along it, and specks of dust on it. What each fan has blown so far is in `gone`, so
@@ -1027,7 +1029,7 @@ void main() {
   gl_Position = vec4(a.xy + vec2(-t.y / aspect, t.x) * k.y * 9. * 3.4, a.zw);
 }`;
   const AIR_FRAGMENT = `#version 300 es
-precision highp float; in float along, side, warm, ends, own; uniform vec3 tones[3]; uniform float alpha; out vec4 color;
+precision highp float; in float along, side, warm, ends, own; uniform vec3 tones[3]; uniform float alpha; uniform bool raw; out vec4 color;
 // A thread with a soft tail: f is how much of its length has gone by.
 float thread(float f, float thin) { return smoothstep(0., .9, f) * smoothstep(1., .955, f) * exp(-side * side * thin * mix(3., 1., f)); }
 void main() {
@@ -1036,7 +1038,7 @@ void main() {
   float a = thread(fract(along), 160.) * .85 + thread(fract(slow), 60.) * .3 + exp(-dot(speck, speck) / 3.) * .9 + .07 * exp(-side * side * 4.) * (1. - side * side);
   vec3 c = mix(mix(tones[0], tones[1], smoothstep(0., .5, warm)), tones[2], smoothstep(.5, 1., warm));
   a *= alpha * ends;
-  color = vec4(pow(c * 1.5 + .03, vec3(1. / 2.2)) * a, a * .6); // it adds some of its light to what is behind
+  color = vec4((raw ? c * .8 + .015 : pow(c * 1.5 + .03, vec3(1. / 2.2))) * a, a * .6); // it adds some of its light to what is behind
 }`;
   const SHADOWS = "#version 300 es\nprecision highp float; void main() {}";
   const SHADOW = 2048, FOCUS = 3.4, NEAR = 200, FAR = 7000;
@@ -1118,7 +1120,7 @@ void main() {
       return stageOf(W, H, false);
     }
     /** The picture that was drawn, with the glow of its lights, on the page. */
-    function show({ whole, small, many }, W, H) {
+    function show({ whole, small, many }, W, H, table) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, many.target);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, whole.target);
       gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
@@ -1144,6 +1146,7 @@ void main() {
       gl.uniform1i(finish.at("from"), 1);
       gl.uniform1i(finish.at("glow"), 5);
       gl.uniform1i(finish.at("raw"), small.length > 0);
+      gl.uniform1f(finish.at("table"), table);
       pass(whole, null);
     }
     /** What `cellsOf` worked out, where the shader looks it up. */
@@ -1154,7 +1157,7 @@ void main() {
         gl.activeTexture(gl.TEXTURE2);
         gl.bindTexture(gl.TEXTURE_3D, texture);
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-        gl.texImage3D(gl.TEXTURE_3D, 0, format, w, h, d, 0, kind, gl.UNSIGNED_BYTE, data);
+        gl.texImage3D(gl.TEXTURE_3D, 0, format, ...(format === gl.R8 ? [w, h, d] : [w / 2, h / 2, d / 2]), 0, kind, gl.UNSIGNED_BYTE, data);
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
         if (format === gl.R8) gl.generateMipmap(gl.TEXTURE_3D);
         for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, format === gl.R8 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_3D, k, v);
@@ -1263,6 +1266,7 @@ void main() {
      * `lights`: 0 none, 1 the colour `dye`, 2 all of them, 3 each part shines with the colour of its figure, `heat`: `[r, g, b, how much, height]`.
      * `power`: how much a piece is on, from 0 to 1, without which all of them are.
      * `air`: `{ alpha, gone, heats, tones }`. `focus`: `{ key, near }`, the part that the camera is going to and how much of the way it has gone.
+     * `table`: how much of the lights shows around the PC, 0 where it is on something as light as paper.
      * Without `quality`, 1, it draws with all the detail of the screen. Without `glow` the lights are flat, which is less work.
      */
     function draw(look, quality = 1, glow = true) {
@@ -1372,7 +1376,7 @@ void main() {
       for (const p of scene.pieces) if (p.sheer) { dress(p); send(main, p.drawn, place(p, apart)); }
       gl.uniform1f(u("dim"), 0);
       plain();
-      if (eye[1] > scene.floor) { mode(4); gl.uniform1f(u("dim"), approach * 0.72); send(main, meshes.floor, STILL); gl.uniform1f(u("dim"), 0); }
+      if (eye[1] > scene.floor) { mode(4, look.table ?? 1); gl.uniform1f(u("dim"), approach * 0.72); send(main, meshes.floor, STILL); gl.uniform1f(u("dim"), 0); }
       mode(3);
       gl.activeTexture(gl.TEXTURE1);
       for (const p of scene.pieces) if (p.label) { gl.uniform1f(u("dim"), p.key === chosen ? 0 : approach * 0.72); gl.bindTexture(gl.TEXTURE_2D, p.drawn.texture); send(main, p.drawn, place(p, apart)); }
@@ -1392,6 +1396,7 @@ void main() {
         gl.uniformMatrix4fv(airy.at("view"), false, view);
         gl.uniform1fv(airy.at("gone[0]"), look.air.gone);
         gl.uniform1f(airy.at("aspect"), aspect);
+        gl.uniform1i(airy.at("raw"), bright);
         gl.uniform1f(airy.at("alpha"), look.air.alpha * (1 - 2 * open) * (1 - 0.7 * approach)); // near a part it would cover it
         gl.uniform2fv(airy.at("heats"), look.air.heats);
         gl.uniform3fv(airy.at("tones[0]"), look.air.tones);
@@ -1399,7 +1404,7 @@ void main() {
         gl.drawArrays(gl.TRIANGLES, 0, air.count);
       }
       gl.depthMask(true);
-      show(stage, W, H);
+      show(stage, W, H, look.table ?? 1);
     }
     /** Where a point shows, in fractions of the canvas. */
     function project(p) {

@@ -28,9 +28,12 @@ function openTour(s) {
     $("tour").classList.toggle("flat", !tour.pc);
   }
   const pc = describePc(s), made = JSON.stringify(pc);
-  if (!tour.pc || tour.made === made) return;
-  Object.assign(tour, { made, layout: Pc3d.layout(pc) });
-  tour.pc.build(tour.layout);
+  if (!tour.pc) return;
+  if (tour.made !== made) {
+    Object.assign(tour, { made, layout: Pc3d.layout(pc) });
+    tour.pc.build(tour.layout);
+  }
+  writeScreens(tour.pc, tour.layout, s);
 }
 /** One picture. Everything goes little by little to where the stop wants it. */
 function drawTour(seconds) {
@@ -49,11 +52,12 @@ function drawTour(seconds) {
   pc.draw({
     yaw: yaw + tour.turned, pitch, zoom: 1, apart: tour.apart, area: narrow.matches ? [0.02, 0.04, 0.98, 0.96] : [0.04, 0.08, 0.96, 0.92], time: tour.time,
     focus: { key: tour.focus, near: tour.near }, ...lightsNow(), table: document.documentElement.dataset.theme === "dark" ? 1 : 0, tint: tint.getPropertyValue("--ink").trim(), hot: (p) => lit.includes(p.key) ? 0.35 * tour.apart : 0,
-  });
+  }, sharpness(), glows());
   return tour.focus !== wanted || Math.abs(tour.near - (wanted ? look.near : 0)) > 0.002 || Math.abs(tour.apart - look.apart) > 0.002;
 }
 function rollTour(now) {
   const shows = page === "hello" && !document.hidden && onScreen.has("tour"), seconds = Math.min(now - tour.at, 100) / 1000;
+  if (tour.looping) keepUp(now - tour.at);
   tour.at = now;
   tour.looping = shows && (drawTour(seconds) || goesByItself());
   if (tour.looping) paced(40, rollTour);

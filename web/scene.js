@@ -79,7 +79,16 @@ function areaOf({ w: W, h: H }) {
 }
 // How much detail: the one that was chosen, `full` or `light`, or as much as this PC or phone can keep up with.
 let detail3d = localStorage.getItem("wattscope.detail") ?? "", quality = 1, glow = true, slow = 0;
-function drawScene(seconds = 0, detail = detail3d === "light" ? Math.min(quality, 0.75) : quality) {
+const sharpness = () => detail3d === "light" ? Math.min(quality, 0.75) : quality, glows = () => glow && detail3d !== "light";
+/** Counts how many pictures in a row came late, each one `passed` milliseconds after the last. */
+function keepUp(passed) {
+  slow = passed > 60 && passed < 900 ? slow + 1 : 0; // one per second is a window that another one covers
+  if (slow <= 20) return;
+  slow = 0;
+  if (glow && !detail3d) glow = false; // first without the glow of the lights, and then with fewer dots
+  else if (detail3d !== "full") quality = Math.max(quality * 0.75, 0.4);
+}
+function drawScene(seconds = 0, detail = sharpness()) {
   const { layout } = scene, size = rectOf(plan);
   if (!pc3d || !layout || !size.w) return;
   scene.time += seconds;
@@ -98,7 +107,7 @@ function drawScene(seconds = 0, detail = detail3d === "light" ? Math.min(quality
     focus: { key: scene.focus, near: scene.near }, power: poweredOn, air: scene.air * scene.power > 0 && { alpha: scene.air * scene.power, gone: scene.gone, heats: scene.warmth ?? [0, 0], tones: scaleTones().flat() },
     ...(isReal() ? lightsNow() : { lights: 3, dye: "#ffffff" }), tint: toneOf(tone),
     hot: (p) => scene.building ? p.key === "fans" && groups[p.i]?.header === scene.header : scene.photo ? 0 : Math.max(scene.hot && p.key === scene.hot ? 1 : 0, flareOf(p.key)),
-  }, detail, detail > 1 || (glow && detail3d !== "light"));
+  }, detail, detail > 1 || glows());
   if (scene.photo) return;
   const from = [scene.yaw, scene.pitch, scene.zoom, scene.apart, scene.near, scene.focus, size.w, size.h, narrow.matches, tabs.layout].join();
   if (from !== scene.seenFrom) {
@@ -144,12 +153,7 @@ let looping = false, drawnAt = 0;
 function tick(now) {
   if (document.hidden || !onScreen.has("view")) { looping = false; return; }
   const busy = drag || scene.settling || scene.heating, going = busy || goesByItself(), passed = now - drawnAt;
-  if (going && !busy) slow = passed > 60 ? slow + 1 : 0;
-  if (slow > 20) { // first without the glow of the lights, and then with fewer dots
-    slow = 0;
-    if (glow && detail3d === "") glow = false;
-    else if (detail3d !== "full") quality = Math.max(quality * 0.75, 0.4);
-  }
+  if (going && !busy) keepUp(passed);
   drawnAt = now;
   drawScene(going ? Math.min(passed, 100) / 1000 : 0);
   if (busy) requestAnimationFrame(tick);
@@ -379,6 +383,11 @@ function renderScale(marks) {
     el("i"), ...marks.map((m) => el("span", {}, m)), el("p", {}, L("En gris, lo que no tiene ese dato.", "In grey, what does not have that figure.")));
 }
 
+/** What the screens of the drawing say: how hot the processor is, on its cooler, and what the PC uses, on the monitors. */
+function writeScreens(own, { pieces }, s) {
+  const { temp } = READINGS.cpu(0, s), says = { cpu: temp == null ? " " : celsius(temp), monitor: wattsNow(s) || "—" };
+  for (const p of pieces) if (p.live) own.write(p, gone ? " " : says[p.key]);
+}
 function renderScene(s) {
   buildScene(s);
   const real = isReal(), { marks, of } = PAINTS[paint === "real" ? "watts" : paint], list = coreList(s);
@@ -395,7 +404,6 @@ function renderScene(s) {
     const id = `${p.key} ${p.i ?? 0}`;
     if (!known.has(id)) known.set(id, READINGS[signOf(p.key)](p.i ?? 0, s));
     const r = known.get(id);
-    if (p.live) pc3d?.write(p, gone ? " " : p.key === "cpu" ? (r.temp == null ? " " : celsius(r.temp)) : wattsNow(s) || "—");
     const k = gone || p.unknown || p.key === "battery" ? null : of(r);
     scene.heat.set(p.key, Math.max(scene.heat.get(p.key) ?? 0, k ?? 0));
     if (p.spins) p.turns = (p.unknown ? 0 : r.rpm ?? 0) / 60 / SLOWED;
@@ -407,6 +415,7 @@ function renderScene(s) {
     if (scene.fresh) p.heat = p.goal;
   }
   scene.fresh = false;
+  if (pc3d) writeScreens(pc3d, scene.layout, s);
   renderScale(marks);
   const build = L("«Armar»", "“Build”");
   setText($("plan-note"), scene.air && pc3d ? airNote() : !pc3d ? L("Este navegador no puede dibujar la PC en tres dimensiones. Los datos de cada parte están igual.", "This browser cannot draw the PC in three dimensions. The figures of each part are here all the same.")

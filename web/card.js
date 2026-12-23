@@ -22,6 +22,7 @@ function portrait(s, w, h) {
   const own = Pc3d.start(canvas), layout = Pc3d.layout(describePc(s)), [yaw, pitch] = layout.home;
   if (own) {
     own.build(layout);
+    writeScreens(own, layout, s);
     own.draw({ yaw, pitch, zoom: 1, apart: 0, area: [0.02, 0.02, 0.98, 0.98], time: scene.time, focus: { key: null, near: 0 }, ...lightsNow() });
     copy.getContext("2d").drawImage(canvas, 0, 0, w, h);
   }
