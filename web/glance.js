@@ -21,6 +21,12 @@ function glance(show = Object.keys(SHOWN)) {
       const [energy, cost] = amountOf(used(dayStart(0)));
       setText(today, `${L("Hoy", "Today")}: ${cost || energy}`);
     }
+    if (gone) {
+      setText(total, "—");
+      setText(outlet, [farewellOf()[1], gone.at && momentSince(gone.at)].filter(Boolean).join(", "));
+      for (const { watts: w, degrees, bar } of list) { setText(w, "—"); setText(degrees, ""); bar.style.transform = "scaleX(0)"; }
+      return;
+    }
     const top = Math.max(100, ...list.map(({ key }) => s.series[key] ?? 0));
     for (const { key, node: li, watts: w, degrees, bar } of list) {
       const value = s.series[key], c = has("heat") ? s.heat[{ cpu: 0, gpu: 1 }[key]] : null;

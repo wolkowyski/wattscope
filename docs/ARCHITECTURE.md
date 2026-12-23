@@ -63,7 +63,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `win` | Ayudas comunes para llamar a Windows, y la batería |
 | `web/index.html`, `web/style.css` | El contenido de la página y su aspecto, incluidos en el ejecutable |
 | `web/boot.js` | Tema, tinta, tamaño de letra e idioma, antes de que se dibuje nada |
-| `web/base.js`, `web/live.js` | Lo que usan todos los demás, y la conexión con el recolector |
+| `web/base.js`, `web/live.js`, `web/away.js` | Lo que usan todos los demás, la conexión con el recolector y lo que se ve cuando se corta |
 | `web/pages.js` | Qué página se ve, según lo que sigue al `#` |
 | `web/diagram.js`, `web/energy.js`, `web/parts.js`, `web/scene.js`, `web/chart.js` | La página Ahora: el diagrama, el medidor con los precios, cada parte, el dibujo en 3D y el gráfico |
 | `web/history.js`, `web/programs.js`, `web/sessions.js` | La página Historial: los períodos, los hábitos y las equivalencias; los programas; y las sesiones |
@@ -223,6 +223,7 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 
 - **Es la misma página, no una app aparte.** No hay que publicar nada en una tienda, funciona en Android y en iPhone, y se actualiza con el programa. Se puede agregar a la pantalla de inicio.
 - **Otro orden y menos datos.** En una pantalla angosta empieza por las cifras grandes, y el diagrama y la PC en 3D esperan cerrados. Una lectura cada 3 segundos alcanza para mirar, y el uso y las temperaturas de cada parte viajan solo si hay un dibujo abierto: queda en 1 MB por hora, y en 2 con todo abierto. Al guardar el teléfono se corta la conexión.
+- **Saber que la PC se fue.** Una PC que se apaga no siempre corta la conexión, y del otro lado parece que sigue abierta. Por eso hay dos avisos. Al apagarse, suspenderse o cerrarse, wattscope manda un último evento `bye` con el motivo y espera 250 ms a que salga. Y si se corta la luz, la página cuenta el silencio: tres lecturas que no llegan, más 6 segundos por una red lenta. Después vuelve a llamar sola, cada vez más espaciado, salvo que la PC esté suspendida.
 - **Manejar las sesiones es un permiso aparte,** apagado. Alcanza para empezar, terminar y nombrar; borrar se puede solo desde la PC.
 - **Quién está mirando.** La PC muestra cada equipo con su IP, desde cuándo y si llega por Tailscale. El tipo es el que dice su navegador: un iPad se presenta como una Mac, y la página lo aclara.
 - **Otra puerta.** El celular entra por otro puerto (el de siempre más 10) que existe solo mientras el usuario lo quiere. Lo que llega por ahí puede leer y, si el usuario lo permite, manejar las sesiones: no cambia la configuración, no pide el informe técnico y no recibe la clave, la IP del enchufe ni los programas.
@@ -273,6 +274,7 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D26 | El monitor con los watts de su ficha | Windows dice el modelo y si está dormido, pero ninguno informa su consumo | Una lista de modelos (no hay una fuente abierta); no contarlo |
 | D27 | Demo con respuestas inventadas del lado de la página | Es la misma página que el programa, así que no hay otra que mantener | Un servidor en internet; una grabación en video |
 | D28 | El logo de HWiNFO se lee del ejecutable que haya en la PC, cargado solo como datos | Es de su autor y su licencia no autoriza a repartirlo | Incluirlo en el programa; pedirlo a su sitio, que avisaría que alguien abrió la página |
+| D29 | Desde otro equipo, la página no llama sola a una PC suspendida | Windows puede despertarse con un pedido de conexión, según cómo esté configurada la placa de red | Reintentar igual, y arriesgarse a prender la PC de madrugada |
 
 ## 6. Próximos pasos posibles
 

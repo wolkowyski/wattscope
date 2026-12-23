@@ -11,7 +11,7 @@ function wakeScene() {
   if (pc3d) pc3d.onback = () => { scene.made = ""; render(); }; // the driver restarted and took the pieces with it
 }
 const TILT = [-0.12, 1.35], ZOOM = [0.7, 2.6];
-const scene = { layout: null, leaders: new Map(), spots: new Map(), apart: reducedMotion.matches ? 0 : 1, near: 0, focus: null, air: localStorage.getItem("wattscope.air") === "on" ? 1 : 0, gone: new Float32Array(17), yaw: 0, pitch: 0, zoom: 1, time: 0, made: "", moving: {}, hover: null, hot: null, flares: new Map(), building: false, header: null };
+const scene = { layout: null, leaders: new Map(), spots: new Map(), apart: reducedMotion.matches ? 0 : 1, near: 0, focus: null, air: localStorage.getItem("wattscope.air") === "on" ? 1 : 0, power: 1, gone: new Float32Array(17), yaw: 0, pitch: 0, zoom: 1, time: 0, made: "", moving: {}, hover: null, hot: null, flares: new Map(), building: false, header: null };
 if (!pocket) wakeScene();
 const svg = (tag, attributes = {}, ...children) => {
   const node = document.createElementNS(SVG, tag);
@@ -84,7 +84,7 @@ function drawScene(seconds = 0, detail = quality) {
   const k = seconds ? Math.min(seconds * 5, 1) : 1;
   scene.heating = false;
   for (const p of layout.pieces) {
-    if (p.spins) p.turn = ((p.turn ?? 0) + (p.turns ?? 0) * seconds * 2 * Math.PI) % (2 * Math.PI);
+    if (p.spins) p.turn = ((p.turn ?? 0) + (p.turns ?? 0) * scene.power * seconds * 2 * Math.PI) % (2 * Math.PI);
     if (!p.goal) continue;
     p.heat = p.heat.map((v, i) => v + (p.goal[i] - v) * k);
     scene.heating ||= p.goal.some((v, i) => Math.abs(v - p.heat[i]) > 0.01);
@@ -93,7 +93,7 @@ function drawScene(seconds = 0, detail = quality) {
   const groups = scene.groups ?? [], tone = scene.building ? "--ink" : COLORS[signOf(scene.hot ?? "")] ?? "--ink";
   pc3d.draw({
     yaw: scene.yaw, pitch: scene.pitch, zoom: scene.zoom, apart: scene.apart, area: areaOf(size), time: scene.time, open: scene.building,
-    focus: { key: scene.focus, near: scene.near }, air: scene.air > 0 && { alpha: scene.air, gone: scene.gone, heats: scene.warmth ?? [0, 0], tones: scaleTones().flat() },
+    focus: { key: scene.focus, near: scene.near }, air: scene.air * scene.power > 0 && { alpha: scene.air * scene.power, gone: scene.gone, heats: scene.warmth ?? [0, 0], tones: scaleTones().flat() },
     ...(isReal() ? lightsNow() : { lights: 3, dye: "#ffffff" }), tint: toneOf(tone),
     hot: (p) => scene.building ? p.key === "fans" && groups[p.i]?.header === scene.header : scene.photo ? 0 : Math.max(scene.hot && p.key === scene.hot ? 1 : 0, flareOf(p.key)),
   }, detail);
@@ -116,7 +116,7 @@ function flareOf(key) {
 /** The lights that were chosen: none, one colour or all of them. */
 function lightsNow() {
   const { lights } = meta.config;
-  return { lights: lights === "off" ? 0 : lights ? 1 : 2, dye: lights?.[0] === "#" ? lights : "#ffffff" };
+  return { lights: gone || lights === "off" ? 0 : lights ? 1 : 2, dye: lights?.[0] === "#" ? lights : "#ffffff" };
 }
 const toneOf = (name) => getComputedStyle(view).getPropertyValue(name).trim();
 
@@ -368,11 +368,11 @@ function renderScene(s) {
     }
     const id = `${p.key} ${p.i ?? 0}`;
     if (!known.has(id)) known.set(id, READINGS[signOf(p.key)](p.i ?? 0, s));
-    const r = known.get(id), k = p.unknown || p.key === "battery" ? null : of(r);
+    const r = known.get(id), k = gone || p.unknown || p.key === "battery" ? null : of(r);
     scene.heat.set(p.key, Math.max(scene.heat.get(p.key) ?? 0, k ?? 0));
     if (p.spins) p.turns = (p.unknown ? 0 : r.rpm ?? 0) / 60 / SLOWED;
     p.goal = real ? UNPAINTED : heatOf(k);
-    if (p.core != null && !real) {
+    if (p.core != null && !real && !gone) {
       const each = threads.length / Math.max(s.cores.length || threads.length, 1), own = threads.slice(p.core * each, (p.core + 1) * each).map((x) => x[0]), temp = detail?.cpu.core_temps[p.core];
       p.goal = heatOf(paint === "watts" ? (s.cores.length ? of({ watts: s.cores[p.core] * s.cores.length }) : null) : paint === "temp" ? (temp == null ? null : (temp - 20) / 80) : Math.max(0, ...own) / 100);
     }
@@ -404,8 +404,8 @@ function point(key) {
 }
 function renderTip(s = samples.at(-1)) {
   const p = scene.hover;
-  planTip.style.display = p && s ? "block" : "none";
-  if (!p || !s) return;
+  planTip.style.display = p && s && !gone ? "block" : "none";
+  if (!p || !s || gone) return;
   const r = READINGS[signOf(p.key)](p.i ?? 0, s);
   const rows = [[L("Consumo", "Power"), r.said ?? (r.watts == null ? null : fmtW(r.watts))], [L("Uso", "Usage"), r.use == null ? null : pct(r.use)],
     [L("Temperatura", "Temperature"), r.temp == null ? null : celsius(r.temp)], [L("Velocidad", "Speed"), r.rpm ? `${nf0.format(r.rpm)} RPM` : null]].filter((x) => x[1]);

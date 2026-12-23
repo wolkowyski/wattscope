@@ -20,12 +20,13 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW,
-    DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos,
-    GetMessageW, HICON, LoadIconW, MB_ICONERROR, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING,
-    MSG, MessageBoxW, PBT_POWERSETTINGCHANGE, PostMessageW, PostQuitMessage, RegisterClassW,
-    RegisterWindowMessageW, SM_CXSMICON, SetForegroundWindow, SetMenuDefaultItem, SetTimer,
-    TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY,
-    WM_ENDSESSION, WM_POWERBROADCAST, WM_TIMER, WM_USER, WNDCLASSW,
+    DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, ENDSESSION_CLOSEAPP,
+    ENDSESSION_LOGOFF, FindWindowW, GetCursorPos, GetMessageW, HICON, LoadIconW, MB_ICONERROR,
+    MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, MessageBoxW, PBT_APMSUSPEND,
+    PBT_POWERSETTINGCHANGE, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
+    SM_CXSMICON, SetForegroundWindow, SetMenuDefaultItem, SetTimer, TPM_RIGHTBUTTON,
+    TrackPopupMenu, WM_APP, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION,
+    WM_POWERBROADCAST, WM_TIMER, WM_USER, WNDCLASSW,
 };
 use windows_sys::core::GUID;
 
@@ -255,6 +256,17 @@ fn add_icon(window: HWND) {
     }
 }
 
+/// What Windows says in `WM_ENDSESSION`. A restart looks the same as turning the PC off.
+fn why_it_ends(flags: u32) -> &'static str {
+    if flags & ENDSESSION_CLOSEAPP != 0 {
+        "closed" // an installer needs the file
+    } else if flags & ENDSESSION_LOGOFF != 0 {
+        "session"
+    } else {
+        "off"
+    }
+}
+
 unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let Some(tray) = TRAY.get() else {
         return unsafe { DefWindowProcW(window, message, w, l) };
@@ -308,9 +320,13 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
             }
             return 1;
         }
-        WM_ENDSESSION if w != 0 => tray.hub.flush(),
+        WM_POWERBROADCAST if w as u32 == PBT_APMSUSPEND => {
+            tray.hub.say_goodbye("asleep");
+            return 1;
+        }
+        WM_ENDSESSION if w != 0 => tray.hub.say_goodbye(why_it_ends(l as u32)),
         WM_DESTROY => {
-            tray.hub.flush();
+            tray.hub.say_goodbye("closed");
             unsafe {
                 Shell_NotifyIconW(NIM_DELETE, &icon_data(window, 0));
                 PostQuitMessage(0);

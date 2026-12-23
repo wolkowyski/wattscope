@@ -2,6 +2,16 @@
 
 Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wolkowyski/wattscope/releases).
 
+## 0.11.0
+
+Cuando la PC se va, la página lo dice.
+
+**Al apagarse la PC**
+- El celular y las pantallas abiertas avisan qué pasó y a qué hora: si se apagó, se suspendió, se cerró la sesión o se cerró wattscope. Antes quedaba la última lectura en pantalla, como si siguiera en vivo.
+- Si se corta la luz o el wifi no llega ningún aviso, así que la página se da cuenta sola en unos 15 segundos.
+- Los valores de ese momento pasan a un guión, las barras se vacían y la PC del dibujo se apaga. Lo gastado en el día, el mes y el historial siguen a la vista.
+- Se reconecta sola cuando la PC vuelve. Si está suspendida, espera a que toques «Reintentar», porque llamarla podría despertarla.
+
 ## 0.10.0
 
 La PC en 3D más fiel a la tuya, y las vistas de color con la misma terminación que la real.

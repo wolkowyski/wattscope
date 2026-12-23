@@ -6,6 +6,7 @@ const { test } = require("node:test");
 const assert = require("node:assert");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
+const { Script } = require("node:vm");
 
 test("the English texts keep the elements of the Spanish ones", () => {
   const html = readFileSync(join(__dirname, "index.html"), "utf8"), tags = (text) => text.match(/<[a-z]\w*/g) ?? [];
@@ -20,4 +21,5 @@ test("no two scripts give the same name to different things", () => {
   assert.ok(scripts.length > 10);
   const names = scripts.flatMap((name) => [...read(name).matchAll(/^(?:async )?(?:function|const|let|class) (\w+)/gm)].map(([, given]) => given));
   assert.deepEqual(names.filter((name, i) => names.indexOf(name) !== i), []);
+  new Script(scripts.map(read).join("")); // throws at any other name that is there twice
 });

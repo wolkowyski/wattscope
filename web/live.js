@@ -28,26 +28,61 @@ function render() {
     if (!remote) renderUsual();
     renderScreens();
   }
+  if (gone && s) blankFigures();
   renderGuide();
   aim?.scrollIntoView({ behavior: "instant" });
   if (performance.now() > aimUntil) aim = null;
 }
 
 /* ---------- live stream ---------- */
-const status = $("status"), statusText = $("status-text"), retry = $("retry");
+const status = $("status"), statusText = $("status-text");
 let events = null, frame = 0;
-function setStatus(state, text, why = "") {
+function setStatus(state, text) {
   document.body.dataset.state = state;
-  $("lost-alert").hidden = !why;
-  setText($("lost-alert").firstChild, why);
-  if (status.dataset.state === state) return;
   status.dataset.state = state;
   setText(statusText, text);
-  retry.hidden = state !== "lost";
 }
-function connect() {
+
+// A PC that turns off, or loses its power, does not hang up: the connection looks open and nothing
+// comes. So this counts the silence, and does the calling again by itself, without waiting for the
+// minutes that a browser waits.
+const SHORT_WAIT = 3000, LONG_WAIT = 8000, AGAIN = 4000; // milliseconds
+let heardAt = 0, waitsFrom = 0, triedAt = 0, checkedAt = 0, failures = 0, again = 0, searching = false, searchedAt = -Infinity; // `searching`: by hand, with the button
+/** How long without a reading is too long: three that did not come, and something else for a slow network. */
+const patience = () => (3 * Math.max(Number(meta?.config.every) || 1, remote ? LIGHT_S : 1) + 6) * 1000;
+function callLater() {
+  clearTimeout(again);
+  // Calling a PC that sleeps could wake it up, so from another device it is up to the person.
+  if (remote && gone?.why === "asleep") return;
+  // From far away and after a while, less often: a phone has a battery to look after.
+  again = setTimeout(connect, !gone ? 500 : !remote ? AGAIN : Math.min(AGAIN + (Date.now() - gone.at) / 20, 60_000));
+}
+function giveUp(why, at) {
+  searching = false;
   events?.close();
-  setStatus("wait", L("Conectando", "Connecting"));
+  goAway(why, at);
+  callLater();
+}
+setInterval(() => {
+  const now = performance.now();
+  if (now - checkedAt > 3000) { heardAt = triedAt = now; if (waitsFrom) waitsFrom = now; } // it was this page that slept
+  checkedAt = now;
+  if (document.hidden && pocket) return; // it hung up by itself
+  const state = document.body.dataset.state, calls = events?.readyState === EventSource.CONNECTING;
+  if (state === "live" && now - heardAt > patience()) giveUp("silent");
+  else if (state === "wait" && now - waitsFrom > (samples.length ? SHORT_WAIT : LONG_WAIT)) giveUp("silent");
+  else if (calls && now - triedAt > LONG_WAIT) giveUp("silent");
+  else if (gone) renderAway(); // how long ago it was
+}, 1000);
+
+function connect() {
+  clearTimeout(again);
+  events?.close();
+  triedAt = performance.now();
+  if (!gone) {
+    waitsFrom ||= triedAt;
+    setStatus("wait", samples.length ? L("Reconectando", "Reconnecting") : L("Conectando", "Connecting"));
+  }
   events = new EventSource(remote && wantsDetail() ? "/events?detail" : "/events");
   events.onopen = () => {
     samples = []; // the collector sends its recent samples again on every connection
@@ -88,8 +123,13 @@ function connect() {
   events.addEventListener("alerts", (e) => takeAlerts(JSON.parse(e.data)));
   events.addEventListener("trial", (e) => takeTrials(JSON.parse(e.data)));
   events.addEventListener("detail", (e) => { detail = JSON.parse(e.data); }); // drawn with its sample
+  events.addEventListener("bye", (e) => giveUp(e.data, Date.now()));
   events.onmessage = (e) => {
     const s = JSON.parse(e.data);
+    heardAt = performance.now();
+    waitsFrom = failures = 0;
+    searching = false;
+    if (gone) comeBack();
     const gpus = s.gpus.map((g) => g[0]).filter((w) => w != null);
     s.sum = s.measured; // what the sensors add up to
     const middle = (part) => part[0] ?? 0;
@@ -121,22 +161,24 @@ function connect() {
     frame = requestAnimationFrame(render);
   };
   events.onerror = async () => {
+    const mine = events, refused = mine.readyState === EventSource.CLOSED;
+    mine.close();
     if (waiting) { waiting = false; showPage("now"); }
-    setStatus("lost", L("Sin conexión", "Not connected"), remote ? L("La PC no responde: puede estar apagada, suspendida o en otra red.", "The PC does not answer: it may be off, asleep or on another network.")
-      : L("wattscope está cerrado. Abrilo y se reconecta solo.", "wattscope is closed. Open it and this page will reconnect."));
-    document.title = L("wattscope, sin conexión", "wattscope, not connected");
-    if (events.readyState !== EventSource.CLOSED) return; // it tries again by itself
-    const res = await fetch("/version").catch(() => null);
-    if (res?.status === 401) location.reload(); // the key changed: the PC asks for the new one
-    else setTimeout(connect, 5000);
+    if (refused && (await fetch("/version").catch(() => null))?.status === 401) return location.reload(); // the key changed: the PC asks for the new one
+    if (mine !== events) return; // it was called again meanwhile
+    // Once can be the wifi, and the figures wait a little. Twice in a row, nobody is there.
+    if (gone || ++failures > 1 || !samples.length) return giveUp("silent");
+    waitsFrom ||= performance.now();
+    setStatus("wait", L("Reconectando", "Reconnecting"));
+    callLater();
   };
 }
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (pocket) events?.close(); return; } // what nobody sees does not use data
   render();
-  if (remote && events?.readyState !== EventSource.OPEN) connect(); // a phone in the pocket loses it
+  if (remote && gone?.why !== "asleep" && events?.readyState !== EventSource.OPEN) connect(); // a phone in the pocket loses it
 });
-retry.addEventListener("click", connect);
+$("retry").addEventListener("click", () => { searching = true; searchedAt = performance.now(); connect(); renderAway(); });
 if (pocket) unpack();
 route();
 connect();

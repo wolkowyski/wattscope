@@ -61,6 +61,7 @@ const icon = (name) => svg("svg", { class: "icon", "aria-hidden": "true" }, svg(
 let meta = null;
 let samples = [];
 let watts = 0; // the latest total, for what moves with it
+let gone = null; // while the PC does not answer: `{ why, at, watts }`, the last one that it measured
 
 /* ---------- theme ---------- */
 // applyTheme lives in <head>, so the first paint already has the right colours.

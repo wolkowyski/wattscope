@@ -52,6 +52,8 @@ const ASK_AGAIN: Duration = Duration::from_secs(3600);
 const LOOK: Duration = Duration::from_secs(5);
 /// A phone gets a reading this often: it is enough to look at, and a third of the data.
 const LIGHT: Duration = Duration::from_secs(3);
+/// What the last words take to leave. Windows gives a program two seconds before it sleeps.
+const FAREWELL: Duration = Duration::from_millis(250);
 
 // ---------- readings ----------
 
@@ -627,6 +629,10 @@ impl Reader<'_> {
         if self.detail && s.detail.0 > sent {
             events += &format!("event: detail\ndata: {}\n\n", s.detail.1);
         }
+        // Last, and only for who was already here: whoever comes later finds the PC back.
+        if sent > 0 && s.farewell.0 > sent {
+            events += &format!("event: bye\ndata: {}\n\n", s.farewell.1);
+        }
         self.sent = (s.seq, Some(Instant::now()));
         events
     }
@@ -659,6 +665,8 @@ struct State {
     notices: VecDeque<Notice>,
     /// The guided tests, with the `seq` of their latest news.
     trials: (u64, Trials),
+    /// Why the readings are about to stop, with its `seq`.
+    farewell: (u64, &'static str),
     /// The latest reading, as the tests need it.
     seen: Seen,
     /// There is a video card to test.
@@ -674,7 +682,13 @@ struct State {
 impl State {
     /// Something other than one more reading happened after `sent`.
     fn has_news(&self, sent: u64) -> bool {
-        let latest = [self.meta_seq, self.sessions.0, self.alerts.0, self.trials.0];
+        let latest = [
+            self.meta_seq,
+            self.sessions.0,
+            self.alerts.0,
+            self.trials.0,
+            self.farewell.0,
+        ];
         latest.iter().any(|seq| *seq > sent)
     }
 }
@@ -751,6 +765,7 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
             alerts: (0, Alerts::default()),
             notices: VecDeque::new(),
             trials: (1, Trials::load(&data_dir)),
+            farewell: (0, ""),
             seen: Seen::default(),
             has_gpu: false,
             brief: String::new(),
@@ -885,6 +900,18 @@ impl Hub {
         s.history.flush(now.as_secs());
         s.programs.flush(now.as_secs());
         s.sessions.1.save_running(now.as_millis());
+    }
+
+    /// Saves, and tells the open pages why the readings stop. Without it, a PC that turns off leaves
+    /// a phone waiting: nobody hangs up. `why`: `off`, `session`, `asleep` or `closed`.
+    pub fn say_goodbye(&self, why: &'static str) {
+        self.flush();
+        let mut s = self.state.lock().unwrap();
+        s.seq += 1;
+        s.farewell = (s.seq, why);
+        drop(s);
+        self.updated.notify_all();
+        std::thread::sleep(FAREWELL);
     }
 
     /// The next notice that Windows has not shown yet.

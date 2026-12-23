@@ -26,6 +26,9 @@
   <symbol id="i-board" viewBox="0 0 48 48"><rect x="6" y="5" width="36" height="38" rx="3"/><rect x="13" y="12" width="12" height="12" rx="1"/><path d="M31 12v12M36 12v12M13 31h22M13 37h14"/></symbol>
   <symbol id="i-psu" viewBox="0 0 48 48"><rect x="4" y="10" width="40" height="28" rx="3"/><circle cx="17" cy="24" r="8"/><path d="M17 24h.01M31 18h7M31 24h7M31 30h7"/></symbol>
   <symbol id="i-outlet" viewBox="0 0 48 48"><rect x="5" y="5" width="38" height="38" rx="9"/><path d="M19 13 14.5 22M29 13 33.5 22M24 28v9"/></symbol>
+  <symbol id="i-off" viewBox="0 0 48 48"><path d="M24 5v18M14 11a17 17 0 1 0 20 0"/></symbol>
+  <symbol id="i-asleep" viewBox="0 0 48 48"><path d="M41 28A18 18 0 1 1 20 7a14 14 0 0 0 21 21z"/></symbol>
+  <symbol id="i-away" viewBox="0 0 48 48"><path d="M2 24h6M8 17h3a7 7 0 0 1 0 14H8zM18 21h5M18 27h5M46 24h-6M40 17h-3a7 7 0 0 0 0 14h3z"/></symbol>
   <symbol id="i-code" viewBox="0 0 48 48"><path d="M16 14 6 24l10 10M32 14l10 10-10 10M27 9l-6 30"/></symbol>
   <symbol id="i-tag" viewBox="0 0 48 48"><path d="M6 8v16l18 18 18-18L26 8zM15 17h.01"/></symbol>
   <symbol id="i-flag" viewBox="0 0 48 48"><path d="M10 43V6M10 8h27l-6 9 6 9H10"/></symbol>
@@ -63,7 +66,6 @@
     <div class="status" id="status" data-state="wait">
       <span class="bar-watts" id="bar-watts" aria-hidden="true"></span>
       <p id="status-text" role="status" data-en="Connecting">Conectando</p>
-      <button id="retry" type="button" hidden data-en="Try again">Reintentar</button>
     </div>
     <div class="prefs">
       <button type="button" class="pref" id="lang" title="Change to English" data-en-title="Cambiar a español" aria-label="Idioma: español. Change to English" data-en-aria-label="Language: English. Cambiar a español" data-en="EN">ES</button>
@@ -81,7 +83,15 @@
   </header>
 
   <main>
-  <div class="alert" id="lost-alert" role="status" hidden><p></p></div>
+  <section class="away" id="away" aria-labelledby="away-what" hidden>
+    <svg class="icon" aria-hidden="true"><use href="#i-away"/></svg>
+    <div>
+      <h2 id="away-what" role="status"></h2>
+      <p id="away-when"></p>
+      <p class="note" id="away-next"></p>
+    </div>
+    <button type="button" id="retry" class="primary" data-en="Try again">Reintentar</button>
+  </section>
   <div class="alert" id="hwinfo-alert" role="status" hidden>
     <p id="hwinfo-text"></p>
     <button type="button" id="hwinfo-close" data-en="Got it">Entendido</button>

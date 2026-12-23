@@ -315,9 +315,19 @@ button.primary:disabled { background: var(--ink); color: var(--paper); }
 .mini .rotor .frame { fill: var(--wash); stroke: var(--ink-2); stroke-width: 3; } .mini .rotor .ring { fill: var(--paper); stroke: none; } .mini .rotor .blades { fill: var(--ink-2); } .mini .rotor .hub { fill: var(--ink); stroke: none; } .mini .rotor :is(.screws, .cap, .lead) { display: none; }
 .mini.blocks > .next { margin-left: .3125rem; }
 .mini > p { align-self: center; font-size: var(--t-xxs); line-height: 1.25; text-align: left; }
-/* Without the collector the figures are old: they must not look live. */
-.page { transition: opacity .3s; }
-[data-state="lost"] .page:not([data-page="pc"]) { opacity: .45; }
+/* Without the PC there are no current figures: the bars empty and the cables carry nothing. */
+.away { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s3) var(--s4); margin-top: var(--s4); padding: var(--s4); border: 2px solid var(--ink); border-radius: var(--radius-m); background: var(--sheet); animation: arrive .35s ease-out; }
+.away[hidden] { display: none; }
+.away[data-sign="asleep"] > .icon { color: var(--cpu); } .away button[aria-disabled="true"] { opacity: .6; } .away > .icon { width: 3.5rem; height: 3.5rem; color: var(--critical); } .away h2 { font-size: var(--t-lg); } .away p { max-width: 70ch; } .away h2 + p { margin-top: var(--s1); font-size: var(--t-base); }
+@keyframes arrive { from { opacity: 0; transform: translateY(-.5rem); } }
+@media (max-width: 640px) {
+  .away { grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s3); padding: var(--s3); }
+  .away > div { display: contents; } .away > .icon { width: 2.5rem; height: 2.5rem; } .away :is(p, button) { grid-column: 1 / -1; } .away h2 + p { margin-top: 0; } .away button { margin-top: var(--s2); }
+}
+:is(.mini i, .core .fill, .lane i, .vram b, .chips b, .track i, .load i) { transition-property: transform, scale; }
+[data-state="lost"] :is(#tree .mini i, #stage :is(.fill, .lane i, .vram b)) { scale: 1 0; }
+[data-state="lost"] :is(#load i, #stage :is(.chips b, .track i)) { scale: 0 1; }
+.cables g { transition: opacity .8s; } [data-state="lost"] .cables g { opacity: .3; } [data-state="lost"] .cables .dots { visibility: hidden; }
 
 
 /* Drawn once, following the energy from the outlet to the parts. */
@@ -1127,7 +1137,7 @@ footer .icon { width: 1.25rem; height: 1.25rem; color: var(--ink-2); }
 @media print {
   html { font-size: 11px; }
   body { background: none; print-color-adjust: exact; }
-  .ground, .guide, footer, main > .alert, .prefs, .status, #menu, .when button, #kind, .period .save, .as-table summary, .plot + .note, #sessions, #habits, #programs :is(.choice, .save), #programs:has(.card:not([hidden])), .tip { display: none !important; }
+  .ground, .guide, footer, main > :is(.alert, .away), .prefs, .status, #menu, .when button, #kind, .period .save, .as-table summary, .plot + .note, #sessions, #habits, #programs :is(.choice, .save), #programs:has(.card:not([hidden])), .tip { display: none !important; }
   header { position: static; border: 0; min-height: 0; }
   .wrap { display: block; max-width: none; padding: 0; }
   .period-bar { position: static; border-image: none; } .title { flex-wrap: nowrap; } .title::after { transform: none; } .when { width: auto; margin-left: auto; }

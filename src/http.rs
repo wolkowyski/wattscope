@@ -45,6 +45,7 @@ const APP_JS: &str = concat!(
     include_str!("../web/hello.js"),
     include_str!("../web/pocket.js"),
     include_str!("../web/glance.js"),
+    include_str!("../web/away.js"),
     include_str!("../web/live.js"),
 );
 /// Path, type and content of what the page is made of.

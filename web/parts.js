@@ -142,7 +142,7 @@ const PANELS = {
         const filled = Math.min(Math.max(g.vram[0] / 1024 / step - i, 0), 1);
         b.fill.style.transform = `scaleY(${filled.toFixed(2)})`;
       });
-      setText(vram, g ? L(`Memoria de video: ${gb(g.vram[0])} de ${gb(g.vram[1])}`, `Video memory: ${gb(g.vram[0])} of ${gb(g.vram[1])}`) : "");
+      setText(vram, gone ? L("Memoria de video", "Video memory") : g ? L(`Memoria de video: ${gb(g.vram[0])} de ${gb(g.vram[1])}`, `Video memory: ${gb(g.vram[0])} of ${gb(g.vram[1])}`) : "");
       shared.node.hidden = !g;
       if (g) shared.set(g.shared[0] / g.shared[1], gb(g.shared[0]));
       limit.node.hidden = !g?.limit || part.watts == null;
@@ -402,10 +402,10 @@ function renderParts(s) {
   const { title, first = L("Consumo", "Power"), facts, note } = panel.update(s, part);
   setText($("panel-title"), title || L("Modelo sin detectar", "Model not detected"));
   const record = recordOf(part.key).map(([text]) => text).filter(Boolean).join(L(" y ", " and "));
-  const rows = [[first, partWatts(part)], ...facts.filter(Boolean), ...(record ? [[L("Máximo", "Highest"), record]] : [])];
+  const rows = [[first, partWatts(part)], ...facts.filter(Boolean), ...(record ? [[L("Máximo", "Highest"), record, true]] : [])];
   const list2 = $("facts");
   if (list2.children.length !== rows.length) list2.replaceChildren(...rows.map(() => el("div", {}, el("dt"), el("dd"))));
-  rows.forEach(([name, value], i) => { setText(list2.children[i].firstChild, name); setText(list2.children[i].lastChild, value); });
+  rows.forEach(([name, value, kept = false], i) => { const [title2, figure] = list2.children[i].children; setText(title2, name); setText(figure, value); figure.toggleAttribute("data-kept", kept); });
   setText($("panel-note"), note.filter(Boolean).join(" "));
 }
 $("tabs").addEventListener("keydown", (e) => {
