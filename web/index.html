@@ -63,17 +63,17 @@
       <button id="retry" type="button" hidden data-en="Try again">Reintentar</button>
     </div>
     <div class="prefs">
-      <fieldset class="choice" id="lang">
-        <legend class="sr" data-en="Language">Idioma</legend>
-        <label title="Español"><input type="radio" name="lang" value="es" aria-label="Español"><span>ES</span></label>
-        <label title="English"><input type="radio" name="lang" value="en" aria-label="English"><span>EN</span></label>
-      </fieldset>
-      <fieldset class="choice" id="theme">
-        <legend class="sr" data-en="Theme of the page">Tema de la página</legend>
-        <label><input type="radio" name="theme" value="auto"><span>Auto</span></label>
-        <label><input type="radio" name="theme" value="light"><span data-en="Light">Claro</span></label>
-        <label><input type="radio" name="theme" value="dark"><span data-en="Dark">Oscuro</span></label>
-      </fieldset>
+      <button type="button" class="pref" id="lang" title="Change to English" data-en-title="Cambiar a español" aria-label="Idioma: español. Change to English" data-en-aria-label="Language: English. Cambiar a español" data-en="EN">ES</button>
+      <!-- A sun, a moon, or half of each while it follows Windows. -->
+      <button type="button" class="pref" id="theme">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <mask id="bite"><rect width="24" height="24" fill="#fff"/><circle class="bite" cx="17" cy="7.5" r="6.6"/></mask>
+          <g mask="url(#bite)"><circle class="orb" cx="12" cy="12" r="8.4"/></g>
+          <g class="rays"><path d="M12 1.8v2.6M12 19.6v2.6M1.8 12h2.6M19.6 12h2.6M4.8 4.8l1.8 1.8M17.4 17.4l1.8 1.8M4.8 19.2l1.8-1.8M17.4 6.6l1.8-1.8"/></g>
+          <g class="half"><circle cx="12" cy="12" r="8.4"/><path d="M12 3.6a8.4 8.4 0 0 1 0 16.8z"/></g>
+        </svg>
+        <span class="said" id="theme-said" aria-hidden="true"></span>
+      </button>
     </div>
   </header>
 
@@ -773,7 +773,7 @@
 
       <div class="pane" data-pane="looks" hidden>
         <section id="looks" class="sheet" aria-labelledby="looks-title">
-          <div class="edge"><h2 id="looks-title" data-en="How it looks">Apariencia</h2><p data-en="Each browser keeps its own. Light or dark is chosen at the top.">Cada navegador guarda la suya. Claro u oscuro se elige arriba.</p></div>
+          <div class="edge"><h2 id="looks-title" data-en="How it looks">Apariencia</h2><p data-en="Each browser keeps its own.">Cada navegador guarda la suya.</p></div>
           <div id="looks-box">
             <div class="set">
               <div class="set-head"><h3 data-en="Ink and paper">Tinta y papel</h3></div>
@@ -803,6 +803,14 @@
               </div>
             </div>
             <div class="set">
+            <div class="set">
+              <div class="set-head"><h3 data-en="Light or dark">Claro u oscuro</h3><p data-en="It also changes with the button at the top.">También se cambia con el botón de arriba.</p></div>
+              <div class="set-body"><div class="choice">
+                <label><input type="radio" name="theme" value="auto"><span data-en="Like Windows">Como Windows</span></label>
+                <label><input type="radio" name="theme" value="light"><span data-en="Light">Claro</span></label>
+                <label><input type="radio" name="theme" value="dark"><span data-en="Dark">Oscuro</span></label>
+              </div></div>
+            </div>
               <div class="set-head"><h3 data-en="To read better">Para leer mejor</h3></div>
               <div class="set-body">
                 <div class="row"><span data-en="Letters">Letra</span><div class="choice">

@@ -1,9 +1,9 @@
 /* ---------- how the page looks ---------- */
 // The colours and the size of the letters are attributes of the page, and boot.js puts them before
 // the first paint. Each browser keeps its own.
-const USUAL_LOOKS = { palette: "ink", colours: "", size: "", relief: "1", motion: USUAL_MOTION }, looksBox = $("looks-box");
+const USUAL_LOOKS = { theme: "auto", palette: "ink", colours: "", size: "", relief: "1", motion: USUAL_MOTION }, looksBox = $("looks-box");
 function showLooks() {
-  const { palette, colours, size } = document.documentElement.dataset, now = { palette, colours, size, relief: String(reliefPower), motion: String(flowRate) };
+  const { palette, colours, size } = document.documentElement.dataset, now = { theme: themeNow(), palette, colours, size, relief: String(reliefPower), motion: String(flowRate) };
   for (const [name, value] of Object.entries(now)) { const input = looksBox.querySelector(`[name="${name}"][value="${value}"]`); if (input) input.checked = true; }
 }
 looksBox.addEventListener("change", (e) => {

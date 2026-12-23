@@ -171,7 +171,17 @@ nav a[aria-current] { color: var(--ink); }
 .status[data-state="lost"] p::before { background: var(--critical); }
 .bar-watts { font-size: var(--t-md); color: var(--ink); white-space: nowrap; }
 .bar-watts:empty { display: none; }
-.prefs { display: flex; gap: var(--s2); }
+.prefs { display: flex; gap: var(--s1); }
+.pref { position: relative; display: grid; place-items: center; min-width: 2.25rem; height: 2.25rem; padding: 0; border-color: transparent; color: var(--ink-2); font-weight: 600; letter-spacing: .02em; }
+.pref:hover { background: var(--wash); color: var(--ink); } .pref:active { background: var(--rule); }
+.pref svg { width: 1.375rem; height: 1.375rem; overflow: visible; }
+/* The sun shrinks and puts its rays out; the moon is the same disc with a bite. */
+.pref :is(.orb, .bite, .rays, .half) { transform-box: fill-box; transform-origin: center; transition: transform .5s cubic-bezier(.4, 0, .2, 1), opacity .3s; }
+.orb { fill: currentColor; } .rays { stroke: currentColor; stroke-width: 2; stroke-linecap: round; } .half circle { fill: none; stroke: currentColor; stroke-width: 1.8; } .half path { fill: currentColor; }
+.pref:not([data-mode="dark"]) .bite { transform: translate(70%, -70%); } .pref:not([data-mode="light"]) .rays { transform: rotate(-60deg) scale(.3); opacity: 0; }
+.pref[data-mode="light"] .orb { transform: scale(.56); } .pref[data-mode="auto"] .orb { opacity: 0; } .pref:not([data-mode="auto"]) .half { transform: rotate(180deg) scale(.6); opacity: 0; }
+/* What was chosen, for a moment: an icon alone does not say that it follows Windows. */
+.said { position: absolute; top: calc(100% + .375rem); right: 0; padding: .125rem .5rem; border-radius: var(--radius-s); background: var(--ink); color: var(--paper); font-size: var(--t-xs); font-weight: 400; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .2s; } .said.shows { opacity: 1; }
 button, .button {
   display: inline-block; text-decoration: none; line-height: 1.45;
   font: inherit; font-size: var(--t-sm); color: var(--ink); cursor: pointer;
@@ -1080,17 +1090,20 @@ footer .icon { width: 1.25rem; height: 1.25rem; color: var(--ink-2); }
   .help summary { padding: var(--s3); font-size: var(--t-base); } .help p { padding: 0 var(--s3) var(--s3); }
   .records td small { display: block; margin: 0; }
 }
-/* The new colours open as a circle from the button that was pressed. */
-@keyframes unveil { from { clip-path: circle(0 at var(--x, 100%) var(--y, 0)); } }
+/* The new colours open as a circle from the button that was pressed. Both ends are written: a circle
+   and nothing have no steps between them, and it would change at once. */
+@keyframes unveil { from { clip-path: circle(0 at var(--x) var(--y)); } to { clip-path: circle(var(--reach) at var(--x) var(--y)); } }
+@keyframes appear { from { opacity: 0; } }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
-::view-transition-new(root) { animation: unveil .5s ease-out; }
+::view-transition-new(root) { animation: unveil .7s cubic-bezier(.45, 0, .25, 1); }
 /* Reduced, not removed: the disc steps once per second and the drums still turn briefly, but
    nothing loops or draws itself. Wire thickness keeps telling how much power flows. */
 @media (prefers-reduced-motion: reduce) {
   .strip, .core .fill, .lane i, .track i, .vram b, .chips b, .mini i, .load i, #menu::after, .title::after { transition-duration: .15s; transition-timing-function: linear; }
   .help details::details-content { transition: none; } .br:hover .icon { transform: none; }
   .diagram > *, .stack { animation: none; }
-  ::view-transition-new(root) { animation: none; }
+  ::view-transition-new(root) { animation: appear .2s linear; }
+  .pref * { transition: none; }
   html { scroll-behavior: auto; }
   .fig, .page, .stop > :is(h3, p, ul) { transition: none; }
 }

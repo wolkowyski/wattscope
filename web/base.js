@@ -64,16 +64,35 @@ let watts = 0; // the latest total, for what moves with it
 
 /* ---------- theme ---------- */
 // applyTheme lives in <head>, so the first paint already has the right colours.
-const savedTheme = localStorage.getItem("wattscope.theme") ?? "auto";
-for (const input of $("theme").querySelectorAll("input")) input.checked = input.value === savedTheme;
-$("theme").addEventListener("change", (e) => {
-  localStorage.setItem("wattscope.theme", e.target.value);
-  recolour(e.target.closest("label"));
+const THEMES = { auto: L("Como Windows", "Like Windows"), light: L("Claro", "Light"), dark: L("Oscuro", "Dark") };
+const windowsDark = matchMedia("(prefers-color-scheme: dark)"), themeNow = () => localStorage.getItem("wattscope.theme") ?? "auto";
+/** The one that the button puts next: first the one that is not on the screen, and then the other one. */
+function nextTheme() {
+  const order = windowsDark.matches ? ["auto", "light", "dark"] : ["auto", "dark", "light"];
+  return order[(order.indexOf(themeNow()) + 1) % 3];
+}
+function showTheme() {
+  const now = themeNow(), button = $("theme");
+  button.dataset.mode = now;
+  button.title = button.ariaLabel = L(`Tema: ${THEMES[now].toLowerCase()}. Cambiar a: ${THEMES[nextTheme()].toLowerCase()}`, `Theme: ${THEMES[now].toLowerCase()}. Change to: ${THEMES[nextTheme()].toLowerCase()}`).replace("windows", "Windows");
+}
+let saidTimer = 0;
+$("theme").addEventListener("click", () => {
+  localStorage.setItem("wattscope.theme", nextTheme());
+  recolour($("theme"));
+  showLooks();
+  const said = $("theme-said");
+  setText(said, THEMES[themeNow()]);
+  said.classList.add("shows");
+  clearTimeout(saidTimer);
+  saidTimer = setTimeout(() => said.classList.remove("shows"), 1600);
 });
+showTheme();
 /** Draws everything with the colours that are chosen now, which open as a circle from `origin`. */
 function recolour(origin) {
   const change = () => {
     applyTheme();
+    showTheme();
     measureUnit();
     scene.tones = null;
     const paper = getComputedStyle(document.body).backgroundColor;
@@ -86,18 +105,17 @@ function recolour(origin) {
     animate();
   };
   if (!origin) return change();
-  const button = origin.getBoundingClientRect();
-  document.documentElement.style.setProperty("--x", `${button.left + button.width / 2}px`);
-  document.documentElement.style.setProperty("--y", `${button.top + button.height / 2}px`);
+  const button = origin.getBoundingClientRect(), x = button.left + button.width / 2, y = button.top + button.height / 2;
+  const reach = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)); // until the farthest corner
+  for (const [name, value] of Object.entries({ x, y, reach })) document.documentElement.style.setProperty(`--${name}`, `${value}px`);
   if (document.startViewTransition) document.startViewTransition(change).ready.catch(() => {}); // another change came before it ended
   else change();
 }
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => recolour());
+windowsDark.addEventListener("change", () => themeNow() === "auto" && recolour($("theme")));
 
-$("lang").querySelector(`[value="${lang}"]`).checked = true;
-$("lang").addEventListener("change", async (e) => {
+$("lang").addEventListener("click", async () => {
   // The tray icon and the errors speak it too, so the collector keeps it with the other settings.
-  const chosen = e.target.value;
+  const chosen = lang === "es" ? "en" : "es";
   try {
     if (meta && !remote) await saveConfig({ lang: chosen });
   } catch { /* without the collector, at least this page changes */ }
