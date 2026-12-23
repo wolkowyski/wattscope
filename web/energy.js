@@ -69,7 +69,7 @@ const currencyNames = new Intl.DisplayNames(LOCALE, { type: "currency" });
 currencyInput.append(...Intl.supportedValuesOf("currency").map((code) => [code, currencyNames.of(code)]).filter(([code, name]) => name !== code)
   .map(([code, name]) => el("option", { value: code }, `${name[0].toUpperCase()}${name.slice(1)} (${code})`)).sort((a, b) => a.text.localeCompare(b.text, LOCALE)));
 let money = null, wholeMoney = null, rateTimer = 0;
-let rates = { price: 0, old: [] }, typing = null; // `typing`: the prices before the field was touched
+let rates = { price: 0, bands: "", old: [] }, typing = null; // `typing`: the prices before the field was touched
 const today = () => Ledger.dayOf(new Date());
 /** An estimate goes without cents, unless they are all there is. */
 const fmtCost = (cost, rough = false) => (rough && cost >= 10 ? wholeMoney : money).format(cost);
@@ -84,13 +84,14 @@ function renderRates() {
   sinceInput.min = old.at(-2)?.[0] ?? "";
   sinceInput.max = today();
   list.hidden = !old.length;
-  list.replaceChildren(...old.toReversed().map(([day, price]) => {
+  list.replaceChildren(...old.toReversed().map(([day, price, bands]) => {
     const last = new Date(Ledger.startOf(day) * 1000);
     last.setDate(last.getDate() - 1);
     const say = L(`Hasta el ${fmtDay(Ledger.dayOf(last))}`, `Until ${fmtDay(Ledger.dayOf(last))}`), drop = el("button", { type: "button", className: "only-pc", title: L("Esos días pasan a costar lo que dice el precio siguiente", "Those days will cost what the next price says") }, L("Quitar", "Remove"));
     drop.addEventListener("click", () => changeRates({ ...rates, old: rates.old.filter(([other]) => other !== day) }));
-    return el("li", {}, el("span", {}, say), el("span", {}, money.format(price)), drop);
+    return el("li", {}, el("span", {}, say), el("span", {}, `${money.format(price)}${bands ? L(", con franjas", ", with bands") : ""}`), drop);
   }));
+  renderBands();
 }
 function takeRates() {
   if (rateTimer || typing) return; // still being typed
@@ -98,7 +99,7 @@ function takeRates() {
   if (!remote && former > 0 && !tariff) {
     saveConfig({ tariff: former }).then(() => localStorage.removeItem("wattscope.tariff")).catch(() => {});
   }
-  rates = { price: Number(tariff || former) || 0, old: (old || "").split(";").filter(Boolean).map((each) => each.split("|")).map(([day, price]) => [day, Number(price)]) };
+  rates = { price: Number(tariff || former) || 0, bands: meta.config.bands ?? "", old: (old || "").split(";").filter(Boolean).map((each) => each.split("|")).map(([day, price, ...bands]) => [day, Number(price), ...bands]) };
   tariffInput.value = rates.price || "";
   currencyInput.value = currency || L("ARS", "USD");
   useCurrency();
@@ -116,18 +117,18 @@ function changeRates(next) {
   setText(status, L("Guardando", "Saving"));
   clearTimeout(rateTimer);
   rateTimer = setTimeout(async () => {
-    const values = { tariff: rates.price || "", old_tariffs: rates.old.map((each) => each.join("|")).join(";"), currency: currencyInput.value };
+    const values = { tariff: rates.price || "", bands: rates.bands, old_tariffs: rates.old.map((each) => each.join("|")).join(";"), currency: currencyInput.value };
     const error = await saveConfig(values).then(() => "", reasonOf);
     rateTimer = 0;
     status.dataset.state = error ? "error" : "ok";
     setText(status, error || L("Guardado", "Saved"));
   }, 600);
 }
+/** What was used until yesterday keeps its price; without anything from before, there is nothing to keep. */
+const repriced = (from, next) => hours[0]?.[0] < dayStart(0) ? Ledger.reprice(from, next, today()) : { ...next, old: from.old };
 tariffInput.addEventListener("input", () => {
   typing ??= rates;
-  const price = parseFloat(tariffInput.value) || 0;
-  // What was used until yesterday keeps its price; without anything from before, there is nothing to keep.
-  changeRates(hours[0]?.[0] < dayStart(0) ? Ledger.reprice(typing, price, today()) : { price, old: typing.old });
+  changeRates(repriced(typing, { price: parseFloat(tariffInput.value) || 0, bands: typing.bands }));
 });
 tariffInput.addEventListener("change", () => { typing = null; });
 sinceInput.addEventListener("change", () => {
@@ -136,6 +137,43 @@ sinceInput.addEventListener("change", () => {
   changeRates({ ...rates, old: [...old, [day, last[1]]] });
 });
 currencyInput.addEventListener("input", () => changeRates(rates));
+
+/* The hours of the day that cost something else. */
+let bandsDrawn = null;
+function renderBands() {
+  const list = $("bands");
+  $("bands-box").hidden = !rates.price;
+  if (rates.bands === bandsDrawn || list.contains(document.activeElement)) return;
+  bandsDrawn = rates.bands;
+  list.replaceChildren(...Ledger.bandsOf(rates.bands).map(bandRow));
+}
+function bandRow({ from, to, weekdays, price }) {
+  const hourSelect = (first, last, chosen) => el("select", {}, ...Array.from({ length: last - first + 1 }, (_, i) => el("option", { value: first + i, selected: first + i === chosen }, `${first + i} h`)));
+  const field = (text, input) => el("label", { className: "field" }, el("span", {}, text), input), drop = el("button", { type: "button" }, L("Quitar", "Remove"));
+  const row = el("li", { className: "fields" }, field(L("Desde", "From"), hourSelect(0, 23, from)), field(L("Hasta", "Until"), hourSelect(1, 24, to)), field(L("Precio del kWh", "Price of the kWh"), el("input", { type: "number", min: 0, step: 0.01, inputMode: "decimal", value: price || "" })),
+    el("label", { className: "check" }, el("input", { type: "checkbox", checked: weekdays }), L("Solo de lunes a viernes", "Only from Monday to Friday")), drop);
+  row.addEventListener("change", saveBands);
+  drop.addEventListener("click", () => { row.remove(); saveBands(); });
+  return row;
+}
+function saveBands() {
+  const all = [...$("bands").children].map((row) => { const [from, to] = [...row.querySelectorAll("select")].map((one) => one.value), [price, week] = row.querySelectorAll("input"); return { from, to, price: parseFloat(price.value), weekdays: week.checked }; });
+  // One that is still being filled in waits.
+  const bands = all.filter(({ from, to, price }) => from !== to && price >= 0).map(({ from, to, price, weekdays }) => `${from}-${to}${weekdays ? "w" : ""}:${price}`).join(",");
+  if (bands === rates.bands) return;
+  bandsDrawn = bands;
+  changeRates(repriced(rates, { price: rates.price, bands }));
+}
+$("band-add").addEventListener("click", () => { const row = bandRow({ from: 18, to: 23, weekdays: true, price: "" }); $("bands").append(row); row.querySelector("input").focus(); });
+/* The bills that charge more the more a house uses: what the PC adds goes at the price of the last step. */
+$("steps-form").addEventListener("input", () => {
+  const all = $("steps-house").valueAsNumber, steps = [...$("steps-form").querySelectorAll("li")].map((row) => [...row.querySelectorAll("input")].map((one) => one.valueAsNumber)).filter(([from, price]) => price > 0 && (from >= 0 || Number.isNaN(from))).map(([from, price]) => [from || 0, price]).sort(([a], [b]) => a - b);
+  const mine = steps.findLast(([from]) => all > from), use = $("steps-use");
+  use.hidden = !mine;
+  use.value = mine?.[1] ?? "";
+  setText($("steps-say"), mine ? L(`Tu casa llega al escalón de ${money.format(mine[1])}: lo que gasta la PC se cobra a ese precio, porque es lo que se suma a lo demás.`, `Your house gets to the step of ${money.format(mine[1])}: what the PC uses is charged at that price, because it goes on top of the rest.`) : "");
+});
+$("steps-use").addEventListener("click", (e) => { tariffInput.value = e.target.value; tariffInput.dispatchEvent(new Event("input")); tariffInput.dispatchEvent(new Event("change")); });
 
 /* ---------- amounts ---------- */
 /** "2,8 a 3,4 kWh" */
@@ -199,7 +237,7 @@ function renderToday(s) {
   showAmount("today", used(dayStart(0)));
   showAmount("month", used(month[0]));
   if (!rates.price) askPrice($("today-note"));
-  else setText($("today-note"), against("day", now, L("ayer a esta hora", "yesterday at this time")));
+  else setText($("today-note"), [against("day", now, L("ayer a esta hora", "yesterday at this time")), rates.bands && L(`Ahora el kWh está a ${money.format(Ledger.pricing(rates)(unix(now)))}`, `Right now the kWh is at ${money.format(Ledger.pricing(rates)(unix(now)))}`)].filter(Boolean).join(". "));
   const end = Ledger.project(hours, rates, month[0], month.at(-1), unix(now)), [energy, cost] = end ? amountOf(end) : [];
   const share = budgetShare(used(month[0]));
   $("budget").hidden = share == null;
@@ -212,7 +250,7 @@ function renderToday(s) {
 
   // A whole day like this instant, at the price of today.
   const [least, most] = s.plug != null ? [s.plug, s.plug] : s.outlet ?? [0, 0], known = s.plug != null || s.outlet ? s.measured * 24 : 0;
-  const pace = amountOf(Ledger.sum([[Date.now() / 1000, s.measured * 24, known, least * 24, most * 24, 0, 0, 0, 0]], rates)).filter(Boolean).join(", ");
+  const pace = amountOf(Ledger.sum([[Date.now() / 1000, s.measured * 24, known, least * 24, most * 24, 0, 0, 0, 0]], { price: Ledger.dayPrice(rates, unix(now)), old: [] })).filter(Boolean).join(", ");
   const perRev = watts > 0 ? 3600 / ((watts / 1000) * REV_PER_KWH) : Infinity;
   setText($("disc"), !isFinite(perRev) ? L("Ahora no hay ningún dato en watts para sumar, así que el disco se queda quieto.", "Right now there is no figure in watts to add up, so the disc stands still.")
     : L(`A este ritmo, 24 horas son ${pace}. El disco da una vuelta cada `, `At this pace, 24 hours are ${pace}. The disc takes `) + (perRev < 120 ? L(`${nf0.format(perRev)} segundos`, `${nf0.format(perRev)} seconds`) : L(`${nf1.format(perRev / 60)} minutos`, `${nf1.format(perRev / 60)} minutes`))

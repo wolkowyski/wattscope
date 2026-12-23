@@ -15,6 +15,7 @@ use crate::browser;
 use crate::config::{Config, PlugKind};
 use crate::detail::{Cards, Detail};
 use crate::estimate::{self, Range};
+use crate::finish::Finish;
 use crate::history::{Energy, History};
 use crate::inventory::{
     Adapter, Core, Disk, Form, Smbios, cores, cpu_name, dedicated_gpus, disks, integrated_gpu,
@@ -25,6 +26,7 @@ use crate::lang;
 use crate::learned::Learned;
 use crate::load::Load;
 use crate::nap::{Card, Nap};
+use crate::peers;
 use crate::plug;
 use crate::programs::{self, Programs};
 use crate::psu::{Psu, Source, TIERS, loss_of_unknown};
@@ -39,8 +41,8 @@ use crate::trend::{Heat, Watts};
 use crate::trial::{Seen, Trials};
 use crate::update::{self, Newest};
 use crate::win::{
-    Battery, CounterArray, SCREENS_OFF, Work, clock_skew, country, is_alone, on_battery,
-    start_of_month, start_of_today,
+    Battery, CounterArray, SCREENS_OFF, Work, clock_skew, country, currency_sign, day_name,
+    is_alone, is_untouched, on_battery, start_of_month, start_of_today, start_of_week, suspend,
 };
 
 const SAMPLES: usize = 300;
@@ -58,6 +60,12 @@ const ASK_AGAIN: Duration = Duration::from_secs(3600);
 const LOOK: Duration = Duration::from_secs(5);
 /// A phone gets a reading this often: it is enough to look at, and a third of the data.
 const LIGHT: Duration = Duration::from_secs(3);
+/// How often to ask the other PCs, while somebody looks.
+const ASK_PEERS: Duration = Duration::from_secs(4);
+/// After the PC ends what it was doing, how long until it goes to sleep, if that was asked for.
+const LAST_CALL: Duration = Duration::from_secs(60);
+/// The summary of a week waits until this hour of Monday: before, it would only be in the way.
+const MORNING: u64 = 9 * 3600;
 /// What the last words take to leave. Windows gives a program two seconds before it sleeps.
 const FAREWELL: Duration = Duration::from_millis(250);
 
@@ -745,6 +753,12 @@ impl Reader<'_> {
         if s.alerts.0 > sent {
             events += &format!("event: alerts\ndata: {}\n\n", s.alerts.1.json());
         }
+        if s.finish.0 > sent {
+            events += &format!("event: finish\ndata: {}\n\n", s.finish.1.json());
+        }
+        if s.peers.0 > sent {
+            events += &format!("event: peers\ndata: {}\n\n", s.peers.1);
+        }
         if s.trials.0 > sent {
             let trials = s.trials.1.json(unix_time().as_secs());
             events += &format!("event: trial\ndata: {trials}\n\n");
@@ -788,6 +802,12 @@ struct State {
     alerts: (u64, Alerts),
     /// Waiting for the tray icon to show them.
     notices: VecDeque<Notice>,
+    /// Waits until the PC ends what it is doing, with the `seq` of its latest news.
+    finish: (u64, Finish),
+    /// When it goes to sleep, if somebody asked for it.
+    bedtime: Option<Instant>,
+    /// How the other PCs are, as they answered.
+    peers: (u64, String),
     /// The guided tests, with the `seq` of their latest news.
     trials: (u64, Trials),
     /// Why the readings are about to stop, with its `seq`.
@@ -812,6 +832,8 @@ impl State {
             self.sessions.0,
             self.alerts.0,
             self.trials.0,
+            self.finish.0,
+            self.peers.0,
             self.farewell.0,
         ];
         latest.iter().any(|seq| *seq > sent)
@@ -830,6 +852,8 @@ pub struct Summary {
     /// How long the session that is running has lasted.
     pub session: Option<Duration>,
     pub testing: bool,
+    /// Somebody wants to know when it ends what it is doing.
+    pub waiting: bool,
 }
 
 impl Summary {
@@ -900,6 +924,9 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
             usual,
             alerts: (0, Alerts::default()),
             notices: VecDeque::new(),
+            finish: (1, Finish::default()),
+            bedtime: None,
+            peers: (0, String::new()),
             trials: (1, Trials::load(&data_dir)),
             farewell: (0, ""),
             seen: Seen::default(),
@@ -915,7 +942,7 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
         watchers: AtomicUsize::new(0),
         visitors: Mutex::new(Vec::new()),
     });
-    for worker in [sampler, plug_reader, updater] {
+    for worker in [sampler, plug_reader, updater, peer_reader] {
         std::thread::spawn(move || worker(hub));
     }
     hub
@@ -933,6 +960,10 @@ impl Hub {
             visitor,
             sent: (0, None),
         }
+    }
+
+    fn is_visited(&self) -> bool {
+        !self.visitors.lock().unwrap().is_empty()
     }
 
     /// The devices that are looking, each one once: a phone with two pages open is one phone.
@@ -981,7 +1012,40 @@ impl Hub {
             cost: prices.map(|_| cost),
             session: s.sessions.1.running_for(unix_time()),
             testing: s.trials.1.is_running(),
+            waiting: s.finish.1.is_armed(),
         }
+    }
+
+    /// Whether a phone can put the PC to sleep.
+    pub fn phone_sleeps(&self) -> bool {
+        self.state.lock().unwrap().config.phone_sleep
+    }
+
+    /// `on`, `sleep` to put it to sleep afterwards, or `off`.
+    pub fn wait_for_the_end(&self, order: &str) {
+        let mut s = self.state.lock().unwrap();
+        s.bedtime = None;
+        match order {
+            "on" | "sleep" => {
+                let now = unix_time().as_secs();
+                s.finish.1.arm(now, order == "sleep");
+            }
+            _ => s.finish.1.disarm(),
+        }
+        s.finish.0 = s.seq + 1;
+        s.config_version += 1; // the next reading brings the news, right away
+        drop(s);
+        self.saved.notify_all();
+    }
+
+    /// Puts the PC to sleep. The pages are told by Windows, when it is really about to happen.
+    pub fn sleep(&self) -> Result<(), String> {
+        suspend().then_some(()).ok_or_else(|| {
+            say!(
+                "Windows no dejó suspender la PC.",
+                "Windows did not let the PC go to sleep."
+            )
+        })
     }
 
     /// What other programs of this PC, or of the house with the key, can read:
@@ -1231,6 +1295,9 @@ impl Hub {
         if s.config.plug != config.plug {
             (s.outlet, s.plug_error) = (None, None);
         }
+        if s.config.peers != config.peers {
+            s.peers = (s.seq + 1, "[]".into()); // the new ones answer in a moment
+        }
         s.usual = Usual::of(&s.history, &config, unix_time().as_secs());
         s.config = config;
         s.config_version += 1;
@@ -1391,7 +1458,25 @@ fn sampler(hub: &Hub) {
             usual: s.usual.alone,
             spent: s.usual.spent,
         };
-        let news = s.alerts.1.check(&config.limits, &moment);
+        let mut news = s.alerts.1.check(&config.limits, &moment);
+        let seconds = known.map_or(0.0, |e| e.as_secs_f64());
+        let shown = if best > 0.0 {
+            best
+        } else {
+            total.map_or(0.0, Range::middle)
+        };
+        let rest = s.usual.alone;
+        if let Some(done) = s.finish.1.follow(moment.now, seconds, shown, rest) {
+            s.finish.0 = seq;
+            s.bedtime = done.sleep.then(|| tick + LAST_CALL);
+            news += s.alerts.1.tell(vec![alerts::done(&done)]);
+        }
+        let week = config.weekly.as_deref();
+        if let Some((monday, told)) = week.and_then(|last| s.week(last, moment.now)) {
+            news += s.alerts.1.tell(vec![told]);
+            s.config.weekly = Some(monday);
+            let _ = s.config.save(&hub.data_dir); // otherwise it is told again another day
+        }
         if news > 0 {
             s.alerts.0 = seq;
             let latest = &s.alerts.1.latest;
@@ -1462,7 +1547,11 @@ fn sampler(hub: &Hub) {
         }
         hub.updated.notify_all();
         let work = s.trials.1.is_running().then(|| s.trials.1.wants());
+        let bedtime = s.bedtime.take_if(|at| *at <= tick).is_some();
         drop(guard);
+        if bedtime && is_untouched(LAST_CALL) {
+            let _ = hub.sleep();
+        }
 
         // During a test, what has to work until the next reading, which does not wait.
         let every = match work {
@@ -1485,6 +1574,37 @@ fn sampler(hub: &Hub) {
     }
 }
 
+impl State {
+    /// The summary of the last whole week and its Monday, if it is time to tell it. `last`: the
+    /// Monday of the one that was told before, or anything else.
+    fn week(&self, last: &str, now: u64) -> Option<(String, Notice)> {
+        let [this, monday, before] = [0, 1, 2].map(start_of_week);
+        let (this, monday) = (this?, monday?);
+        let name = day_name(this);
+        if now < this + MORNING || last == name {
+            return None;
+        }
+        let prices = self.config.prices();
+        let spent = |from, to| {
+            let prices = prices.as_deref().unwrap_or_default();
+            self.history.spent_between(from, to, prices)
+        };
+        let [energy, cost] = spent(monday, this);
+        let currency = self.config.currency();
+        let sign = || currency_sign(currency).unwrap_or_else(|| currency.into());
+        // Half a week against a whole one would say nothing.
+        let whole = before.filter(|t| self.history.first().is_some_and(|first| first <= *t));
+        let week = alerts::Week {
+            energy,
+            cost: prices.is_some().then(|| (cost, sign())),
+            on: self.history.time_on(monday, this),
+            before: whole.map(|t| spent(t, monday)[0]),
+        };
+        // Without anything from that week there is nothing to tell.
+        (energy.hi > 0.0).then(|| (name, alerts::week(now, &week)))
+    }
+}
+
 /// Once a day, only while the user wants it.
 fn updater(hub: &Hub) {
     let wait = |long: Duration, wanted: bool| {
@@ -1502,6 +1622,21 @@ fn updater(hub: &Hub) {
             Err(_) => ASK_AGAIN,
         };
         wait(pause, true);
+    }
+}
+
+/// Asks the other PCs while somebody looks at this one.
+fn peer_reader(hub: &Hub) {
+    loop {
+        let looking = hub.watchers.load(Ordering::Relaxed) > 0 || hub.is_visited();
+        let peers = hub.state.lock().unwrap().config.peers.clone();
+        if looking && !peers.is_empty() {
+            let answer = peers::ask(&peers);
+            let mut s = hub.state.lock().unwrap();
+            // It travels with the next reading.
+            s.peers = (s.seq + 1, answer);
+        }
+        std::thread::sleep(ASK_PEERS);
     }
 }
 

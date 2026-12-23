@@ -4,12 +4,16 @@ use std::ffi::c_void;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, SYSTEMTIME};
 use windows_sys::Win32::Globalization::{
     GetLocaleInfoEx, GetUserDefaultGeoName, LOCALE_SCURRENCY, LOCALE_SINTLSYMBOL,
 };
 use windows_sys::Win32::Security::Cryptography::{
     BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
+};
+use windows_sys::Win32::Security::{
+    AdjustTokenPrivileges, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES,
+    TOKEN_PRIVILEGES,
 };
 use windows_sys::Win32::System::Performance::{
     PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_RAW_COUNTER_ITEM_W, PdhAddEnglishCounterW,
@@ -18,17 +22,17 @@ use windows_sys::Win32::System::Performance::{
 };
 use windows_sys::Win32::System::Power::{
     CallNtPowerInformation, GetSystemPowerStatus, SYSTEM_BATTERY_STATE, SYSTEM_POWER_STATUS,
-    SystemBatteryState, SystemExecutionState,
+    SetSuspendState, SystemBatteryState, SystemExecutionState,
 };
 use windows_sys::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_READ, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey,
     RegEnumValueW, RegGetValueW, RegOpenKeyExW,
 };
 use windows_sys::Win32::System::SystemInformation::{GetLocalTime, GetTickCount};
-use windows_sys::Win32::System::Threading::GetSystemTimes;
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetSystemTimes, OpenProcessToken};
 use windows_sys::Win32::System::Time::{
-    GetTimeZoneInformation, SystemTimeToFileTime, TIME_ZONE_INFORMATION,
-    TzSpecificLocalTimeToSystemTime,
+    FileTimeToSystemTime, GetTimeZoneInformation, SystemTimeToFileTime,
+    SystemTimeToTzSpecificLocalTime, TIME_ZONE_INFORMATION, TzSpecificLocalTimeToSystemTime,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 
@@ -76,21 +80,100 @@ pub fn clock_skew() -> u64 {
     u64::from((-(zone.Bias + season)).rem_euclid(60).unsigned_abs()) * 60
 }
 
+const FROM_1601_TO_1970: u64 = 11_644_473_600;
+
+/// Unix time of a moment of Greenwich, as Windows writes it: year, month, day of the week, day,
+/// hour, minute, second and milliseconds.
+pub fn unix_of(fields: [u16; 8]) -> Option<u64> {
+    let [year, month, _, day, hour, minute, second, _] = fields;
+    unix_time_of(&SYSTEMTIME {
+        wYear: year,
+        wMonth: month,
+        wDay: day,
+        wHour: hour,
+        wMinute: minute,
+        wSecond: second,
+        ..Default::default()
+    })
+}
+
+fn unix_time_of(utc: &SYSTEMTIME) -> Option<u64> {
+    let mut file = FILETIME::default();
+    let ok = unsafe { SystemTimeToFileTime(utc, &mut file) } != 0;
+    ok.then(|| (ticks(file) / 10_000_000).checked_sub(FROM_1601_TO_1970))?
+}
+
 /// Unix time of the first moment of a day, as year, month and day, in this time zone.
 pub fn start_of_day([year, month, day]: [u16; 3]) -> Option<u64> {
-    const FROM_1601_TO_1970: u64 = 11_644_473_600;
     let local = SYSTEMTIME {
         wYear: year,
         wMonth: month,
         wDay: day,
         ..Default::default()
     };
-    let (mut utc, mut file) = (SYSTEMTIME::default(), FILETIME::default());
-    let ok = unsafe {
-        TzSpecificLocalTimeToSystemTime(std::ptr::null(), &local, &mut utc) != 0
-            && SystemTimeToFileTime(&utc, &mut file) != 0
+    let mut utc = SYSTEMTIME::default();
+    let ok = unsafe { TzSpecificLocalTimeToSystemTime(std::ptr::null(), &local, &mut utc) } != 0;
+    unix_time_of(&utc).filter(|_| ok)
+}
+
+/// How the clocks and the calendar of this time zone were at a Unix time.
+fn local_at(time: u64) -> SYSTEMTIME {
+    let ticks = (time + FROM_1601_TO_1970) * 10_000_000;
+    let file = FILETIME {
+        dwLowDateTime: ticks as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
     };
-    ok.then(|| (ticks(file) / 10_000_000).checked_sub(FROM_1601_TO_1970))?
+    let (mut utc, mut local) = (SYSTEMTIME::default(), SYSTEMTIME::default());
+    unsafe {
+        FileTimeToSystemTime(&file, &mut utc);
+        SystemTimeToTzSpecificLocalTime(std::ptr::null(), &utc, &mut local);
+    }
+    local
+}
+
+/// The hour of the day at a Unix time, and whether it was a Saturday or a Sunday.
+pub fn local_hour(time: u64) -> (u8, bool) {
+    let local = local_at(time);
+    (local.wHour as u8, matches!(local.wDayOfWeek, 0 | 6))
+}
+
+/// Unix time of the Monday of some weeks ago, at its first moment. 0 is this week.
+pub fn start_of_week(weeks_ago: u64) -> Option<u64> {
+    const DAY: u64 = 86_400;
+    let today = start_of_today()?;
+    let since_monday = u64::from(local_at(today).wDayOfWeek + 6) % 7;
+    // From noon, so that a day of 23 or 25 hours does not move it to another one.
+    let noon = today + DAY / 2 - (since_monday + 7 * weeks_ago) * DAY;
+    let day = local_at(noon);
+    start_of_day([day.wYear, day.wMonth, day.wDay])
+}
+
+/// The day of a Unix time, like 2026-12-21.
+pub fn day_name(time: u64) -> String {
+    let day = local_at(time);
+    format!("{:04}-{:02}-{:02}", day.wYear, day.wMonth, day.wDay)
+}
+
+/// Puts the PC to sleep, like the menu of Windows does. The programs are not asked.
+pub fn suspend() -> bool {
+    unsafe {
+        let mut token = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut token) != 0 {
+            // Everybody that uses the PC has it, but it is off until it is needed.
+            let mut wanted = TOKEN_PRIVILEGES {
+                PrivilegeCount: 1,
+                ..std::mem::zeroed()
+            };
+            wanted.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+            let name = wide("SeShutdownPrivilege");
+            let luid = &mut wanted.Privileges[0].Luid;
+            LookupPrivilegeValueW(std::ptr::null(), name.as_ptr(), luid);
+            let none = std::ptr::null_mut();
+            AdjustTokenPrivileges(token, 0, &wanted, 0, none, none.cast());
+            CloseHandle(token);
+        }
+        SetSuspendState(0, 0, 0) != 0
+    }
 }
 
 fn local_time() -> SYSTEMTIME {
@@ -149,15 +232,7 @@ pub fn country() -> Option<String> {
 /// Whether the PC is on with nobody using it: no key or mouse moved for `after`, and no program
 /// asks Windows to stay awake, as a video, a call, a game or a download do.
 pub fn is_alone(after: Duration) -> bool {
-    let mut last = LASTINPUTINFO {
-        cbSize: size_of::<LASTINPUTINFO>() as u32,
-        dwTime: 0,
-    };
-    if unsafe { GetLastInputInfo(&mut last) } == 0 {
-        return false;
-    }
-    let idle = unsafe { GetTickCount() }.wrapping_sub(last.dwTime);
-    if u128::from(idle) < after.as_millis() {
+    if !is_untouched(after) {
         return false;
     }
     let mut asked = 0u32;
@@ -166,6 +241,19 @@ pub fn is_alone(after: Duration) -> bool {
     let rc =
         unsafe { CallNtPowerInformation(SystemExecutionState, std::ptr::null(), 0, state, size) };
     rc == 0 && asked == 0
+}
+
+/// No key or mouse moved for `after`.
+pub fn is_untouched(after: Duration) -> bool {
+    let mut last = LASTINPUTINFO {
+        cbSize: size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
+    if unsafe { GetLastInputInfo(&mut last) } == 0 {
+        return false;
+    }
+    let idle = unsafe { GetTickCount() }.wrapping_sub(last.dwTime);
+    u128::from(idle) >= after.as_millis()
 }
 
 /// Whether it runs on a battery right now.
@@ -433,6 +521,16 @@ mod tests {
         let read = Battery::of(&plugged).unwrap();
         assert_eq!((read.watts, read.charging), (None, Some(30.0)));
         assert_eq!(Battery::of(&SYSTEM_BATTERY_STATE::default()), None);
+    }
+
+    #[test]
+    fn weeks_begin_on_monday_and_hours_follow_the_clocks() {
+        let (this, last) = (start_of_week(0).unwrap(), start_of_week(1).unwrap());
+        assert_eq!(local_at(this).wDayOfWeek, 1);
+        assert_eq!(local_hour(this), (0, false));
+        assert!(local_hour(this + 5 * 86_400 + 7200).1, "Saturday");
+        assert!((6 * 86_400..8 * 86_400).contains(&(this - last)));
+        assert!(this <= start_of_today().unwrap());
     }
 
     #[test]

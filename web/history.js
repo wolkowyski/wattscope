@@ -214,6 +214,8 @@ function renderHistory() {
   showPicked();
   fillEquals(all);
   if ($("as-table").open) fillRows();
+  renderAwake();
+  renderChanges();
   renderHabits();
 }
 /** Goes to the period of that kind where `date` is. */

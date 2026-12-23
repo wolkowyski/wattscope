@@ -43,6 +43,17 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
     }
     return { names: PROGRAMS, quietest: [30, 28], rows };
   }
+  /** Off in the hours that the history does not have, and asleep for a while on some days. */
+  function uptime() {
+    const since = thisHour() - 100 * DAY, gaps = [];
+    for (let t = since, off = null; t <= thisHour(); t += HOUR) {
+      const one = t === thisHour() || habit(t), shift = Math.floor(chance(t) * 1500);
+      if (!one) off ??= t - shift;
+      else if (off != null) { gaps.push([off, t - 600 + shift % 500, chance(off) > 0.96 ? "cut" : "off"]); off = null; }
+      else if (one.on === 0.5) gaps.push([t + 900, t + 2700, "asleep"]);
+    }
+    return { since, gaps };
+  }
   function trend(span) {
     const step = Math.max(Math.round(span / 360 / 10) * 10, 10), points = [], end = Math.floor(now() / step) * step;
     for (let t = end - span; t < end; t += step) {
@@ -108,6 +119,11 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
       send("meta", meta());
       return reply("");
     },
+    "/finish"(body) {
+      const at = now();
+      send("finish", body === "off" ? null : { since: at, sleep: body === "sleep", done: null });
+      return reply("");
+    },
     "/session"(body) {
       const [what, ...rest] = body.split("\n");
       if (what === "start") session = { start: Date.now(), before: spent.map((v) => round(v, 4)), auto: null, parts: {} };
@@ -131,6 +147,7 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
     if (path === "/psus") return plain("psus.txt");
     if (path === "/version") return reply("wattscope demo");
     if (path === "/sessions") return reply(finished);
+    if (path === "/uptime") return reply(uptime());
     if (path === "/phone") return reply({ open: false, home: null, away: null, firewall: "open", devices: [] });
     const [kind, what = ""] = path.split("?"), [from, to] = what.split("-");
     if (kind === "/history") return reply(history(Number(what)));

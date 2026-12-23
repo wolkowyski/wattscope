@@ -3,8 +3,10 @@
 
 use std::time::Duration;
 
+use crate::estimate::Range;
+use crate::finish::Done;
 use crate::json;
-use crate::lang::{self, Lang};
+use crate::lang::{self, Lang, number_in};
 use crate::trend::Heat;
 
 /// How long a part has to be hot: a peak of a second is normal in any processor.
@@ -120,6 +122,11 @@ impl Alerts {
         news.extend(self.check_alone(limits, m));
         news.extend(self.check_budget(limits, m));
 
+        self.tell(news)
+    }
+
+    /// Adds what is worth telling, and says how many of them are still there.
+    pub fn tell(&mut self, news: Vec<Notice>) -> usize {
         let count = news.len();
         self.latest.extend(news);
         let extra = self.latest.len().saturating_sub(KEPT);
@@ -223,6 +230,108 @@ pub fn notice(at: u64, title: [&str; 2], es: String, en: String) -> Notice {
     }
 }
 
+/// The PC ended what it was doing.
+pub fn done(d: &Done) -> Notice {
+    let minutes = (d.seconds / 60.0).round();
+    let long = if minutes < 60.0 {
+        format!("{minutes:.0} min")
+    } else {
+        format!(
+            "{:.0} h {:.0} min",
+            (minutes / 60.0).floor(),
+            minutes % 60.0
+        )
+    };
+    let used = |lang| energy(lang, Range::exact(d.wh));
+    let (before, after) = (d.before, d.after);
+    let [mut es, mut en] = [
+        format!(
+            "Bajó de {before:.0} a {after:.0} W. Trabajó {long} y usó {}.",
+            used(Lang::Spanish)
+        ),
+        format!(
+            "It went down from {before:.0} to {after:.0} W. It worked for {long} and used {}.",
+            used(Lang::English)
+        ),
+    ];
+    if d.sleep {
+        es += " Si nadie la toca, en un minuto se suspende.";
+        en += " If nobody touches it, it goes to sleep in a minute.";
+    }
+    notice(d.at, ["La PC ya terminó", "The PC is done"], es, en)
+}
+
+/// "820 Wh" or "≈ 7,85 a 9,10 kWh"
+fn energy(lang: Lang, wh: Range) -> String {
+    let to = if lang == Lang::Spanish { "a" } else { "to" };
+    let (unit, scale, decimals) = if wh.hi < 1000.0 {
+        ("Wh", 1.0, 0)
+    } else {
+        ("kWh", 0.001, 2)
+    };
+    let [lo, hi] = [wh.lo, wh.hi].map(|v| number_in(lang, v * scale, decimals));
+    if lo == hi {
+        format!("{lo} {unit}")
+    } else {
+        format!("≈ {lo} {to} {hi} {unit}")
+    }
+}
+
+/// What a week was like, next to the one before.
+pub struct Week {
+    /// Watt-hours at the outlet, and what they cost if there is a price, with its sign.
+    pub energy: Range,
+    pub cost: Option<(Range, String)>,
+    /// Seconds on, and of those, with nobody using it.
+    pub on: [f64; 2],
+    /// Watt-hours of the week before, if it is whole.
+    pub before: Option<Range>,
+}
+
+pub fn week(at: u64, w: &Week) -> Notice {
+    let text = |lang: Lang| {
+        let es = lang == Lang::Spanish;
+        let mut text = energy(lang, w.energy);
+        if let Some((cost, sign)) = &w.cost {
+            let decimals = if cost.hi < 10.0 { 2 } else { 0 };
+            let middle = number_in(lang, cost.middle(), decimals);
+            let about = if cost.lo == cost.hi { "" } else { "≈ " };
+            text += &format!(", {about}{sign} {middle}");
+        }
+        if let Some(before) = w.before.filter(|b| b.middle() > 0.0) {
+            let change = (w.energy.middle() / before.middle() - 1.0) * 100.0;
+            text += &match (es, change.round()) {
+                (true, 0.0) => ": lo mismo que la anterior".into(),
+                (false, 0.0) => ": the same as the one before".into(),
+                (true, c) if c > 0.0 => format!(": {c:.0} % más que la anterior"),
+                (true, c) => format!(": {:.0} % menos que la anterior", -c),
+                (false, c) if c > 0.0 => format!(": {c:.0} % more than the one before"),
+                (false, c) => format!(": {:.0} % less than the one before", -c),
+            };
+        }
+        let [on, alone] = w.on.map(|seconds| (seconds / 3600.0).round());
+        text += &if es {
+            format!(". Estuvo prendida {on:.0} h")
+        } else {
+            format!(". It was on for {on:.0} h")
+        };
+        if alone >= 1.0 {
+            text += &if es {
+                format!(", {alone:.0} sin que nadie la usara")
+            } else {
+                format!(", {alone:.0} with nobody using it")
+            };
+        }
+        text + "."
+    };
+    notice(
+        at,
+        ["Tu semana en wattscope", "Your week in wattscope"],
+        text(Lang::Spanish),
+        text(Lang::English),
+    )
+}
+
 /// To see what they look like.
 pub fn sample() -> Notice {
     notice(
@@ -319,6 +428,43 @@ mod tests {
             ..calm(0)
         };
         assert_eq!(alerts.check(&limits, &usual), 0);
+    }
+
+    #[test]
+    fn what_a_week_was_like_fits_in_a_few_words() {
+        let w = Week {
+            energy: Range::new(7850.0, 9100.0),
+            cost: Some((Range::new(1000.0, 1300.0), "$".into())),
+            on: [52.0 * 3600.0, 6.4 * 3600.0],
+            before: Some(Range::new(7000.0, 8000.0)),
+        };
+        let told = week(START, &w);
+        assert_eq!(
+            told.es[1],
+            "≈ 7,85 a 9,10 kWh, ≈ $ 1.150: 13 % más que la anterior. Estuvo prendida 52 h, 6 sin que nadie la usara."
+        );
+        let first = Week {
+            energy: Range::exact(820.0),
+            cost: None,
+            on: [7200.0, 0.0],
+            before: None,
+        };
+        assert_eq!(week(START, &first).en[1], "820 Wh. It was on for 2 h.");
+    }
+
+    #[test]
+    fn the_end_of_a_work_says_what_it_took() {
+        let d = Done {
+            at: START,
+            before: 312.4,
+            after: 84.0,
+            seconds: 8100.0,
+            wh: 703.0,
+            sleep: true,
+        };
+        let told = done(&d);
+        assert!(told.es[1].starts_with("Bajó de 312 a 84 W. Trabajó 2 h 15 min y usó 703 Wh."));
+        assert!(told.en[1].ends_with("in a minute."));
     }
 
     #[test]

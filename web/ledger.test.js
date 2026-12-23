@@ -6,7 +6,7 @@ const { join } = require("node:path");
 
 process.env.TZ = "America/New_York"; // the clocks change there, so days of 23 and 25 hours show up
 const Ledger = new Function(`${readFileSync(join(__dirname, "ledger.js"), "utf8")}; return Ledger;`)();
-const { DAY, startOf, pricing, reprice, within, put, sum, byProgram, marks, move, project, habits } = Ledger;
+const { DAY, startOf, pricing, dayPrice, reprice, within, put, sum, byProgram, marks, move, project, habits } = Ledger;
 const FREE = { price: 0, old: [] };
 /** An hour with only what the sensors measured, all of it from the CPU. */
 const hour = (t, wh) => [t, wh, 0, 0, 0, wh, 0, 0, 0, 3600, 0, 0];
@@ -23,15 +23,32 @@ test("each day costs what a kWh cost then", () => {
 
 test("a new price leaves what was already used with the former one", () => {
   const today = "2026-12-22", first = { price: 100, old: [["2026-10-01", 80]] };
-  const raised = reprice(first, 120, today);
+  const raised = reprice(first, { price: 120 }, today);
   assert.deepEqual(raised, { price: 120, old: [["2026-10-01", 80], [today, 100]] });
   // Correcting it on the same day is not another change, and going back undoes it.
-  assert.deepEqual(reprice(raised, 125, today), { price: 125, old: raised.old });
-  assert.deepEqual(reprice(raised, 100, today), first);
+  assert.deepEqual(reprice(raised, { price: 125 }, today), { price: 125, old: raised.old });
+  assert.deepEqual(reprice(raised, { price: 100 }, today), first);
   // The first one is valid for everything that was used before.
-  assert.deepEqual(reprice({ price: 0, old: [] }, 90, today), { price: 90, old: [] });
+  assert.deepEqual(reprice({ price: 0, old: [] }, { price: 90 }, today), { price: 90, old: [] });
   // While the field is empty nothing is forgotten.
-  assert.deepEqual(reprice(raised, 0, today), { price: 0, old: raised.old });
+  assert.deepEqual(reprice(raised, { price: 0 }, today), { price: 0, old: raised.old });
+  // The hours of the former one go with it.
+  const banded = reprice({ price: 100, bands: "18-23:150", old: [] }, { price: 100, bands: "" }, today);
+  assert.deepEqual(banded, { price: 100, bands: "", old: [[today, 100, "18-23:150"]] });
+});
+
+test("some hours can cost something else", () => {
+  const monday = startOf("2026-06-01"), saturday = monday + 5 * DAY, at = (day, h) => day + h * 3600;
+  const rates = { price: 100, bands: "18-23w:150,23-6:80", old: [["2026-05-31", 40, "0-12:10"]] }, priceAt = pricing(rates);
+  assert.deepEqual([12, 18, 22, 23, 3].map((h) => priceAt(at(monday, h))), [100, 150, 150, 80, 80]);
+  assert.deepEqual([priceAt(at(saturday, 20)), priceAt(at(saturday, 2))], [100, 80]);
+  assert.deepEqual([3, 15].map((h) => priceAt(at(startOf("2026-05-30"), h))), [10, 40]);
+  // 7 hours at 80, 5 at 150 and 12 at 100.
+  assert.equal(dayPrice(rates, monday), (7 * 80 + 5 * 150 + 12 * 100) / 24);
+  // A month that is only used at night ends at the price of the night.
+  const nights = Array.from({ length: 5 }, (_, d) => hour(at(monday + d * DAY, 1), 1000));
+  const { measured, cost } = project(nights, { ...rates, old: [] }, monday, monday + 30 * DAY, monday + 5 * DAY);
+  assert.equal(Math.round(cost.measured / measured * 1000), 80);
 });
 
 test("the estimate of the outlet covers the whole time or it is only a minimum", () => {

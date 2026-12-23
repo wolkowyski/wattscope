@@ -16,17 +16,35 @@ const Ledger = (() => {
   const startOf = (day) => { const [y, m, d] = day.split("-"); return unix(new Date(y, m - 1, d)); };
   const dayOf = (date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 
-  /* Prices: `{ price, old: [[day, price]] }`. Each old one was valid until that day, not included. */
+  /* Prices: `{ price, bands, old: [[day, price, bands]] }`. Each old one was valid until that day, not
+     included. The bands are the hours that cost something else, like "18-23w:150,23-6:80": from, until
+     and price, with a `w` if they are only from Monday to Friday. */
   const byDay = (old) => old.toSorted(([a], [b]) => a < b ? -1 : 1);
-  /** Tells the price of each moment. */
-  function pricing({ price, old }) {
-    const steps = byDay(old).map(([day, former]) => [startOf(day), former]);
-    return (t) => steps.find(([until]) => t < until)?.[1] ?? price;
+  const bandsOf = (text) => (text || "").split(",").filter(Boolean).map((one) => { const [, from, to, week, price] = one.match(/^(\d+)-(\d+)(w?):(.+)$/); return { from: Number(from), to: Number(to), weekdays: !!week, price: Number(price) }; });
+  /** The price of each moment for one of them. The first band where it is counts. */
+  function rateOf(usual, text) {
+    const bands = bandsOf(text);
+    if (!bands.length) return () => usual;
+    return (t) => {
+      const at = new Date(t * 1000), h = at.getHours(), weekend = at.getDay() % 6 === 0;
+      return bands.find(({ from, to, weekdays }) => (from < to ? h >= from && h < to : h >= from || h < to) && !(weekdays && weekend))?.price ?? usual;
+    };
   }
-  /** Another price from `today` on. What was used before keeps the one it had. */
-  function reprice({ price, old }, now, today) {
-    const before = old.filter(([day]) => day !== today), first = old.find(([day]) => day === today)?.[1] ?? price;
-    return { price: now, old: !first || !now || first === now ? (now ? before : old) : [...before, [today, first]] };
+  /** Tells the price of each moment. */
+  function pricing({ price, bands, old }) {
+    const steps = byDay(old).map(([day, ...former]) => [startOf(day), rateOf(...former)]), current = rateOf(price, bands);
+    return (t) => (steps.find(([until]) => t < until)?.[1] ?? current)(t);
+  }
+  /** The average of the 24 hours that come after a moment. */
+  function dayPrice(rates, now) {
+    const priceAt = pricing(rates);
+    return Array.from({ length: 24 }, (_, h) => priceAt(now + h * HOUR)).reduce((a, b) => a + b, 0) / 24;
+  }
+  /** Other prices, `{ price, bands }`, from `today` on. What was used before keeps the ones it had. */
+  function reprice({ price, bands = "", old }, next, today) {
+    const before = old.filter(([day]) => day !== today), [, first, former = ""] = old.find(([day]) => day === today) ?? [today, price, bands], now = next.price;
+    const same = first === now && former === (next.bands ?? "");
+    return { ...next, old: !first || !now || same ? (now ? before : old) : [...before, former ? [today, first, former] : [today, first]] };
   }
 
   /* The hours, in order. */
@@ -137,7 +155,9 @@ const Ledger = (() => {
   function project(hours, rates, from, to, now) {
     const since = Math.max(from, hours[0]?.[0] ?? now), passed = now - since;
     if (passed < 2 * DAY || now >= to) return null;
-    const so = sum(within(hours, since, now), rates), left = (to - now) / passed, price = rates.price / 1000;
+    const past = within(hours, since, now), so = sum(past, rates), left = (to - now) / passed;
+    // At the prices of today: with some for each hour, what this PC pays on average.
+    const today = sum(past, { ...rates, old: [] }), price = today.least ? today.cost.least / today.least : rates.price / 1000;
     const most = so.most == null ? null : so.most * (1 + left);
     return {
       measured: so.measured * (1 + left), least: so.least * (1 + left), most, estimated: so.estimated,
@@ -154,5 +174,5 @@ const Ledger = (() => {
     return week.map((day) => day.map(({ wh, times }) => times ? wh / times : null));
   }
 
-  return { DAY, startOf, dayOf, pricing, reprice, within, put, sum, byProgram, marks, move, project, habits };
+  return { DAY, startOf, dayOf, bandsOf, pricing, dayPrice, reprice, within, put, sum, byProgram, marks, move, project, habits };
 })();

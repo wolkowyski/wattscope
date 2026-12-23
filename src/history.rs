@@ -17,9 +17,11 @@ use std::io::Write;
 use std::ops::AddAssign;
 use std::path::PathBuf;
 
+use crate::config::Tariff;
 use crate::estimate::Range;
 use crate::json;
 use crate::trend::{DAY, Heat, Slice, Trend, Watts};
+use crate::win::local_hour;
 
 pub const FILE: &str = "history.csv";
 /// A crash loses at most this much; more often would only add disk activity.
@@ -330,14 +332,36 @@ impl History {
 
     /// The watt-hours of the outlet since a moment and what they cost, at the price of each time:
     /// `prices` tells until when each one was valid. Without an estimate, what was measured counts.
-    pub fn spent(&self, since: u64, prices: &[(u64, f64)]) -> [Range; 2] {
-        let hours = self.hours.range(since..);
+    pub fn spent(&self, since: u64, prices: &[(u64, Tariff)]) -> [Range; 2] {
+        self.spent_between(since, u64::MAX, prices)
+    }
+
+    /// The same until another moment, which does not count.
+    pub fn spent_between(&self, from: u64, to: u64, prices: &[(u64, Tariff)]) -> [Range; 2] {
+        let hours = self.hours.range(from..to);
         let each = hours.map(|(t, Hour { energy, .. })| {
             let used = energy.outlet + Range::exact(energy.measured - energy.known);
-            let price = prices.iter().find(|(until, _)| t < until);
-            [used, used * (price.map_or(0.0, |(_, p)| *p) / 1000.0)]
+            let tariff = prices.iter().find(|(until, _)| t < until);
+            let price = tariff.map_or(0.0, |(_, tariff)| match tariff.is_flat() {
+                true => tariff.usual,
+                false => tariff.at(local_hour(*t)),
+            });
+            [used, used * (price / 1000.0)]
         });
         each.fold([Range::default(); 2], |[a, b], [c, d]| [a + c, b + d])
+    }
+
+    /// The start of the first hour that it knows.
+    pub fn first(&self) -> Option<u64> {
+        self.hours.first_key_value().map(|(t, _)| *t)
+    }
+
+    /// Seconds that the PC was on between two moments, and the ones with nobody using it.
+    pub fn time_on(&self, from: u64, to: u64) -> [f64; 2] {
+        let hours = self.hours.range(from..to);
+        hours.fold([0.0; 2], |[on, alone], (_, hour)| {
+            [on + hour.on, alone + hour.alone]
+        })
     }
 
     /// The hours from the one of `since` on.
@@ -557,7 +581,11 @@ mod tests {
         assert_eq!(h.usual_alone(now), Some(50.0)); // 40, 42... 58
         assert_eq!(h.usual_alone(START + 20 * HOUR), None); // only four of them are far enough
         // The two first hours, 70 and 71 Wh, at another price.
-        let prices = [(START + 2 * HOUR, 100.0), (u64::MAX, 1000.0)];
+        let flat = |usual| Tariff {
+            usual,
+            ..Tariff::default()
+        };
+        let prices = [(START + 2 * HOUR, flat(100.0)), (u64::MAX, flat(1000.0))];
         let mut some = History::load(PathBuf::new(), START, 0);
         for (t, hour) in h.hours.range(..START + 3 * HOUR) {
             some.count(*t, *hour);

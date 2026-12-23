@@ -21,7 +21,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | Local | Sin nube, cuentas ni telemetría. El servidor escucha únicamente en `127.0.0.1`, salvo que el usuario deje entrar a su celular. Nada sale a internet, salvo el aviso de versión nueva si el usuario lo activa. |
 | Degradar sin romper | Si falta una fuente se usa la siguiente; si no hay más, se estima; si tampoco hay con qué, «Sin sensor». |
 
-**Fuera de alcance por ahora:** Linux y macOS, varias PCs y control de hardware. La prueba guiada hace trabajar a la PC, pero no cambia ningún límite ni voltaje.
+**Fuera de alcance por ahora:** Linux y macOS, y control de hardware. La prueba guiada hace trabajar a la PC, pero no cambia ningún límite ni voltaje. Lo único que wattscope le puede pedir a Windows es que suspenda la PC, y solo si el usuario lo eligió.
 
 ## 3. Vista general
 
@@ -57,7 +57,10 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `trial`, `load` | La prueba guiada: en qué etapa va y cuándo cortar, sin tocar Windows; y el trabajo que se le da al procesador y a la placa de video |
 | `update` | Preguntarle a GitHub cuál es la última versión, solo si el usuario quiere |
 | `browser` | Abrir la página en su propia ventana o en una pestaña |
-| `alerts` | Cuándo avisar: temperatura, PC sin usar, reposo raro y presupuesto. No toca Windows, así que tiene sus propias pruebas |
+| `alerts` | Cuándo avisar: temperatura, PC sin usar, reposo raro, presupuesto y el resumen de la semana. No toca Windows, así que tiene sus propias pruebas |
+| `finish` | Darse cuenta de que la PC terminó lo que hacía, por su consumo |
+| `uptime` | Cuándo estuvo prendida, suspendida o apagada, según el registro de Windows |
+| `peers` | Preguntarles a las otras PC de la casa cómo están |
 | `lang` | Idioma del ícono, los avisos y los errores |
 | `http` | Página, flujo en vivo, historial, lista de fuentes, configuración e informe; y la puerta de solo lectura para celulares |
 | `tray`, `badge` | Ícono, menú e inicio con Windows; y los watts dibujados como ícono |
@@ -68,7 +71,8 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `web/base.js`, `web/live.js`, `web/away.js` | Lo que usan todos los demás, la conexión con el recolector y lo que se ve cuando se corta |
 | `web/pages.js` | Qué página se ve, según lo que sigue al `#` |
 | `web/diagram.js`, `web/energy.js`, `web/parts.js`, `web/scene.js`, `web/chart.js` | La página Ahora: el diagrama, el medidor con los precios, cada parte, el dibujo en 3D y el gráfico |
-| `web/history.js`, `web/programs.js`, `web/sessions.js` | La página Historial: los períodos, los hábitos y las equivalencias; los programas; y las sesiones |
+| `web/history.js`, `web/changes.js`, `web/uptime.js`, `web/programs.js`, `web/sessions.js` | La página Historial: los períodos, los hábitos y las equivalencias; qué cambió contra el período anterior; cuándo estuvo prendida; los programas; y las sesiones |
+| `web/finish.js`, `web/peers.js` | En Ahora: el aviso de que terminó, con el botón para suspender desde el celular; y las otras PC |
 | `web/settings.js`, `web/data.js`, `web/alerts.js`, `web/trial.js`, `web/looks.js` | La página Tu PC: la configuración y el celular; los datos guardados; los avisos; la prueba guiada; y la apariencia |
 | `web/glance.js`, `web/card.js` | El tablero de la mini ventana, la pantalla completa, OBS y el celular; y la tarjeta de la PC |
 | `web/hello.js`, `web/guide.js`, `web/pocket.js` | La bienvenida; la guía de los primeros ajustes con el aviso de versión nueva; y lo que cambia en un celular |
@@ -144,7 +148,16 @@ El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y
 - **Comparar** con el período anterior usa solo horas completas, hasta el mismo momento, y no compara nada si el historial no cubre ese período entero.
 - **Cómo va a cerrar el mes** supone que los días que faltan van a ser como los que pasaron, al precio de hoy. Aparece recién con dos días de historial.
 
-**Respaldo.** Es un archivo de texto con el historial, las sesiones, los programas y la configuración, sin la clave del celular: quien tenga el archivo no debe poder entrar con ella. Al restaurar se revisa entero antes de tocar nada, y lo que había queda al lado con la terminación `.bak`. Borrar lo medido borra también esa copia.
+**Precios por horario y por escalones.** Cada precio lleva sus franjas, y al cambiarlas lo anterior conserva las que tenía, igual que con el precio. Una franja puede cruzar la medianoche y valer solo de lunes a viernes; los feriados no se tienen en cuenta. Los escalones no se guardan: la PC se suma al consumo de la casa, así que todo lo que gasta se cobra al precio del último que se alcanza, y la página ayuda a encontrarlo.
+
+**Cuándo estuvo prendida** no se guarda: sale del registro de Windows, que anota cada arranque, apagado y suspensión, y llega hasta semanas antes de instalar wattscope. Leerlo lleva menos de una décima de segundo y se hace solo al mirar el historial. Tres cosas para saber:
+- Los eventos se siguen en el orden en que se escribieron, y no por su hora: al despertar, Windows anota primero con el reloj de cuando se durmió y después lo corrige.
+- Un arranque sin un apagado antes es un corte de luz o un cuelgue. El evento 6008 dice hasta cuándo se la vio prendida.
+- Con el inicio rápido de Windows, apagar es hibernar. Para la PC es lo mismo, así que se muestra apagada.
+
+**Que terminó** se sabe por el consumo, sin preguntarle nada a ningún programa: baja a menos de un tercio del camino entre su reposo habitual y lo más alto que llegó, y se queda ahí un minuto. Si no se conoce el reposo, alcanza con la mitad. Una descarga casi no cambia el consumo, así que no se nota. Si se pidió que después se suspenda, espera un minuto más y solo lo hace si nadie tocó el teclado ni el mouse.
+
+**Respaldo.** Es un archivo de texto con el historial, las sesiones, los programas y la configuración, sin la clave del celular ni las de las otras PC: quien tenga el archivo no debe poder entrar con ellas. Al restaurar se revisa entero antes de tocar nada, y lo que había queda al lado con la terminación `.bak`. Borrar lo medido borra también esa copia.
 
 **Las horas siguen al reloj local.** En países como la India la hora local está corrida 30 minutos respecto de la universal; si se agruparan por esta, el día cortaría a las 0:30.
 
@@ -234,7 +247,7 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 - **Es la misma página, no una app aparte.** No hay que publicar nada en una tienda, funciona en Android y en iPhone, y se actualiza con el programa. Se puede agregar a la pantalla de inicio.
 - **Otro orden y menos datos.** En una pantalla angosta empieza por las cifras grandes, y el diagrama y la PC en 3D esperan cerrados. Una lectura cada 3 segundos alcanza para mirar, y el uso y las temperaturas de cada parte viajan solo si hay un dibujo abierto: queda en 1 MB por hora, y en 2 con todo abierto. Al guardar el teléfono se corta la conexión.
 - **Saber que la PC se fue.** Una PC que se apaga no siempre corta la conexión, y del otro lado parece que sigue abierta. Por eso hay dos avisos. Al apagarse, suspenderse o cerrarse, wattscope manda un último evento `bye` con el motivo y espera 250 ms a que salga. Y si se corta la luz, la página cuenta el silencio: tres lecturas que no llegan, más 6 segundos por una red lenta. Después vuelve a llamar sola, cada vez más espaciado, salvo que la PC esté suspendida.
-- **Manejar las sesiones es un permiso aparte,** apagado. Alcanza para empezar, terminar y nombrar; borrar se puede solo desde la PC.
+- **Manejar las sesiones es un permiso aparte,** apagado. Alcanza para empezar, terminar y nombrar; borrar se puede solo desde la PC. **Suspender la PC es otro**, también apagado: quien tiene el celular en la mano puede frenar lo que esté trabajando.
 - **Quién está mirando.** La PC muestra cada equipo con su IP, desde cuándo y si llega por Tailscale. El tipo es el que dice su navegador: un iPad se presenta como una Mac, y la página lo aclara.
 - **Otra puerta.** El celular entra por otro puerto (el de siempre más 10) que existe solo mientras el usuario lo quiere. Lo que llega por ahí puede leer y, si el usuario lo permite, manejar las sesiones: no cambia la configuración, no pide el informe técnico y no recibe la clave, la IP del enchufe ni los programas.
 - **Clave de 80 bits** con el generador de Windows. Viaja en el código QR después del `#`, la parte de la dirección que el navegador no manda, y se cambia por una cookie que ningún script puede leer. Cambiarla corta también a los que ya estaban mirando.
@@ -248,7 +261,8 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 
 - Sin el acceso desde el celular, solo escucha en `127.0.0.1`. Rechaza pedidos con un `Host` u `Origin` ajeno, porque cualquier página abierta en el navegador puede llamar a esa dirección.
 - Content-Security-Policy sin recursos externos ni scripts escritos dentro del HTML; los nombres de dispositivos se insertan como texto, nunca como HTML.
-- La IP del enchufe tiene que ser de la red local.
+- La IP del enchufe tiene que ser de la red local, y la de otra PC, de la red local o de la de Tailscale.
+- **Lo que contesta otra PC** se trata como texto ajeno: viaja escapado, se acepta solo si es un JSON con watts y nunca se inserta como HTML.
 - **Lo único que sale a internet** es la pregunta por la última versión, si el usuario la activa o toca «Buscar ahora». Se le pide a GitHub la dirección de su página de la última versión y se lee el número de la respuesta, sin seguirla. No se manda nada de la PC ni se descarga nada.
 - `nvml.dll` se carga solo desde `System32`, y las demás DLL también, para que un archivo plantado junto al ejecutable no se cargue.
 
@@ -287,6 +301,9 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D29 | Desde otro equipo, la página no llama sola a una PC suspendida | Windows puede despertarse con un pedido de conexión, según cómo esté configurada la placa de red | Reintentar igual, y arriesgarse a prender la PC de madrugada |
 | D30 | Aprender el resto de la notebook de su propia batería | Es una medición de ese equipo, sin preguntar nada. Un rango para todas va de 3 a 20 W | Una lista de modelos (no hay una con esos datos); pedir los watts de la pantalla, que casi nadie sabe |
 | D31 | Estimar la CPU sin medidor por su uso y su TDP | Sin eso, una PC vieja o con Windows 10 no tenía total. El margen queda a la vista | Pedir HWiNFO y no mostrar nada; un único número por TDP |
+| D32 | La línea del día sale del registro de Windows | Ya está escrito, no agrega actividad de disco y cubre el tiempo en que wattscope estaba cerrado | Un archivo propio, que empezaría vacío y no vería los cortes |
+| D33 | A las otras PC les pregunta el recolector y no la página | La página solo habla con su propio servidor (CSP). La clave de cada una queda en esta PC y el celular no la ve | Que la página se conecte a todas, abriendo la CSP y CORS |
+| D34 | Suspender desde el celular, apagado de fábrica y con permiso propio | Es la única acción que cambia algo en la PC. No alcanza con el de las sesiones, y desde otro sitio web se rechaza | Incluirlo en el permiso de las sesiones |
 
 ## 6. Próximos pasos posibles
 

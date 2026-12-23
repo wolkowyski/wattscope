@@ -18,6 +18,7 @@ use crate::json;
 use crate::psu;
 use crate::session::Sessions;
 use crate::trend::DAY;
+use crate::uptime;
 
 /// The scripts of the page, each one with its topic. They travel as one: that way they share what they
 /// define, and nothing can happen on the page while only some of them have arrived.
@@ -31,6 +32,8 @@ const APP_JS: &str = concat!(
     include_str!("../web/energy.js"),
     include_str!("../web/sessions.js"),
     include_str!("../web/history.js"),
+    include_str!("../web/uptime.js"),
+    include_str!("../web/changes.js"),
     include_str!("../web/programs.js"),
     include_str!("../web/chart.js"),
     include_str!("../web/parts.js"),
@@ -38,6 +41,8 @@ const APP_JS: &str = concat!(
     include_str!("../web/settings.js"),
     include_str!("../web/data.js"),
     include_str!("../web/alerts.js"),
+    include_str!("../web/finish.js"),
+    include_str!("../web/peers.js"),
     include_str!("../web/trial.js"),
     include_str!("../web/card.js"),
     include_str!("../web/looks.js"),
@@ -248,6 +253,7 @@ fn look(stream: &mut TcpStream, hub: &Hub, path: &str) -> Option<std::io::Result
         "/icon.png" => respond_with(stream, "200 OK", "image/png", "", ICON),
         "/now.json" => respond(stream, "200 OK", JSON, &hub.now_json()),
         "/sessions" => respond(stream, "200 OK", JSON, &hub.sessions_json()),
+        "/uptime" => respond(stream, "200 OK", JSON, &uptime::json()),
         "/version" => {
             let version = format!("{NAME}{}", env!("CARGO_PKG_VERSION"));
             respond(stream, "200 OK", TEXT, &version)
@@ -296,6 +302,11 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
             hub.change_sessions(|sessions, now| change_sessions(sessions, now, &request.body));
             respond(&mut stream, "200 OK", TEXT, "")
         }
+        ("POST", "/finish") => {
+            hub.wait_for_the_end(request.body.trim());
+            respond(&mut stream, "200 OK", TEXT, "")
+        }
+        ("POST", "/sleep") => answer(&mut stream, hub.sleep()),
         ("GET", "/phone") => respond(&mut stream, "200 OK", JSON, &phone_json(hub, port)),
         ("POST", "/phone/allow") => match firewall::ask(port + crate::PHONES) {
             Ok(()) => respond(&mut stream, "200 OK", TEXT, ""),
@@ -398,6 +409,16 @@ fn handle_phone(mut stream: TcpStream, hub: &Hub) -> std::io::Result<()> {
         {
             hub.change_sessions(|sessions, now| change_sessions(sessions, now, &request.body));
             respond(&mut stream, "200 OK", TEXT, "")
+        }
+        ("POST", "/finish") if hub.phone_controls() && request.origin.as_ref().is_some_and(own) => {
+            // Only who can put it to sleep can ask for it to happen later.
+            let order = request.body.trim();
+            let allowed = order != "sleep" || hub.phone_sleeps();
+            hub.wait_for_the_end(if allowed { order } else { "on" });
+            respond(&mut stream, "200 OK", TEXT, "")
+        }
+        ("POST", "/sleep") if hub.phone_sleeps() && request.origin.as_ref().is_some_and(own) => {
+            answer(&mut stream, hub.sleep())
         }
         ("GET", "/app.json") => respond(&mut stream, "200 OK", JSON, &app_json(&key)),
         ("GET", path) if let Some(done) = look(&mut stream, hub, path) => done,

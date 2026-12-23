@@ -6,6 +6,8 @@ function render() {
   if (page === "now") {
     if (!isFolded("flow")) renderDiagram(s);
     renderToday(s);
+    renderFinish(s);
+    renderPeers(s);
     if (!isFolded("inside")) renderParts(s);
     renderStats(s);
     if (unrolled === 1) drawChart();
@@ -27,6 +29,7 @@ function render() {
     if (s && !remote) { renderEvery(s); $("cpu-w-field").hidden = s.cpu[1] === "meas"; }
     if (!remote) renderUsual();
     renderScreens();
+    if (!remote) renderPeerList();
   }
   if (gone && s) blankFigures();
   renderGuide();
@@ -124,6 +127,8 @@ function connect() {
   events.addEventListener("sessions", (e) => takeSessions(JSON.parse(e.data)));
   events.addEventListener("alerts", (e) => takeAlerts(JSON.parse(e.data)));
   events.addEventListener("trial", (e) => takeTrials(JSON.parse(e.data)));
+  events.addEventListener("finish", (e) => takeFinish(JSON.parse(e.data)));
+  events.addEventListener("peers", (e) => takePeers(JSON.parse(e.data)));
   events.addEventListener("detail", (e) => { detail = JSON.parse(e.data); }); // drawn with its sample
   events.addEventListener("bye", (e) => giveUp(e.data, Date.now()));
   events.onmessage = (e) => {

@@ -52,6 +52,7 @@ const EXIT: usize = 3;
 const SESSION: usize = 4;
 const STOP_TEST: usize = 5;
 const FIGURE: usize = 6;
+const WAIT: usize = 7;
 /// Explorer remembers how the taskbar was chosen here.
 const COLOURS: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 /// Class of the hidden window, the same in every version.
@@ -297,6 +298,11 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
             STOP_TEST => {
                 let _ = tray.hub.trial("stop"); // stopping never fails
             }
+            WAIT => {
+                let waiting = tray.hub.summary().waiting;
+                tray.hub
+                    .wait_for_the_end(if waiting { "off" } else { "on" });
+            }
             FIGURE => tray
                 .hub
                 .change_config(|config| config.plain_icon = !config.plain_icon),
@@ -366,6 +372,11 @@ fn show_menu(window: HWND, hub: &Hub) {
             None => say!("Empezar una sesión", "Start a session"),
         };
         item(SESSION, &session, 0);
+        item(
+            WAIT,
+            &say!("Avisarme cuando termine", "Tell me when it is done"),
+            if now.waiting { MF_CHECKED } else { 0 },
+        );
         if now.testing {
             item(
                 STOP_TEST,

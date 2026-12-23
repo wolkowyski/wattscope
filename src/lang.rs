@@ -47,7 +47,11 @@ pub fn current() -> Lang {
 
 /// A figure as it is written in the current language: `1.234,5` or `1,234.5`.
 pub fn number(value: f64, decimals: usize) -> String {
-    let (group, point) = match current() {
+    number_in(current(), value, decimals)
+}
+
+pub fn number_in(lang: Lang, value: f64, decimals: usize) -> String {
+    let (group, point) = match lang {
         Lang::Spanish => (".", ","),
         Lang::English => (",", "."),
     };

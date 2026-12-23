@@ -326,6 +326,25 @@
       <p class="note" id="disc"></p>
     </section>
 
+    <section id="finish" class="finish" aria-labelledby="finish-title">
+      <svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg>
+      <div>
+        <h2 id="finish-title" data-en="To know when it is done">Para saber cuándo termina</h2>
+        <p id="finish-say" role="status"></p>
+      </div>
+      <div class="finish-do">
+        <button type="button" id="finish-go" class="only-control"></button>
+        <label class="check" id="finish-then"><input type="checkbox" id="finish-sleep"><span data-en="And then put it to sleep">Y después suspenderla</span></label>
+        <button type="button" id="sleep-now" class="danger" hidden data-en="Put the PC to sleep">Suspender la PC</button>
+      </div>
+    </section>
+
+    <section id="peers" aria-labelledby="peers-title" hidden>
+      <div class="title"><h2 id="peers-title" data-en="All of your PCs">Todas tus PC</h2></div>
+      <ul class="workers peers" id="peers-rows"></ul>
+      <p class="plain" id="peers-all"></p>
+    </section>
+
     <section id="inside" aria-labelledby="parts-title">
       <div class="title"><h2 id="parts-title" data-en="Every part from the inside">Cada parte por dentro</h2></div>
       <div class="bench">
@@ -476,6 +495,20 @@
           </p>
         </div>
       </div>
+    </section>
+
+    <section id="changes" aria-labelledby="changes-title">
+      <div class="title"><h2 id="changes-title" data-en="What changed">Qué cambió</h2></div>
+      <ul class="findings" id="changes-list"></ul>
+      <p class="plain" id="changes-none" hidden></p>
+    </section>
+
+    <section id="awake" aria-labelledby="awake-title" hidden>
+      <div class="title"><h2 id="awake-title" data-en="When it was on">Cuándo estuvo prendida</h2>
+        <ul class="key awake-key" aria-label="Cómo leerlo" data-en-aria-label="How to read it"><li><i class="on"></i><span data-en="On">Prendida</span></li><li><i class="asleep"></i><span data-en="Asleep">Suspendida</span></li><li><i class="off"></i><span data-en="Off">Apagada</span></li><li><i class="cut"></i><span data-en="Went off all of a sudden">Se apagó de golpe</span></li></ul></div>
+      <div class="awake" id="awake-rows"></div>
+      <p class="plain" id="awake-say"></p>
+      <p class="note" data-en="It comes from the log of Windows, so it also knows the time when wattscope was not open.">Sale del registro de Windows, así que también sabe del tiempo en que wattscope no estaba abierto.</p>
     </section>
 
     <section id="programs" class="only-pc" aria-labelledby="programs-title">
@@ -684,6 +717,23 @@
               </div>
               <ul class="old-prices" id="old-prices" aria-label="Precios anteriores" data-en-aria-label="Former prices" hidden></ul>
               <p id="price-status" role="status"></p>
+              <div class="bands" id="bands-box" hidden>
+                <ul id="bands" aria-label="Franjas con otro precio" data-en-aria-label="Hours with another price"></ul>
+                <p class="save"><button type="button" id="band-add" data-en="Add a band of hours">Agregar una franja horaria</button> <span class="note" data-en="Only if your bill charges some hours at another price.">Solo si tu boleta cobra distinto según la hora.</span></p>
+              </div>
+              <details class="why"><summary data-en="My bill charges by steps">Mi boleta cobra por escalones</summary>
+                <div id="steps-form">
+                  <p data-en="Fill in from how many kWh each price starts and how much your house used last month. The PC goes on top of the rest, so it pays the last one.">Poné desde cuántos kWh empieza cada precio y cuánto usó tu casa el mes pasado. La PC se suma a lo demás, así que paga el último.</p>
+                  <ul class="step-list">
+                    <li class="fields"><label class="field"><span data-en="From (kWh)">Desde (kWh)</span><input type="number" min="0" inputmode="numeric" value="0"></label><label class="field"><span data-en="Price of the kWh">Precio del kWh</span><input type="number" min="0" step="0.01" inputmode="decimal"></label></li>
+                    <li class="fields"><label class="field"><span data-en="From (kWh)">Desde (kWh)</span><input type="number" min="0" inputmode="numeric" placeholder="150"></label><label class="field"><span data-en="Price of the kWh">Precio del kWh</span><input type="number" min="0" step="0.01" inputmode="decimal"></label></li>
+                    <li class="fields"><label class="field"><span data-en="From (kWh)">Desde (kWh)</span><input type="number" min="0" inputmode="numeric" placeholder="400"></label><label class="field"><span data-en="Price of the kWh">Precio del kWh</span><input type="number" min="0" step="0.01" inputmode="decimal"></label></li>
+                  </ul>
+                  <div class="fields"><label class="field"><span data-en="What your house used in a month (kWh)">Lo que usó tu casa en un mes (kWh)</span><input id="steps-house" type="number" min="1" inputmode="numeric"></label></div>
+                  <p id="steps-say" role="status"></p>
+                  <p class="save"><button type="button" id="steps-use" hidden data-en="Use that price">Usar ese precio</button></p>
+                </div>
+              </details>
               <details class="why"><summary data-en="Where do I find it?">¿De dónde lo saco?</summary><p data-en="Divide the total of your last bill by the kWh it charged: that way the taxes and the fixed charge are included. When the price changes, type the new one: what was used until yesterday keeps the former one.">Dividí el total de tu última boleta por los kWh que te cobraron: así entran los impuestos y el cargo fijo. Cuando cambie el precio, escribí el nuevo: lo gastado hasta ayer conserva el anterior.</p></details>
             </div>
           </section>
@@ -770,6 +820,13 @@
             <div class="set-body"><div class="fields"><label class="field"><span id="budget-label"></span><input type="number" data-set="budget" id="budget-input" min="0" step="any" inputmode="decimal"></label></div><p class="set-status" role="status"></p></div>
           </div>
           <div class="set">
+            <div class="set-head"><h3 data-en="Summary of the week">Resumen de la semana</h3><p data-en="On Mondays from 9:00, what the week before used, what it cost and how it compares.">Los lunes desde las 9, cuánto gastó la semana anterior, cuánto costó y cómo viene.</p></div>
+            <div class="set-body">
+              <label class="check"><input type="checkbox" data-set="weekly"><span data-en="Tell me every week">Contarme cada semana</span></label>
+              <p class="set-status" role="status"></p>
+            </div>
+          </div>
+          <div class="set">
             <div class="set-head"><h3 data-en="New versions of wattscope">Versiones nuevas de wattscope</h3><p data-en="The only thing that goes out to the internet, and only if you turn it on.">Lo único que sale a internet, y solo si lo activás.</p></div>
             <div class="set-body">
               <label class="check"><input type="checkbox" data-set="updates"><span data-en="Tell me when there is one">Avisarme cuando haya una</span></label>
@@ -790,6 +847,22 @@
           <div class="phone">
             <div class="phone-text" id="phone-text"></div>
             <div class="handset" id="handset"></div>
+          </div>
+        </section>
+        <section id="more-pcs" class="sheet" aria-labelledby="more-pcs-title">
+          <div class="edge"><h2 id="more-pcs-title" data-en="Other PCs of your house">Otras PC de tu casa</h2></div>
+          <div class="set" id="peers-set">
+            <div class="set-head"><h3 data-en="To see them together">Para verlas juntas</h3><p data-en="On each one, turn on the phone in wattscope and press “Copy link”. Paste it here.">En cada una, activá el celular en wattscope y tocá «Copiar enlace». Pegalo acá.</p></div>
+            <div class="set-body">
+              <ul class="old-prices" id="peers-list"></ul>
+              <form class="fields" id="peer-add">
+                <label class="field"><span data-en="Name">Nombre</span><input id="peer-name" maxlength="40" autocomplete="off"></label>
+                <label class="field wide"><span data-en="Link">Enlace</span><input id="peer-link" autocomplete="off" spellcheck="false" placeholder="http://192.168.0.20:8797/#…"></label>
+                <button data-en="Add">Agregar</button>
+              </form>
+              <p class="set-status" role="status"></p>
+              <details class="why"><summary data-en="What goes over the network?">¿Qué viaja por la red?</summary><p data-en="What each one uses, its temperatures and what it spent today and this month, without encryption inside your wifi. The link has the key of that PC, which is saved in this one and does not go in the backups.">Lo que usa cada una, sus temperaturas y lo que gastó hoy y en el mes, sin cifrar dentro de tu wifi. El enlace lleva la clave de esa PC, que se guarda en esta y no va en los respaldos.</p></details>
+            </div>
           </div>
         </section>
         <section id="screens" class="sheet" aria-labelledby="screens-title">

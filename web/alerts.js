@@ -39,7 +39,7 @@ for (const field of options) field.addEventListener("change", async () => {
 function renderOptions() {
   for (const field of options) {
     const value = meta.config[field.dataset.set] ?? "";
-    if (field.type === "checkbox") field.checked = value === boxValues(field)[1];
+    if (field.type === "checkbox") field.checked = value !== boxValues(field)[0]; // the one of the week turns into a date
     else if (field.type === "radio") field.checked = field.value === (meta.window.own ? "own" : "tab");
     else if (field !== document.activeElement) field.value = value;
   }
