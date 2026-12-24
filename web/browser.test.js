@@ -100,9 +100,10 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
         await tab.go(slug);
         await tab.run(become, kind);
         await wait(300);
+        // Drawn from the new readings, and each estimate says that it is one.
+        if (slug === "ahora") await tab.until(() => SERIES.filter(({ item }) => !item.hidden).every((ser) => ser.value.textContent.startsWith("≈") === isEstimated(ser, samples.at(-1))));
         assert.doesNotMatch(await tab.run(texts), LEFTOVERS, slug);
         assert.deepEqual(await overflow(tab), [], `${slug} does not fit`);
-        if (slug === "ahora") for (const [text, guessed] of await tab.run(() => SERIES.filter(({ item }) => !item.hidden).map((ser) => [ser.value.textContent, isEstimated(ser, samples.at(-1))]))) assert.equal(text.startsWith("≈"), guessed, `the legend says ${text}`);
       }
       assert.deepEqual(tab.wrong, []);
       await tab.close();
