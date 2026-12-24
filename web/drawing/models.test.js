@@ -1,11 +1,13 @@
 // No part of the drawing may go through another one, whatever PC the user builds.
-// Run it with `node --test web/drawing/pc.test.js`: it needs nothing installed.
+// Run it with `node --test web/drawing/models.test.js`: it needs nothing installed.
 const { test } = require("node:test");
 const assert = require("node:assert");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 
-const Pc3d = new Function(`${readFileSync(join(__dirname, "pc.js"), "utf8")}; return Pc3d;`)();
+const Pc3d = new Function(
+  `${["solid", "models", "light", "render"].map((name) => readFileSync(join(__dirname, `${name}.js`), "utf8")).join("")}; return Pc3d;`,
+)();
 const TOUCH = 0.6; // millimetres that two parts may share where they rest on each other
 
 const PC = {

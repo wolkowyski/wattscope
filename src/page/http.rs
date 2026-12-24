@@ -24,7 +24,10 @@ use crate::record::trend::DAY;
 /// The scripts of the page, each one with its topic. They travel as one: that way they share what they
 /// define, and nothing can happen on the page while only some of them have arrived.
 const APP_JS: &str = concat!(
-    include_str!("../../web/drawing/pc.js"),
+    include_str!("../../web/drawing/solid.js"),
+    include_str!("../../web/drawing/models.js"),
+    include_str!("../../web/drawing/light.js"),
+    include_str!("../../web/drawing/render.js"),
     include_str!("../../web/shared/base.js"),
     include_str!("../../web/shared/pages.js"),
     include_str!("../../web/history/ledger.js"),

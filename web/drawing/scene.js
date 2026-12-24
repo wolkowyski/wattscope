@@ -1,5 +1,5 @@
 /* ---------- the PC in three dimensions ---------- */
-// pc.js decides where each part goes and draws it. What it draws, how it is painted and the hand
+// models.js decides where each part goes and render.js draws it. What it draws, how it is painted and the hand
 // that turns it are here.
 const plan = $("plan"),
   view = $("view"),
