@@ -2,6 +2,14 @@
 
 Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wolkowyski/wattscope/releases). [In English](CHANGELOG.en.md).
 
+## 1.0.1
+
+Los números de una PC en reposo, más completos y más honestos.
+
+- **La eficiencia de la fuente, con todo su margen.** El rango que mostraba era más angosto de lo que se puede asegurar. Lo que pierde y el total ya estaban bien calculados.
+- **Los aparatos USB cuentan.** El teclado, el mouse, la cámara y lo demás que alimenta la PC se suman a la placa madre. Ninguno mide lo que usa, pero cada uno declara lo más que puede usar: de ahí sale el rango.
+- **La RAM se recuerda.** Si HWiNFO se cierra o se le cumplen las 12 horas, wattscope usa lo que ya midió en tu memoria, y no un rango para cualquiera. Si cambiás los módulos, empieza de nuevo.
+
 ## 1.0.0
 
 Un programa con su propia ventana, y todo lo que sale de tu PC, cifrado o firmado. Trae también lo de la 0.16.0, que no se publicó por separado.

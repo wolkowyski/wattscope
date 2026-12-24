@@ -2,6 +2,14 @@
 
 The latest one goes first. Every version can be downloaded from [Releases](https://github.com/wolkowyski/wattscope/releases). [En español](CHANGELOG.md).
 
+## 1.0.1
+
+The figures of a PC at rest, more complete and more honest.
+
+- **The efficiency of the supply, with all of its margin.** The range that it showed was narrower than what can be told for sure. What it loses and the total were right already.
+- **USB devices count.** The keyboard, the mouse, the camera and the rest of what the PC feeds are added to the motherboard. None of them measures what it uses, but each one declares the most that it can use: the range comes from there.
+- **The RAM is remembered.** If HWiNFO is closed or its 12 hours run out, wattscope uses what it already measured in your memory, and not a range for anybody's. If you change the modules, it begins again.
+
 ## 1.0.0
 
 A program with a window of its own, and everything that leaves your PC, encrypted or signed. It also brings what is in 0.16.0, which was not published on its own.

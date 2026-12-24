@@ -49,6 +49,7 @@ Percentiles 10 y 90 de cada certificación, en porcentaje. Son los que usa el pr
 | Luces de un ventilador | 0,2–2,5 W | Máximos declarados, con todo en blanco: 1,55 W el [Thermaltake CT120](https://www.ocinside.de/review/thermaltake_ct120_argb/2/), 1,8 W el [SilverStone AB120RW](https://www.mightyape.com.au/product/120mm-silverstone-air-blazer-120rw-argb-fan-white/35597890) y 2,5 W el [NZXT F120U](https://nzxt.com/en-intl/products/f120u?market=intl). El mínimo es un criterio propio para un color tenue |
 | Placa madre | 8–20 W + 5–15 % de la CPU | [HWCooling](https://www.hwcooling.net/en/msi-b650-gaming-plus-wifi-axe-for-expensive-and-weak-boards-review/4/) da 15–25 W por el conector de 24 pines con la GPU en reposo, que incluyen RAM, SSD y ventiladores; acá esas partes se restan. La pérdida del regulador de la CPU, de 7,4 W a 95 W y 11,4 W a 133 W, es de [Igor's Lab](https://www.igorslab.de/en/amds-b550-at-maximum-gigabyte-b550-vision-d-in-review-something-special-but-also-good-different/3/) |
 | Módulo de RAM | 0,7 W a 3 W por cada 8 GB, con tope de 5 W | En la PC de prueba, dos DDR5 usan 0,8 y 1,1 W en reposo. [Crucial](https://eu.crucial.com/eur/en/how-much-power-does-memory-use) recomienda calcular 3 W cada 8 GB y 5 W por módulo |
+| Aparatos USB | Del 10 al 100 % de lo que declaran, a 5 V | Un teclado [midió 62 mA y declara 64](https://deskthority.net/keyboards-f2/power-consumption-of-keyboards-t9126.html), y una cámara C920, [unos 240 mA al enfocar](https://www.john.geek.nz/?p=2282), de 500. La décima parte como mínimo es un criterio propio. En la PC de desarrollo son 6 aparatos que declaran 6,5 W |
 | GPU que no es NVIDIA | ±10 % | Contra una NVIDIA, el porcentaje de Windows quedó dentro del 5 % |
 
 | Resto de una notebook, sin aprender | 2–12 W la placa, el wifi y los ventiladores, más 1–8 W la pantalla | Notebookcheck da [unos 6 W o menos](https://www.notebookcheck.net/Dell-XPS-15-7590-OLED-Power-Consumption-Measurements-White-Can-Be-Almost-Two-Times-More-Demanding-Than-Other-Colors.430835.0.html) entre el brillo mínimo y el máximo de una pantalla IPS, y hasta 19 W en una OLED toda en blanco; el resto es un criterio propio. Dura hasta que la batería enseña el real |
@@ -263,6 +264,17 @@ Con carga de GPU de hasta 128 W, las lecturas de wattscope y `nvidia-smi` son ig
 |---|---|---|---|
 | GPU | 424,0 W | 426,2 W | −0,5 % |
 | CPU | 98,4 W | 100,6 W | −2,2 % |
+
+### Contra el porcentaje de carga de un UPS (24-12-2026)
+
+La PC de desarrollo y su monitor cuelgan de un TRV NEO 850 (850 VA, 510 W), que informa su carga en porcentaje. Se cruzaron 54 tramos de 5 minutos con lo que midió wattscope en los mismos momentos:
+
+- **No es el porcentaje de los watts.** Con 10 % serían 51 W, y el procesador, la placa de video y la RAM solos ya le piden unos 75 W al enchufe.
+- **Los datos de la PC solos no alcanzan.** La carga crece más rápido que la corriente, pero varias curvas los siguen con el mismo error, 8 a 9 %, y para ese 10 % dan de 75 a 300 W.
+- **Una carga conocida elige la curva.** Con la PC en la pared, un ventilador que declara 55 W a máxima velocidad y el monitor (18 W según su ficha) marcaron 3 %. La única que pasa por ahí y por los tramos de la PC es `carga = (corriente ÷ 2,87 A)^1,67`, y para el 10 % da 149 W. Con lo que pueden variar esos 73 W y el redondeo del UPS, de 129 a 176 W.
+- **El total de wattscope queda confirmado en reposo.** De esos 149 W, sin el monitor, a la PC le tocan unos 131. wattscope estimaba de 99 a 168, con el medio en 133.
+
+Es la primera comprobación del total que no sale de sus propias cuentas. Los 55 W son los de la etiqueta y no una medición, así que falta repetirla con un medidor de enchufe, o contando los destellos del medidor de luz con todo lo demás apagado.
 
 ### Prueba guiada en la PC de desarrollo (etapas de 30 s)
 

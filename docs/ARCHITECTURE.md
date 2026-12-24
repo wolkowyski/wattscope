@@ -43,7 +43,7 @@ El código está en carpetas por tema. Cada archivo empieza con un comentario qu
 |---|---|
 | (raíz) | `main`: arranque, puerto, una sola instancia, `diagnose`. `config` y `lang`: la configuración y el idioma. `disk`: reescribir un archivo entero sin que un corte de luz lo deje a medias. `win` y `json`: ayudas comunes |
 | `collector/` | El centro. `mod` lee todo cada 1 a 10 segundos y arma el balance; `readings` dice qué es una lectura; `hub` la reparte entre la página, el ícono y los celulares, y recibe lo que piden |
-| `hardware/` | De dónde sale cada dato. `sources` (Energy Meter, NVML, discos, HWiNFO), `radeon` (ADL), `plug` (enchufes), `inventory` (qué partes hay), `detail` (uso y temperaturas, solo con la página abierta), `running` (qué programas trabajan), `uptime` (el registro de Windows), `own` (lo que usa wattscope). Y las estimaciones: `estimate`, `psu`, `learned` (lo que la batería enseñó de una notebook), `nap` (cuándo dejar en paz a su placa de video) y `load` (el trabajo de la prueba guiada) |
+| `hardware/` | De dónde sale cada dato. `sources` (Energy Meter, NVML, discos, HWiNFO), `radeon` (ADL), `plug` (enchufes), `inventory` (qué partes hay), `detail` (uso y temperaturas, solo con la página abierta), `running` (qué programas trabajan), `uptime` (el registro de Windows), `own` (lo que usa wattscope). Y las estimaciones: `estimate`, `psu`, `usb` (lo que declara cada aparato), `learned` (lo que la batería enseñó de una notebook, y HWiNFO de la memoria), `nap` (cuándo dejar en paz a su placa de video) y `load` (el trabajo de la prueba guiada) |
 | `record/` | Lo que se guarda. `history`, `marks`, `session`, `programs`, `trial` y `backup`, en disco; `trend` y `peaks`, en memoria |
 | `desktop/` | Windows alrededor. `window` y `webview` (la ventana), `tray` y `badge` (el ícono), `alerts` y `finish` (cuándo avisar, sin tocar Windows), `github` y `update` (lo único que sale a internet), `firewall`, `fault` (anotar una falla y volver a abrir), `diagnose`, `browser` y `hwinfo_icon` |
 | `page/` | Las dos puertas. `http` (la página, lo que pide y el flujo en vivo), `phones` (qué equipos pueden entrar), `sealed` (el cifrado) y `peers` (las otras PC de la casa) |
@@ -76,10 +76,10 @@ Cada componente usa la primera fuente disponible:
 | GPU NVIDIA | NVML, del driver (potencia y contador de energía) | — | «Sin sensor» |
 | GPU AMD | ADL, del driver: la placa entera | ADL, solo el chip: +10 a +30 % | Como otra GPU |
 | Otra GPU | — | — | % de su límite según Windows × límite que carga el usuario, ±10 % |
-| RAM | HWiNFO (DDR5) | Canal DRAM de Energy Meter | Por tipo y tamaño de cada módulo |
+| RAM | HWiNFO (DDR5) | Canal DRAM de Energy Meter | Lo que ya se midió en esos módulos; si nunca se midió, por tipo y tamaño de cada uno |
 | Discos | — | — | Entre lo que declara para dormir y para trabajar, según su actividad |
 | Ventiladores | — | — | Cubo de la velocidad que informa HWiNFO × cuántos hay en cada conector, más las luces según su color y la bomba; con su etiqueta, menos margen; sin datos, 1 a 6 ventiladores |
-| Placa madre | — | — | Mediciones publicadas del tipo de PC, con su pantalla si es parte de ella, + 5 a 15 % del consumo de la CPU |
+| Placa madre | — | — | Mediciones publicadas del tipo de PC, con su pantalla si es parte de ella, + 5 a 15 % del consumo de la CPU + lo que declaran los aparatos USB |
 | Monitor | — | — | Los watts de su ficha, de la mitad al máximo; dormido, menos de 0,5 W |
 | Notebook desenchufada | Lo que entrega la batería, según Windows | — | Como enchufada |
 | Total en el enchufe | Shelly o Tasmota | — | Suma de todo + pérdidas de la fuente + monitor |
@@ -100,6 +100,9 @@ El uso, las frecuencias y las temperaturas se leen únicamente mientras hay una 
 - **Sirve para cualquier marca.** No se pregunta el modelo de los ventiladores ni de la placa madre: el rango cubre los modelos comunes. Sí se puede cargar cuántos hay, porque la placa solo ve conectores: en la PC de desarrollo, HWiNFO muestra 4 y los ventiladores son 14.
 - **Con enchufe inteligente** el total es una medición. La diferencia con los sensores muestra cuánto usan en conjunto las partes sin sensor.
 - **Pérdida de la fuente:** hay tres niveles de precisión: el modelo exacto (lista de 80 PLUS o ficha del fabricante), la certificación (lo que hace el 80 % de las fuentes de esa categoría) o ninguna. Se interpolan las pérdidas en watts y no la eficiencia, porque crecen casi en línea recta.
+- **Su eficiencia** va de la peor a la mejor que puede tener con cualquier carga dentro del rango del total, y no solo en las puntas: casi todas rinden mejor en el medio.
+- **Los aparatos USB** se le preguntan a cada hub, que contesta sin permisos lo más que declara cada uno. Se pregunta solo cuando Windows avisa que algo se conectó o se sacó, para no despertar a nadie. Quedan afuera los discos y los hubs, que se cuentan aparte, el Bluetooth, que es parte de la placa, y lo que declara enchufe propio. En una notebook van con lo que enseña la batería.
+- **La memoria, sin HWiNFO.** Mientras HWiNFO la mide, se anota minuto a minuto en `memory.txt`, igual que lo de una notebook. Cuando se cierra se usa eso, siempre como estimación. El archivo dice de qué módulos es: con otros no sirve.
 - **Qué tipo de PC es** lo dice el chasis que declara el firmware: de escritorio, mini, todo en uno o notebook. Si lo deja en blanco, como en las más baratas, decide lo que tiene: una pantalla propia y una batería. Cada tipo tiene sus rangos, su dibujo y su forma de alimentarse, y se puede corregir a mano.
 - **Notebooks:** desenchufadas, la batería informa los watts que entrega, y eso es todo lo que usan. Se cuenta como medido, y del enchufe no sale nada. Mientras tanto se anota, minuto a minuto, lo que no explican las partes con medidor: la pantalla, la placa, el wifi y los ventiladores. Con diez minutos alcanza para estimar el total cuando está enchufada. El rango deja afuera el décimo más bajo y el más alto, y los minutos viejos pesan cada vez menos. Hasta entonces se usa un rango que sirve para cualquiera.
 - **La carga de la batería** se muestra aparte y no suma al historial: esa energía se cuenta cuando se usa, y contarla dos veces la duplicaría.
