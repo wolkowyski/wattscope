@@ -1617,18 +1617,18 @@ fn sampler(hub: &Hub) {
             s.trials.0 = s.seq + 1;
         }
         if let Some(seconds) = known.map(|e| e.as_secs_f64()) {
-            let groups = reading.groups(total, whole);
-            let energy = reading.energy(seconds, &groups, &balance, plug);
+            let energy = reading.energy(seconds, &used, &balance, plug);
             if config.programs {
                 let front = front.as_ref().filter(|_| !alone);
-                let (at, used) = (now.as_secs(), (&energy, best));
-                s.programs.add(at, seconds, used, front, s.usual.quietest);
+                let whole = (&energy, best);
+                s.programs
+                    .add(now.as_secs(), seconds, whole, front, s.usual.quietest);
             }
             if let Some(rest) = reading.unexplained() {
                 s.learned.add(seconds, rest);
             }
             let at = now.as_secs();
-            if s.history.add(at, seconds, energy, &groups, &heat, alone) {
+            if s.history.add(at, seconds, energy, &used, &heat, alone) {
                 s.programs.flush(at);
                 s.learned.save();
                 s.sessions.1.save_running(now.as_millis());

@@ -6,6 +6,7 @@ let kind = localStorage.getItem("wattscope.period"), sight = null; // `sight`: a
 if (!KINDS.includes(kind)) kind = "day";
 $("kind").querySelector(`[value="${kind}"]`).checked = true;
 /** What each group of `Ledger` is called and painted with. */
+const BEFORE = { day: L("el día anterior", "the day before"), week: L("la semana anterior", "the week before"), month: L("el mes anterior", "the month before"), year: L("el año anterior", "the year before") };
 const GROUPS = [
   { name: "CPU", color: "--cpu" }, { name: "GPU", color: "--gpu" }, { name: "RAM", color: "--ram" },
   { get name() { return meta?.config.monitors ? L("Resto, fuente y monitor", "Rest, supply and monitor") : L("Resto y fuente", "Rest and supply"); }, color: "--others" },
@@ -79,7 +80,6 @@ function buildBars(marks, W, H) {
     pole.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickFlag(t, true); } });
     return pole;
   });
-  const stripes = (id, gap, thick) => svg("pattern", { id, width: gap, height: gap, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, svg("rect", { width: thick, height: gap }));
   box.replaceChildren(svg("defs", {}, stripes("hatch", 5, 2), stripes("blind-bars", 6, 1.5)), grid, ...bars.map((bar) => bar.node), ...poles);
   return { bars, grid, width };
 }
@@ -126,7 +126,7 @@ function sayBars(all, marks) {
   const say = [L(`${about}${fmtWh(all.total)}: unos ${rates.price ? fmtCost(share(all.cost.total), true) : fmtWh(share(all.total))} ${each}.`, `${about}${fmtWh(all.total)}: some ${rates.price ? fmtCost(share(all.cost.total), true) : fmtWh(share(all.total))} ${each}.`)];
   if (spent.length > 1) say.push(kind === "day" ? L(`La hora que más usó fue de ${clock(best.t * 1000)} a ${clock(best.to * 1000)}, con ${much(best.all)}.`, `The hour that used the most was from ${clock(best.t * 1000)} to ${clock(best.to * 1000)}, with ${much(best.all)}.`)
     : L(`${kind === "year" ? `El mes que más usó fue ${best.name.toLowerCase()}` : `El día que más usó fue el ${dayNamed(best.t)}`}, con ${much(best.all)}.`, `The ${kind === "year" ? "month" : "day"} that used the most was ${kind === "year" ? best.name : dayNamed(best.t)}, with ${much(best.all)}.`));
-  return tied(say.join(" "));
+  return say.join(" ");
 }
 let pointed = null;
 function pointBar(bar) {
@@ -135,11 +135,11 @@ function pointBar(bar) {
   for (const each of drawn.bars) each.node.classList.toggle("on", each === bar);
   tip.style.display = bar ? "block" : "none";
   if (!bar) return;
-  const { all } = bar, [energy, cost] = amountOf(all), row = (name, value, className = "") => el("div", { className }, el("span", {}, ...[name].flat()), el("span", {}, value));
-  tip.replaceChildren(el("div", {}, bar.name), ...(!all.total ? [row(whyEmpty(bar.t, bar.to), "")] : [
-    ...GROUPS.map((group, k) => all.parts[k] >= 0.05 && row([swatchOf(k, all), group.name], fmtWh(all.parts[k]))).filter(Boolean).toReversed(),
-    row(all.estimated ? L("En el enchufe", "At the outlet") : L("Medido", "Measured"), energy, "total"), ...(cost ? [row(L("Costo", "Cost"), cost)] : []),
-    ...(programsOn() ? frontBetween(bar.t, bar.to).slice(0, 1).map(([[, name], seconds]) => row(L(`Más en uso: ${name}`, `Most in use: ${name}`), duration(seconds * 1000))) : []),
+  const { all } = bar, [energy, cost] = amountOf(all);
+  tip.replaceChildren(el("div", {}, bar.name), ...(!all.total ? [tipRow(whyEmpty(bar.t, bar.to), "")] : [
+    ...GROUPS.map((group, k) => all.parts[k] >= 0.05 && tipRow([swatchOf(k, all), group.name], fmtWh(all.parts[k]))).filter(Boolean).toReversed(),
+    tipRow(all.estimated ? L("En el enchufe", "At the outlet") : L("Medido", "Measured"), energy, "total"), ...(cost ? [tipRow(L("Costo", "Cost"), cost)] : []),
+    ...(programsOn() ? frontBetween(bar.t, bar.to).slice(0, 1).map(([[, name], seconds]) => tipRow(L(`Más en uso: ${name}`, `Most in use: ${name}`), duration(seconds * 1000))) : []),
   ]));
   placeTip(bar.x);
 }
@@ -173,7 +173,6 @@ function fillBill(all, marks, current) {
     return [[name, `${nf0.format(all.parts[k] / all.total * 100)} %`], { swatch: swatchClass(k, all), color }, `${rough}${fmtWh(all.parts[k])}`, ...(rates.price ? [`${rough}${fmtCost(all.cost.parts[k], true)}`] : [])];
   }));
   const than = { day: L("ayer a esta hora", "yesterday at this time"), week: L("la semana pasada a esta altura", "last week by now"), month: L("el mes pasado a esta altura", "last month by now"), year: L("el año pasado a esta altura", "last year by now") };
-  const before = { day: L("el día anterior", "the day before"), week: L("la semana anterior", "the week before"), month: L("el mes anterior", "the month before"), year: L("el año anterior", "the year before") };
   const end = kind === "month" && current ? Ledger.project(hours, rates, marks[0], marks.at(-1), Date.now() / 1000) : null;
   const facts = empty ? [] : [
     all.estimated && !all.exact && [L("Medido por los sensores", "Measured by the sensors"), [fmtWh(all.measured), rates.price && fmtCost(all.cost.measured)].filter(Boolean).join(", ")],
@@ -183,7 +182,7 @@ function fillBill(all, marks, current) {
     kind === "month" && budgetShare(all) != null && [L("De tu presupuesto", "Of your budget"), `${nf0.format(budgetShare(all) * 100)} %`],
     end && [L("A este paso, el mes cierra en", "At this pace, the month will end at"), amountOf(end)[1] || amountOf(end)[0]],
   ].filter(Boolean);
-  const list = $("bill-facts"), versus = empty ? "" : against(kind, new Date(marks[0] * 1000 + 3.6e6), (current ? than : before)[kind]);
+  const list = $("bill-facts"), versus = empty ? "" : against(kind, new Date(marks[0] * 1000 + 3.6e6), (current ? than : BEFORE)[kind]);
   list.replaceChildren(...facts.map(([name, value]) => el("div", {}, el("dt", {}, name), el("dd", {}, value))), ...(versus ? [el("div", { className: "versus" }, el("dd", {}, versus))] : []));
   if (!rates.price) askPrice($("bill-note"));
   else setLinked($("bill-note"), empty ? "" : [
@@ -284,18 +283,13 @@ $("later").addEventListener("click", () => look(kind, Ledger.move(kind, sight ??
 new ResizeObserver(() => { if (page === "history") renderHistory(); }).observe($("plot"));
 
 /* ---------- when it is used ---------- */
-const WEEKS = 8, USUAL_AFTER = 14; // days of history: with fewer of them no week is a usual one, and the strips already show them
+const WEEKS = 8;
 let habitsDrawn = "";
 function renderHabits() {
   const until = thisHour(), now = `${until},${hours[0]?.[0]},${hours.length}`;
   if (now === habitsDrawn) return;
   habitsDrawn = now;
-  const known = Math.floor((Date.now() / 1000 - (hours[0]?.[0] ?? Date.now() / 1000)) / Ledger.DAY) + 1, early = known < USUAL_AFTER;
-  $("week").hidden = early;
-  if (early) {
-    $("week-scale").hidden = true;
-    return setText($("week-note"), hoursState === "loading" ? "" : L(`Aparece con ${USUAL_AFTER} días de historial, porque con menos cualquier día raro parece costumbre. ${known === 1 ? "Va uno" : `Van ${known}`}.`, `It shows up with ${USUAL_AFTER} days of history, because with fewer any odd day looks like a habit. There ${known === 1 ? "is one" : `are ${known}`} so far.`));
-  }
+  const known = Math.floor((Date.now() / 1000 - (hours[0]?.[0] ?? Date.now() / 1000)) / Ledger.DAY) + 1; // days of history
   const about = aboutOf(used(dayStart(7 * WEEKS))), say = (w) => about ? roughW(w) : fmtW(w);
   const week = Ledger.habits(hours, dayStart(7 * WEEKS), until), flat = week.flat(), top = Math.max(...flat, 0), box = $("week");
   const dayName = (d, style) => new Date(2024, 0, 1 + d).toLocaleDateString(LOCALE, { weekday: style }); // that one was a Monday
@@ -306,9 +300,9 @@ function renderHabits() {
   })]);
   box.replaceChildren(el("span"), ...Array.from({ length: 24 }, (_, h) => el("span", {}, h % 6 ? "" : `${h} h`)), ...cells);
   const at = flat.indexOf(top), peak = L(`Lo más alto: los ${dayName(Math.floor(at / 24), "long")} a las ${at % 24} h, con ${say(top)} de promedio.`, `The highest is on ${dayName(Math.floor(at / 24), "long")}s at ${at % 24}:00, with ${say(top)} on average.`);
-  const missing = flat.includes(null);
+  const so = known === 1 ? L("un día", "one day") : L(`${known} días`, `${known} days`);
   setText($("week-note"), !top ? L("Aparece cuando haya una hora completa guardada.", "It shows up when a whole hour is saved.")
-    : `${peak} ${missing ? L("Las horas vacías todavía no pasaron ninguna vez desde que empezó el historial.", "The empty hours have not come yet since the history began.") : L(`Promedio de las últimas ${WEEKS} semanas; con la PC apagada cuenta cero.`, `Average of the last ${WEEKS} weeks; with the PC off it counts as zero.`)}`);
+    : `${peak} ${flat.includes(null) ? L(`${known === 1 ? "Va" : "Van"} ${so} de historial: las horas vacías todavía no pasaron ninguna vez.`, `There ${known === 1 ? "is" : "are"} ${so} of history so far: the empty hours have not come yet.`) : L(`Promedio de ${known < 7 * WEEKS ? `tus ${so} de historial` : `las últimas ${WEEKS} semanas`}; con la PC apagada cuenta cero.`, `Average of ${known < 7 * WEEKS ? `your ${so} of history` : `the last ${WEEKS} weeks`}; with the PC off it counts as zero.`)}`);
   box.setAttribute("aria-label", top ? peak : L("Sin datos todavía", "No data yet"));
   $("week-scale").hidden = !top;
   setText($("week-scale").lastChild, say(top));

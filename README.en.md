@@ -67,7 +67,7 @@ In **Measuring**, each figure tells what measures it or how it is estimated, its
 
 ![An RTX 5090 in the place of the card of now: the supply has room to spare, and what it would add in a month](docs/img/en/whatif.webp)
 
-The live chart goes from the last 5 minutes to the last 24 hours, with the temperatures below. Above, a sentence says how much it used and when the highest was, and dragging over it tells what that while used. The sensors are read every 1 to 10 seconds, as you choose. The page and the icon are in Spanish and in English, and the cost is worked out in the currency you choose.
+The live chart goes from the last 5 minutes to the last 24 hours, with the temperatures below, and dragging over it tells what that while used. The sensors are read every 1 to 10 seconds, as you choose. The page and the icon are in Spanish and in English, and the cost is worked out in the currency you choose.
 
 The history keeps what is measured apart from what is estimated at the outlet, and shows the cost of both. It also tells which part of the PC used it, at what hours you use it most, how long it was on with nobody using it, how the month will end and what all of that is equal to. If the price of electricity changes, what came before keeps the one it had. Any period can be printed or downloaded for Excel.
 
@@ -79,7 +79,7 @@ The history keeps what is measured apart from what is estimated at the outlet, a
 
 ![How much would be saved if the PC went to sleep by itself, with sample data](docs/img/en/asleep.webp)
 
-**What changed** compares each period with the one before: whether it was on for longer or it worked harder, and which part explains it. **When you use it** shows each day as a strip, with more ink in the hours that used the most, and the times it slept and the power cuts. Beside it, once there are two weeks of history, your usual week. The strips come from the log of Windows, so they include weeks before wattscope was installed.
+**What changed** compares each period with the one before: whether it was on for longer or it worked harder, and which part explains it. **When you use it** shows each day as a strip, with more ink in the hours that used the most, and the times it slept and the power cuts. Beside it, the hours of your usual week that use the most. The strips come from the log of Windows, so they include weeks before wattscope was installed.
 
 ![What changed against the month before and when the PC was on, with sample data](docs/img/en/when.webp)
 

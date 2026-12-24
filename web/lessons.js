@@ -24,15 +24,6 @@ function slideOne(name, { min, max, step = 1, value, say }, run) {
   input.addEventListener("input", tell);
   return Object.assign(node, { input, start: tell });
 }
-/** Some choices, of which one is chosen. */
-function pickOne(name, options, value, run) {
-  const box = el("fieldset", { className: "choice" }, el("legend", { className: "sr" }, name), ...options.map(([id, text]) => {
-    const input = el("input", { type: "radio", name: "try-pick", value: id, checked: id === value });
-    input.addEventListener("change", () => run(id));
-    return el("label", {}, input, el("span", {}, text));
-  }));
-  return Object.assign(box, { start: () => run(value) });
-}
 const times = (n, make) => Array.from({ length: n }, (_, i) => make(i));
 const percentOf = (k) => `${nf0.format(k * 100)} %`;
 /** The most that a part used, as the sensors saw it in this session, in the saved ones or in a guided test. */
@@ -328,19 +319,19 @@ function renderLesson(fresh = false) {
   }
   if (entering || fresh) {
     setText($("lesson-title"), lonePart === "psu" && meta.portable ? L("Cargador", "Charger") : longName(parts(s).find((p) => p.key === lonePart) ?? { key: "psu" }));
-    setText($("lesson-lead"), tied(own.lead));
-    setText($("lesson-mind"), tied(own.mind));
+    setText($("lesson-lead"), own.lead);
+    setText($("lesson-mind"), own.mind);
     const [box, controls] = [$("try-figure"), $("try-controls")];
     box.replaceChildren();
     controls.replaceChildren();
     setText($("try-say"), "");
-    tryNow = own.tries(box, controls, (text) => setText($("try-say"), tied(text)), index) ?? null;
+    tryNow = own.tries(box, controls, (text) => setText($("try-say"), text), index) ?? null;
     tryAt = performance.now();
     if (tryNow) moveTry();
   }
   const [formula, why] = own.physics(s, index);
   setText($("lesson-formula"), formula);
-  setText($("lesson-why"), tied(why));
+  setText($("lesson-why"), why);
   const cells = hereOf(lonePart, s), here = JSON.stringify(cells);
   if (here !== hereDrawn) {
     hereDrawn = here;

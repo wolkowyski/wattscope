@@ -212,6 +212,7 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
     await tab.run(() => { look("week", null); for (const hour of Ledger.within(hours, sightMarks()[0], sightMarks()[0] + 2 * Ledger.DAY)) hour.splice(2, 3, 0, 0, 0); drawHistoryAgain(); render(); });
     const said = await tab.run(() => { const all = used(sightMarks()[0], sightMarks().at(-1)); return { most: all.most, headline: $("bill-second").textContent, main: $("bill-main").textContent, parts: fmtWh(all.parts.reduce((a, b) => a + b, 0)), cost: fmtCost(all.cost.parts.reduce((a, b) => a + b, 0), true), above: $("bars-say").textContent.replaceAll("\u00a0", " ") }; });
     assert.equal(said.most, null);
+    for (const key of ["headline", "main", "above", "parts", "cost"]) said[key] = said[key].replaceAll("\u00a0", " "); // what keeps a figure with its unit
     assert.equal(said.headline, `≈ ${said.parts} o más en el enchufe`);
     assert.equal(said.main, `≈ ${said.cost} o más`);
     assert.ok(said.above.startsWith(`≈ ${said.parts}`), said.above);
@@ -226,20 +227,19 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
     await tab.close();
   });
 
-  test("the chart names its highest moment and the whiles without a figure", async () => {
+  test("the chart names the whiles without a figure", async () => {
     const tab = await open({ keep: { "wattscope.span": "3600" } });
     await tab.go("ahora");
-    await tab.until(() => /^Promedio de ≈\s\d+\sW en la última hora\. Lo más alto fue a las \d\d:\d\d, con ≈\s\d+\sW\.$/.test($("chart-say").textContent) && uptime);
-    const [say, found, blind] = await tab.run(() => {
+    await tab.until(() => /^Promedio de ≈\s[\d,.]+\sW, mínimo de/.test($("stats").textContent) && uptime);
+    const [found, blind] = await tab.run(() => {
       const now = Date.now() / 1000, since = now - 3000;
       uptime = { since: 0, gaps: [[since, since + 600, "off"]] };
       trend.points = trend.points.filter((p) => p.from / 1000 < since || (p.from / 1000 > since + 600 && p.from / 1000 < now - 900) || p.from / 1000 > now - 300);
       unrolled = 1;
       renderStats(samples.at(-1));
       drawChart();
-      return [$("chart-say").textContent, gaps.map(([, , how]) => how), !blindItem.hidden];
+      return [gaps.map(([, , how]) => how), !blindItem.hidden];
     });
-    assert.match(say, /en 40\smin medidos de la última hora/);
     assert.deepEqual([found, blind], [["off", "on"], true]);
     assert.deepEqual(tab.wrong, []);
     await tab.close();
@@ -293,7 +293,7 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
     assert.ok(await tab.run(() => { const bars = drawn.bars.reduce((sum, bar) => sum + bar.all.total, 0), day = dayFrame.points.reduce((sum, p) => sum + p.all.total, 0); return Math.abs(day / bars - 1) < 0.1; }));
     await tab.until(() => [...document.querySelectorAll(".hole text")].some((node) => node.textContent === "Apagada" && node.checkVisibility()));
     await tab.run(() => { dayBox.focus(); for (const shiftKey of [false, true, true]) dayBox.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey })); });
-    assert.match(await tab.run(() => $("day-part-when").textContent), /^De \d\d:\d\d a \d\d:\d\d, 15 min$/);
+    assert.match(await tab.run(() => $("day-part-when").textContent), /^De \d\d:\d\d a \d\d:\d\d, 15\smin$/);
     assert.equal(await tab.run(() => $("day-tip").style.display), "block");
     // Another day does not keep what was chosen on this one, and a month has no such chart.
     await tab.run(() => $("later").click());

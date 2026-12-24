@@ -1600,5 +1600,5 @@ void main() {
     return near < far ? near : null;
   }
 
-  return { layout, shape, airflow, beamsOf, cellsOf, start, placeIn, radiatorIn, usualFlow: (place) => AIR[place], linear, eased };
+  return { layout, shape, beamsOf, cellsOf, start, placeIn, radiatorIn, usualFlow: (place) => AIR[place], linear, eased };
 })();

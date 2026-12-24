@@ -16,7 +16,7 @@ function renderChanges() {
   $("changes-none").hidden = !!pair;
   list.hidden = !pair;
   if (!pair) { setText($("changes-none"), L("Hace falta un período anterior entero para comparar. Aparece solo.", "It needs a whole period before this one to compare. It shows up by itself.")); return; }
-  const { now, then, marks, on } = pair, than = { day: L("el día anterior", "the day before"), week: L("la semana anterior", "the week before"), month: L("el mes anterior", "the month before"), year: L("el año anterior", "the year before") }[kind];
+  const { now, then, marks, on } = pair, than = BEFORE[kind];
   const by = Math.round((now.total / then.total - 1) * 100), pace = (all) => all.on ? all.total / all.on * 3600 : 0, says = [];
   const say = (figure, about) => says.push([figure, about]), more = (figure, up) => `${figure} ${up ? L("más", "more") : L("menos", "less")}`;
   if (Math.abs(by) < 1) say(L("Lo mismo", "The same"), L(`que ${than}: ≈ ${fmtWh(now.total)}`, `as ${than}: ≈ ${fmtWh(now.total)}`));

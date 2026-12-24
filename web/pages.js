@@ -11,7 +11,7 @@ function markPage() {
   const a = menu.querySelector("[aria-current]");
   if (!a) return menu.style.setProperty("--mark-w", 0);
   menu.style.setProperty("--mark-x", `${a.offsetLeft}px`);
-  menu.style.setProperty("--mark-w", `${a.offsetWidth}px`);
+  menu.style.setProperty("--mark-w", a.offsetWidth);
 }
 function showPage(name) {
   if (remote && name === "hello") name = "now"; // it is about setting up this PC

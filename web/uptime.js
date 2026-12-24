@@ -71,9 +71,9 @@ function renderAwake() {
   $("awake-scale").hidden = !best;
   if (best) setText($("awake-scale").lastChild, `${best.about}${wholeW(best.watts)}`);
   $("awake-blind").hidden = !$("awake-rows").querySelector(".blind");
-  setText($("awake-verdict"), tied([L(`Prendida ${duration(on * 1000)}${starts.length ? `, y arrancó ${starts.length === 1 ? "una vez" : `${starts.length} veces`}` : ""}.`, `On for ${duration(on * 1000)}${starts.length ? `, and it started ${starts.length === 1 ? "once" : `${starts.length} times`}` : ""}.`),
+  setText($("awake-verdict"), [L(`Prendida ${duration(on * 1000)}${starts.length ? `, y arrancó ${starts.length === 1 ? "una vez" : `${starts.length} veces`}` : ""}.`, `On for ${duration(on * 1000)}${starts.length ? `, and it started ${starts.length === 1 ? "once" : `${starts.length} times`}` : ""}.`),
     best && (single ? L(`La hora que más usó fue de ${h} a ${h + 1} h, con ${best.about}${wholeW(best.watts)} de promedio.`, `The hour that used the most was from ${h}:00 to ${h + 1}:00, with ${best.about}${wholeW(best.watts)} on average.`)
-      : L(`La hora que más usó fue el ${dayNamed(hour)}, de ${h} a ${h + 1} h, con ${best.about}${wholeW(best.watts)} de promedio.`, `The hour that used the most was on ${dayNamed(hour)}, from ${h}:00 to ${h + 1}:00, with ${best.about}${wholeW(best.watts)} on average.`))].filter(Boolean).join(" ")));
+      : L(`La hora que más usó fue el ${dayNamed(hour)}, de ${h} a ${h + 1} h, con ${best.about}${wholeW(best.watts)} de promedio.`, `The hour that used the most was on ${dayNamed(hour)}, from ${h}:00 to ${h + 1}:00, with ${best.about}${wholeW(best.watts)} on average.`))].filter(Boolean).join(" "));
   const measured = used(days[0], days.at(-1)).on, missed = hours.length ? on - measured - Math.max(Math.min(hours[0][0], Date.now() / 1000) - days[0], 0) : 0;
   setText($("awake-say"), [
     of("asleep").length && L(`Suspendida ${duration(long(of("asleep")) * 1000)}.`, `Asleep for ${duration(long(of("asleep")) * 1000)}.`),

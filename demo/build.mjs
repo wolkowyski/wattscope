@@ -13,6 +13,7 @@ function change(text, from, to) {
 let html = read("web", "index.html");
 for (const name of ["icon.png", "style.css", "app.js"]) html = change(html, `"/${name}"`, `"${name}"`);
 html = change(html, 'id="backup" href="/backup"', 'id="backup" href="#data"');
+html = change(html, "<title>wattscope</title>", '<title>wattscope</title>\n<meta name="description" content="Cuánta electricidad usa una PC en tiempo real, parte por parte, con lecturas grabadas. What a PC uses, part by part, with recorded readings.">');
 html = change(html, '<script src="/boot.js"></script>', '<script src="demo.js"></script>\n<script src="boot.js"></script>');
 writeFileSync(join(out, "index.html"), html);
 writeFileSync(join(out, "style.css"), `${read("web", "style.css")}\n.demo-say { margin: 0; padding: .375rem 1rem; background: var(--ink); color: var(--paper); font-size: var(--t-sm); text-align: center; }\n.demo-say a { text-decoration-color: currentColor; }\n`);

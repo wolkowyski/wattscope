@@ -57,7 +57,7 @@ function against(kind, date, than) {
   const until = Math.min(thisHour(), marks.at(-1)), ended = until === marks.at(-1);
   const then = used(before[0], ended ? before.at(-1) : Math.min(before[0] + until - marks[0], before.at(-1))).measured;
   if (!then || until <= marks[0]) return "";
-  const change = Math.round((used(marks[0], until).measured / then - 1) * 100);
+  const now = used(marks[0], until).measured, change = Math.max(Math.round((now / then - 1) * 100), now ? -99 : -100); // a little is not nothing
   if (!change) return L(`Lo mismo que ${than}`, `The same as ${than}`);
   return `${nf0.format(Math.abs(change))} % ${change > 0 ? L("más que", "more than") : L("menos que", "less than")} ${than}`;
 }

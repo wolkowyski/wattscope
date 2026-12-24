@@ -35,7 +35,7 @@ function renderHouse() {
   box.hidden = false;
   const percent = (value) => `${(value < 0.1 ? nf1 : nf0).format(value * 100)} %`, cost = bill.total ? fmtCost(part * bill.total, true) : amountOf(whole)[1].replace("≈ ", "");
   setText($("house-main"), `${about}${percent(part)}`);
-  setText($("house-second"), tied(L(`de la boleta fue de la PC: ${about}${kwh(whole.total)} de ${nf0.format(bill.kwh)}${cost ? `, ${about}${cost}${bill.total ? ` de ${fmtCost(bill.total, true)}` : ""}` : ""}.`, `of the bill was the PC: ${about}${kwh(whole.total)} of ${nf0.format(bill.kwh)}${cost ? `, ${about}${cost}${bill.total ? ` of ${fmtCost(bill.total, true)}` : ""}` : ""}.`)));
+  setText($("house-second"), L(`de la boleta fue de la PC: ${about}${kwh(whole.total)} de ${nf0.format(bill.kwh)}${cost ? `, ${about}${cost}${bill.total ? ` de ${fmtCost(bill.total, true)}` : ""}` : ""}.`, `of the bill was the PC: ${about}${kwh(whole.total)} of ${nf0.format(bill.kwh)}${cost ? `, ${about}${cost}${bill.total ? ` of ${fmtCost(bill.total, true)}` : ""}` : ""}.`));
   $("house-known").style.width = `${known.total / house * 100}%`;
   $("house-guess").style.width = `${(whole.total - known.total) / house * 100}%`;
   $("house-guess-key").hidden = !partly;

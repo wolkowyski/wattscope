@@ -307,6 +307,7 @@ function drawLeaders({ w: W, h: H }) {
       leader = { line: svg("path"), end: svg("circle", { r: 3.5 }) };
       leader.node = svg("g", {}, leader.line, leader.end);
       leader.node.style.setProperty("--c", `var(${tab.color})`);
+      leader.node.dataset.kind = tab.kind; // from its first picture, and not from the next reading
       $("leaders").append(leader.node);
       scene.leaders.set(key, leader);
     }
@@ -821,9 +822,10 @@ function setFans(header, change) {
   const kept = all.filter((g) => g.header !== header && g.said);
   choose({ fans: writeFans([...kept, ...change(own)]) });
 }
+const fansAt = (groups, place) => groups.reduce((sum, g) => sum + (g.place !== "pump" && wallOf(g) === place ? g.count : 0), 0);
 function addFan(header, place, step) {
   const s = samples.at(-1), all = fanGroups(s), own = all.filter((g) => g.header === header), here = own.find((g) => wallOf(g) === place);
-  const there = all.reduce((sum, g) => sum + (g.place !== "pump" && wallOf(g) === place ? g.count : 0), 0);
+  const there = fansAt(all, place);
   builderSay = "";
   if (step > 0 && there >= (scene.layout.room[place] ?? 0)) builderSay = L("Ahí no entra otro.", "There is no room for another one there.");
   else if (step > 0 && own.some((g) => g.place === "pump")) builderSay = L("Ese conector es el de la bomba.", "That header is the one of the pump.");
@@ -883,8 +885,8 @@ function renderBuilder(s) {
     return b;
   };
   const places = Object.keys(room).map((place) => {
-    const mine = own.filter((g) => g.place !== "pump" && wallOf(g) === place).reduce((sum, g) => sum + g.count, 0), name = capital(WHERE[place]);
-    const total = groups.reduce((sum, g) => sum + (g.place !== "pump" && wallOf(g) === place ? g.count : 0), 0);
+    const mine = fansAt(own, place), name = capital(WHERE[place]);
+    const total = fansAt(groups, place);
     return el("div", { className: "step" }, el("span", {}, name, el("small", {}, L(`${Math.min(total, room[place])} de ${room[place]}`, `${Math.min(total, room[place])} of ${room[place]}`), ...(mine && place !== "cooler" ? [turnAround(place, name)] : []))),
       button(`less-${place}`, `${L("Quitar", "Remove")}, ${name}`, "−", !mine, () => addFan(scene.header, place, -1)), el("b", {}, String(mine)),
       button(`more-${place}`, `${L("Agregar", "Add")}, ${name}`, "+", total >= room[place], () => addFan(scene.header, place, 1)));

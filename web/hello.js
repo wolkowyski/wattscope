@@ -115,7 +115,7 @@ function renderHour(s) {
   box.dataset.kind = s.measured ? "meas" : "est";
   $("hello-now").style.top = `${(Y(watts) / 92 * 100).toFixed(1)}%`;
   const from = Math.round((line.at(-1)[0] - begins) / 60_000);
-  setText($("hello-hour"), tied(L(`${from > 55 ? "En la última hora" : `En los últimos ${from} minutos`}, entre ${s.measured ? "" : "≈ "}${nf0.format(low)} y ${wholeW(high)}`, `In the last ${from > 55 ? "hour" : `${from} minutes`}, between ${s.measured ? "" : "≈ "}${nf0.format(low)} and ${wholeW(high)}`)));
+  setText($("hello-hour"), L(`${from > 55 ? "En la última hora" : `En los últimos ${from} minutos`}, entre ${s.measured ? "" : "≈ "}${nf0.format(low)} y ${wholeW(high)}`, `In the last ${from > 55 ? "hour" : `${from} minutes`}, between ${s.measured ? "" : "≈ "}${nf0.format(low)} and ${wholeW(high)}`));
 }
 
 /** What is said under each stop, with the line of its kind: `[kind, figure, text]`. */

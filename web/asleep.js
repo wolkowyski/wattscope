@@ -47,8 +47,8 @@ function renderLeft() {
   setText($("left-main"), !all.on ? L("Nada", "Nothing") : upper(cost || energy));
   setText($("left-second"), !all.on ? L("ningún rato fue tan largo", "no while was that long") : [cost && energy, while_].filter(Boolean).join(" "));
   const many = leftOn.times.length;
-  setText($("left-say"), tied([L(`Quedó prendida sola ${many === 1 ? "una vez" : `${many} veces`}, ${duration(alone.on * 1000)} en total.`, `It was left on by itself ${many === 1 ? "once" : `${many} times`}, ${duration(alone.on * 1000)} in all.`),
-    all.on ? L(`Si se durmiera a los ${wait} minutos, ${duration(all.on * 1000)} de esas las habría pasado suspendida.`, `If it went to sleep after ${wait} minutes, it would have slept through ${duration(all.on * 1000)} of them.`) : L(`Nunca llegó a los ${wait} minutos.`, `It never got to ${wait} minutes.`)].join(" ")));
+  setText($("left-say"), [L(`Quedó prendida sola ${many === 1 ? "una vez" : `${many} veces`}, ${duration(alone.on * 1000)} en total.`, `It was left on by itself ${many === 1 ? "once" : `${many} times`}, ${duration(alone.on * 1000)} in all.`),
+    all.on ? L(`Si se durmiera a los ${wait} minutos, ${duration(all.on * 1000)} de esas las habría pasado suspendida.`, `If it went to sleep after ${wait} minutes, it would have slept through ${duration(all.on * 1000)} of them.`) : L(`Nunca llegó a los ${wait} minutos.`, `It never got to ${wait} minutes.`)].join(" "));
   if (!rates.price) askPrice($("left-price"));
   else setText($("left-price"), monthly ? "" : L(`Con una semana de historial, esto pasa a ser por mes.`, `With a week of history, this will be for a month.`));
   // What Windows does today: that is what decides whether there is something to do.

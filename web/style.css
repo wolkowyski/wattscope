@@ -37,6 +37,7 @@
   --den-ink-2: #a9b0b2;
 }
 :root {
+  --gold: #b8964a; /* the contacts of a memory or a disk */
   color-scheme: light;
   --font: "Bahnschrift", "DIN Alternate", "Arial Narrow", system-ui, sans-serif;
   /* The small sizes grow with what each one chose; the big ones are big already. */
@@ -168,7 +169,7 @@ nav a:active { background: var(--rule); }
 nav a:focus-visible { outline-offset: -.25rem; }
 nav a[aria-current] { color: var(--ink); }
 /* One mark that slides to the current page. */
-#menu::after { content: ""; position: absolute; left: var(--mark-x, 0); bottom: 0; width: var(--mark-w, 0); height: .375rem; background: var(--ink); transition: left .35s cubic-bezier(.3, .7, .2, 1), width .35s; }
+#menu::after { content: ""; position: absolute; left: 0; bottom: 0; width: 1px; height: .375rem; background: var(--ink); transform-origin: 0 0; transform: translateX(var(--mark-x, 0px)) scaleX(var(--mark-w, 0)); transition: transform .35s cubic-bezier(.3, .7, .2, 1); }
 .status { margin-left: auto; display: flex; align-items: center; gap: var(--s3); font-size: var(--t-sm); color: var(--ink-2); }
 .status p { display: flex; align-items: center; gap: var(--s2); }
 .status p::before { content: ""; flex: none; width: .5625rem; height: .5625rem; border-radius: 50%; background: var(--ink-2); }
@@ -477,7 +478,7 @@ button.primary:disabled { background: var(--ink); color: var(--paper); }
 
 .panel { min-width: 0; padding: var(--s4); display: grid; gap: var(--s4); align-content: start; }
 .panel h3 { margin: 0; font-size: var(--t-md); }
-.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: var(--s3) var(--s5); margin: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--s3) var(--s4); margin: 0; }
 .facts dt { font-size: var(--t-sm); color: var(--plate-ink-2); }
 .facts dd { margin: 0; font-size: var(--t-lg); font-weight: 300; line-height: 1.2; text-wrap: balance; }
 .stage { min-height: 12.5rem; display: grid; gap: var(--s3); align-content: center; }
@@ -508,7 +509,7 @@ button.primary:disabled { background: var(--ink); color: var(--paper); }
 
 .sticks { display: grid; gap: var(--s3); }
 .stick { display: grid; grid-template-columns: minmax(11.25rem, 1.2fr) 1fr; gap: var(--s3); align-items: center; }
-.chips { display: flex; justify-content: space-between; gap: .375rem; padding: .5rem .625rem .875rem; border-radius: 2px; border-bottom: .3125rem solid #b8964a; background: color-mix(in srgb, var(--ram) 45%, var(--window)); }
+.chips { display: flex; justify-content: space-between; gap: .375rem; padding: .5rem .625rem .875rem; border-radius: 2px; border-bottom: .3125rem solid var(--gold); background: color-mix(in srgb, var(--ram) 45%, var(--window)); }
 .chips i { flex: 1; height: 1.625rem; max-width: 1.875rem; border-radius: 1px; background: var(--window); overflow: hidden; }
 .chips b { display: block; height: 100%; background: var(--ram); transform: scaleX(0); transform-origin: left; transition: transform .5s ease-out; }
 .stick p { display: grid; font-size: var(--t-sm); }
@@ -521,7 +522,7 @@ button.primary:disabled { background: var(--ink); color: var(--paper); }
 .drive > :last-child { text-align: right; }
 .drive .art { display: grid; place-items: center; }
 .disk { width: 5.5rem; max-height: 2.75rem; }
-.disk .card { fill: var(--solid); } .disk .chip { fill: var(--window); transition: fill .3s; } .disk .pins { fill: #b8964a; } .disk .arm { stroke: var(--plate-ink-2); stroke-width: 4; }
+.disk .card { fill: var(--solid); } .disk .chip { fill: var(--window); transition: fill .3s; } .disk .pins { fill: var(--gold); } .disk .arm { stroke: var(--plate-ink-2); stroke-width: 4; }
 .working .chip { fill: var(--c); }
 
 .rotors { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s5); }

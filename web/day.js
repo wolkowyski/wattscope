@@ -103,7 +103,6 @@ function drawDay(from, to, current) {
   const poles = flags.filter(([t]) => t >= from && t < to).map(([t, text]) => svg("g", { class: "flag still" }, svg("path", { class: "pole", d: `M${x(t)} ${pad.t}V${H - pad.b}` }), svg("path", { class: "cloth", d: `M${x(t)} ${pad.t}l15 5.5-15 5.5z` }), svg("title", {}, text)));
   const cursor = svg("path", { class: "cursor" }), chosen = svg("rect", { class: "chosen", y: pad.t, height: H - pad.b - pad.t });
   dayPaper.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  const stripes = (id, gap, thick) => svg("pattern", { id, width: gap, height: gap, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, svg("rect", { width: thick, height: gap }));
   dayPaper.replaceChildren(svg("defs", {}, stripes("hatch-day", 5, 2), stripes("blind", 6, 1.5)), grid, ...holes, ...bands, ...heat, chosen, hours24, ...poles, ...peak, cursor);
   dayFrame = { from, to, x, points, pad, W, H, width, cursor, chosen };
   const shown = GROUPS.map((group, k) => [group, k]).filter(([, k]) => points.some((p) => p.parts[k] > 0.05));
@@ -121,7 +120,7 @@ function sayDay(points) {
   const all = Ledger.sum(dayKept.rows, rates), best = highestOf(points), about = aboutOf(all), hottest = [0, 1].map((k) => points.filter((p) => p.tops[k] != null).reduce((a, b) => !a || b.tops[k] > a.tops[k] ? b : a, null));
   const names = [L("el procesador", "the processor"), L("la placa de video", "the video card")], heat = hottest.map((p, k) => p && [names[k], `${celsius(p.tops[k])} (${clock(p.from * 1000)})`]).filter(Boolean).map(([name, most], i) => i ? L(`${name}, a ${most}`, `${name} to ${most}`) : L(`${name} llegó a ${most}`, `${name} got to ${most}`));
   const text = [L(`Promedio de ${about}${nf0.format(all.total / all.on * 3600)} W mientras estuvo prendida. Lo más alto fue a las ${clock(best.from * 1000)}, con ${about}${nf0.format(best.watts)} W.`, `Average of ${about}${nf0.format(all.total / all.on * 3600)} W while it was on. The highest was at ${clock(best.from * 1000)}, with ${about}${nf0.format(best.watts)} W.`), heat.length && `${upper(heat.join(L(" y ", " and ")))}.`].filter(Boolean).join(" ");
-  setText(node, tied(text));
+  setText(node, text);
   dayBox.setAttribute("aria-label", `${L("Potencia y temperatura del día.", "Power and temperature of the day.")} ${text}`);
 }
 
@@ -134,10 +133,10 @@ function pointDay(t) {
   tip.style.display = near ? "block" : "none";
   dayFrame?.cursor.setAttribute("d", near ? `M${dayFrame.x((p.from + p.to) / 2)} ${dayFrame.pad.t}V${dayFrame.H - dayFrame.pad.b}` : "");
   if (!near) return;
-  const { all } = p, about = aboutOf(all), row = (name, value, className = "") => el("div", { className }, el("span", {}, ...[name].flat()), el("span", {}, value)), hour = hourOf(p.from), [first] = programsOn() ? frontBetween(hour, hour + 3600) : [];
+  const { all } = p, about = aboutOf(all), hour = hourOf(p.from), [first] = programsOn() ? frontBetween(hour, hour + 3600) : [];
   tip.replaceChildren(el("div", {}, `${clock(p.from * 1000)} ${L("a", "to")} ${clock(p.to * 1000)}`),
-    ...GROUPS.map((group, k) => p.parts[k] >= 0.05 && row([swatchOf(k, all), group.name], [`${k === 3 ? about : ""}${fmtW(p.parts[k])}`, p.heat[k] != null && k < 2 && celsius(p.heat[k])].filter(Boolean).join(", "))).filter(Boolean).toReversed(),
-    row(all.estimated ? L("En el enchufe", "At the outlet") : L("Medido", "Measured"), `${about}${nf0.format(p.watts)} W`, "total"), ...(first ? [row(L("Más en uso esa hora", "Most in use that hour"), first[0][1] || first[0][0])] : []));
+    ...GROUPS.map((group, k) => p.parts[k] >= 0.05 && tipRow([swatchOf(k, all), group.name], [`${k === 3 ? about : ""}${fmtW(p.parts[k])}`, p.heat[k] != null && k < 2 && celsius(p.heat[k])].filter(Boolean).join(", "))).filter(Boolean).toReversed(),
+    tipRow(all.estimated ? L("En el enchufe", "At the outlet") : L("Medido", "Measured"), `${about}${nf0.format(p.watts)} W`, "total"), ...(first ? [tipRow(L("Más en uso esa hora", "Most in use that hour"), first[0][1] || first[0][0])] : []));
   const at = dayFrame.x((p.from + p.to) / 2) * U, room = dayBox.clientWidth, wide = tip.offsetWidth;
   tip.style.left = `${at + 14 + wide > room ? Math.max(at - 14 - wide, 0) : at + 14}px`;
 }

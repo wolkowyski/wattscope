@@ -48,7 +48,7 @@ function fmtRange([lo, hi], unit = "W") {
   return `${from === to ? to : `${from} ${L("a", "to")} ${to}`} ${unit}`;
 }
 const fmtWh = (wh) => wh < 1000 ? `${nf1.format(wh)} Wh` : `${nf2.format(wh / 1000)} kWh`;
-/** For the sentences with figures: a number never goes on one line and its unit on the next one. */
+/** A number never goes on one line and its unit on the next one. */
 const tied = (text) => text.replace(/(\d) (?=°|%|k?Wh?\b|[hVA]\b|m³|min\b)|([≈$]) (?=\S)/g, "$1$2\u00a0");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -59,8 +59,13 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 function setText(node, text) {
-  if (node.textContent !== text) node.textContent = text;
+  const whole = tied(String(text ?? ""));
+  if (node.textContent !== whole) node.textContent = whole;
 }
+/** A line of what appears over a chart: its name, which can have a mark before, and its figure. */
+const tipRow = (name, value, className = "") => el("div", { className }, el("span", {}, ...[name].flat()), el("span", {}, value));
+/** The diagonal lines that fill what is estimated or was not measured. */
+const stripes = (id, gap, thick) => svg("pattern", { id, width: gap, height: gap, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, svg("rect", { width: thick, height: gap }));
 
 /** A line drawing of the ones at the top of the page. */
 const icon = (name) => svg("svg", { class: "icon", "aria-hidden": "true" }, svg("use", { href: `#i-${name}` }));

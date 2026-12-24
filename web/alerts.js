@@ -24,7 +24,7 @@ function sayOption(set, state, text) {
   const status = set.querySelector(".set-status");
   status.dataset.state = state;
   setText(status, text);
-  if (state === "ok") setTimeout(() => { if (status.textContent === text) setText(status, ""); }, 4000);
+  if (state === "ok") setTimeout(() => { if (status.textContent === tied(text)) setText(status, ""); }, 4000);
 }
 /** What a box that is not ticked, or that is, means: `data-on` and `data-off`, or "on" and nothing. */
 const boxValues = ({ dataset: { on = "on", off = "" } }) => [off, on];
