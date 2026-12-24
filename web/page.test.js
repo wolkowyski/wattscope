@@ -26,7 +26,7 @@ test("each version tells what is new in both languages", () => {
 
 test("no two scripts give the same name to different things", () => {
   const read = (name) => readFileSync(join(__dirname, name), "utf8");
-  const scripts = [...read("../src/http.rs").matchAll(/^ {4}include_str!\("..\/web\/(\w+\.js)"\)/gm)].map(([, name]) => name);
+  const scripts = [...read("../src/page/http.rs").matchAll(/^ {4}include_str!\("..\/..\/web\/(\w+\/\w+\.js)"\)/gm)].map(([, name]) => name);
   assert.ok(scripts.length > 10);
   const names = scripts.flatMap((name) => [...read(name).matchAll(/^(?:async )?(?:function|const|let|class) (\w+)/gm)].map(([, given]) => given));
   assert.deepEqual(names.filter((name, i) => names.indexOf(name) !== i), []);

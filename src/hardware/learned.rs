@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::disk;
-use crate::estimate::Range;
+use crate::hardware::estimate::Range;
 
 pub const FILE: &str = "laptop.txt";
 /// Minutes before saying anything: less would be a single moment.

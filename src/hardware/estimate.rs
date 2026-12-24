@@ -5,7 +5,7 @@ use std::iter::Sum;
 use std::ops::{Add, Mul};
 
 use crate::config::{FanGroup, Label, Monitor, Place};
-use crate::inventory::{Disk, DiskKind, Form, RamModule};
+use crate::hardware::inventory::{Disk, DiskKind, Form, RamModule};
 
 /// Watts, from the least to the most it can reasonably be.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

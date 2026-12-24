@@ -9,74 +9,74 @@ use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use crate::browser;
 use crate::collector::{Hub, Visitor};
-use crate::diagnose;
-use crate::firewall;
-use crate::history::Energy;
-use crate::hwinfo_icon;
+use crate::desktop::browser;
+use crate::desktop::diagnose;
+use crate::desktop::firewall;
+use crate::desktop::hwinfo_icon;
+use crate::hardware::psu;
+use crate::hardware::uptime;
 use crate::json;
-use crate::psu;
-use crate::session::Sessions;
-use crate::trend::DAY;
-use crate::uptime;
+use crate::record::history::Energy;
+use crate::record::session::Sessions;
+use crate::record::trend::DAY;
 
 /// The scripts of the page, each one with its topic. They travel as one: that way they share what they
 /// define, and nothing can happen on the page while only some of them have arrived.
 const APP_JS: &str = concat!(
-    include_str!("../web/pc.js"),
-    include_str!("../web/base.js"),
-    include_str!("../web/pages.js"),
-    include_str!("../web/ledger.js"),
-    include_str!("../web/motion.js"),
-    include_str!("../web/diagram.js"),
-    include_str!("../web/energy.js"),
-    include_str!("../web/sessions.js"),
-    include_str!("../web/history.js"),
-    include_str!("../web/uptime.js"),
-    include_str!("../web/changes.js"),
-    include_str!("../web/beside.js"),
-    include_str!("../web/day.js"),
-    include_str!("../web/asleep.js"),
-    include_str!("../web/house.js"),
-    include_str!("../web/programs.js"),
-    include_str!("../web/chart.js"),
-    include_str!("../web/parts.js"),
-    include_str!("../web/cases.js"),
-    include_str!("../web/scene.js"),
-    include_str!("../web/lessons.js"),
-    include_str!("../web/settings.js"),
-    include_str!("../web/quality.js"),
-    include_str!("../web/find.js"),
-    include_str!("../web/data.js"),
-    include_str!("../web/plate.js"),
-    include_str!("../web/gear.js"),
-    include_str!("../web/whatif.js"),
-    include_str!("../web/alerts.js"),
-    include_str!("../web/finish.js"),
-    include_str!("../web/peers.js"),
-    include_str!("../web/trial.js"),
-    include_str!("../web/card.js"),
-    include_str!("../web/looks.js"),
-    include_str!("../web/guide.js"),
-    include_str!("../web/hello.js"),
-    include_str!("../web/pocket.js"),
-    include_str!("../web/glance.js"),
-    include_str!("../web/away.js"),
-    include_str!("../web/live.js"),
+    include_str!("../../web/drawing/pc.js"),
+    include_str!("../../web/shared/base.js"),
+    include_str!("../../web/shared/pages.js"),
+    include_str!("../../web/history/ledger.js"),
+    include_str!("../../web/shared/motion.js"),
+    include_str!("../../web/now/diagram.js"),
+    include_str!("../../web/now/energy.js"),
+    include_str!("../../web/now/sessions.js"),
+    include_str!("../../web/history/history.js"),
+    include_str!("../../web/history/uptime.js"),
+    include_str!("../../web/history/changes.js"),
+    include_str!("../../web/history/beside.js"),
+    include_str!("../../web/history/day.js"),
+    include_str!("../../web/history/asleep.js"),
+    include_str!("../../web/history/house.js"),
+    include_str!("../../web/history/programs.js"),
+    include_str!("../../web/now/chart.js"),
+    include_str!("../../web/now/parts.js"),
+    include_str!("../../web/drawing/cases.js"),
+    include_str!("../../web/drawing/scene.js"),
+    include_str!("../../web/drawing/lessons.js"),
+    include_str!("../../web/setup/settings.js"),
+    include_str!("../../web/setup/quality.js"),
+    include_str!("../../web/setup/find.js"),
+    include_str!("../../web/setup/data.js"),
+    include_str!("../../web/drawing/plate.js"),
+    include_str!("../../web/setup/gear.js"),
+    include_str!("../../web/setup/whatif.js"),
+    include_str!("../../web/setup/alerts.js"),
+    include_str!("../../web/now/finish.js"),
+    include_str!("../../web/now/peers.js"),
+    include_str!("../../web/setup/trial.js"),
+    include_str!("../../web/setup/card.js"),
+    include_str!("../../web/setup/looks.js"),
+    include_str!("../../web/welcome/guide.js"),
+    include_str!("../../web/welcome/hello.js"),
+    include_str!("../../web/shared/pocket.js"),
+    include_str!("../../web/now/glance.js"),
+    include_str!("../../web/shared/away.js"),
+    include_str!("../../web/shared/live.js"),
 );
 /// Path, type and content of what the page is made of.
 const PAGE: [(&str, &str, &str); 4] = [
-    ("/", HTML, include_str!("../web/index.html")),
-    ("/style.css", CSS, include_str!("../web/style.css")),
-    ("/boot.js", SCRIPT, include_str!("../web/boot.js")),
+    ("/", HTML, include_str!("../../web/index.html")),
+    ("/style.css", CSS, include_str!("../../web/style.css")),
+    ("/boot.js", SCRIPT, include_str!("../../web/boot.js")),
     ("/app.js", SCRIPT, APP_JS),
 ];
 /// What a phone sees until it shows its key.
-const PAIR_HTML: &str = include_str!("../web/pair.html");
-const PAIR_JS: &str = include_str!("../web/pair.js");
+const PAIR_HTML: &str = include_str!("../../web/pair.html");
+const PAIR_JS: &str = include_str!("../../web/pair.js");
 /// For the home screen of a phone.
-const ICON: &[u8] = include_bytes!("../assets/icon.png");
+const ICON: &[u8] = include_bytes!("../../assets/icon.png");
 const MAX_REQUEST: u64 = 16 * 1024;
 /// A backup is a longer one: a year of history with the PC always on takes 8 MB.
 const MAX_BACKUP: u64 = 256 * 1024 * 1024;

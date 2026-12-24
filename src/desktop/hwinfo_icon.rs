@@ -9,8 +9,8 @@ use windows_sys::Win32::System::LibraryLoader::{
     LoadLibraryExW, LoadResource, LockResource, SizeofResource,
 };
 
-use crate::running::path_of;
-use crate::sources::{HWINFO, find_program};
+use crate::hardware::running::path_of;
+use crate::hardware::sources::{HWINFO, find_program};
 use crate::win::wide;
 
 const ICON: u16 = 3;

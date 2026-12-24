@@ -17,8 +17,8 @@ html = change(html, "<title>wattscope</title>", '<title>wattscope</title>\n<meta
 html = change(html, '<script src="/boot.js"></script>', '<script src="demo.js"></script>\n<script src="boot.js"></script>');
 writeFileSync(join(out, "index.html"), html);
 writeFileSync(join(out, "style.css"), `${read("web", "style.css")}\n.demo-say { margin: 0; padding: .375rem 1rem; background: var(--ink); color: var(--paper); font-size: var(--t-sm); text-align: center; }\n.demo-say a { text-decoration-color: currentColor; }\n`);
-// In the order of the program, which joins them in src/http.rs.
-const scripts = [...read("src", "http.rs").matchAll(/^ {4}include_str!\("..\/(web\/\w+\.js)"\)/gm)].map(([, name]) => read(name));
-if (scripts.length < 10) throw new Error("The scripts of the page were not found in src/http.rs");
+// In the order of the program, which joins them in src/page/http.rs.
+const scripts = [...read("src", "page", "http.rs").matchAll(/^ {4}include_str!\("..\/..\/(web\/\w+\/\w+\.js)"\)/gm)].map(([, name]) => read(name));
+if (scripts.length < 10) throw new Error("The scripts of the page were not found in src/page/http.rs");
 writeFileSync(join(out, "app.js"), scripts.join(""));
 for (const [from, to] of [["web/boot.js", "boot.js"], ["demo/demo.js", "demo.js"], ["demo/readings.json", "readings.json"], ["assets/icon.png", "icon.png"], ["assets/psus.txt", "psus.txt"]]) cpSync(join(root, from), join(out, to));

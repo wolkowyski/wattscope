@@ -7,9 +7,9 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use crate::alerts::{Notice, notice};
+use crate::desktop::alerts::{Notice, notice};
+use crate::desktop::github;
 use crate::disk::UNFINISHED;
-use crate::github;
 use crate::json;
 use crate::say;
 

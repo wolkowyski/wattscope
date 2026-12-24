@@ -9,41 +9,41 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::alerts::{self, Alerts, Moment, Notice};
-use crate::backup;
-use crate::browser;
 use crate::config::{self, Config, PlugKind};
-use crate::detail::{Cards, Detail};
-use crate::estimate::{self, Range};
-use crate::fault;
-use crate::finish::Finish;
-use crate::github;
-use crate::history::{self, Energy, History};
-use crate::inventory::{
+use crate::desktop::alerts::{self, Alerts, Moment, Notice};
+use crate::desktop::browser;
+use crate::desktop::fault;
+use crate::desktop::finish::Finish;
+use crate::desktop::github;
+use crate::desktop::update::{self, Newest};
+use crate::hardware::detail::{Cards, Detail};
+use crate::hardware::estimate::{self, Range};
+use crate::hardware::inventory::{
     Adapter, Core, Disk, Form, Smbios, cores, cpu_name, dedicated_gpus, disks, integrated_gpu,
     monitors, smbios,
 };
-use crate::json;
-use crate::lang;
-use crate::learned::Learned;
-use crate::load::Load;
-use crate::marks::Marks;
-use crate::nap::{Card, Nap};
-use crate::peers::{self, Peer};
-use crate::phones::{Phones, SHARED, same_key};
-use crate::plug;
-use crate::programs::{self, Programs};
-use crate::psu::{Psu, Source, TIERS, loss_of_unknown};
-use crate::radeon::{Radeon, RadeonWatts};
-use crate::running::{Program, Running};
-use crate::say;
-use crate::session::Sessions;
-use crate::sources::{
+use crate::hardware::learned::Learned;
+use crate::hardware::load::Load;
+use crate::hardware::nap::{Card, Nap};
+use crate::hardware::plug;
+use crate::hardware::psu::{Psu, Source, TIERS, loss_of_unknown};
+use crate::hardware::radeon::{Radeon, RadeonWatts};
+use crate::hardware::running::{Program, Running};
+use crate::hardware::sources::{
     CpuEnergyMeter, CpuReading, DiskActivity, Hwinfo, HwinfoReading, HwinfoState, Nvml,
 };
-use crate::trend::{Heat, Watts};
-use crate::trial::{Seen, Trials};
-use crate::update::{self, Newest};
+use crate::json;
+use crate::lang;
+use crate::page::peers::{self, Peer};
+use crate::page::phones::{Phones, SHARED, same_key};
+use crate::record::backup;
+use crate::record::history::{self, Energy, History};
+use crate::record::marks::Marks;
+use crate::record::programs::{self, Programs};
+use crate::record::session::Sessions;
+use crate::record::trend::{Heat, Watts};
+use crate::record::trial::{Seen, Trials};
+use crate::say;
 use crate::win::{
     Battery, CounterArray, SCREENS_OFF, Work, can_sleep, clock_skew, country, currency_sign,
     day_name, is_alone, is_untouched, on_battery, sleeps_after, start_of_month, start_of_today,

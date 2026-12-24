@@ -5,13 +5,13 @@ use std::net::Ipv4Addr;
 use std::path::Path;
 use std::time::Duration;
 
-use crate::alerts::Limits;
-use crate::browser;
+use crate::desktop::alerts::Limits;
+use crate::desktop::browser;
 use crate::disk;
-use crate::inventory::Form;
+use crate::hardware::inventory::Form;
+use crate::hardware::psu::Psu;
 use crate::lang::{self, Lang};
-use crate::peers::Peer;
-use crate::psu::Psu;
+use crate::page::peers::Peer;
 use crate::say;
 use crate::win::{random, start_of_day};
 
@@ -748,7 +748,7 @@ impl Config {
     /// Without a file there are no settings, and in a damaged one the rest still count.
     pub fn load(dir: &Path) -> Self {
         let text = std::fs::read_to_string(dir.join(FILE)).ok();
-        let used = text.is_some() || dir.join(crate::history::FILE).exists();
+        let used = text.is_some() || dir.join(crate::record::history::FILE).exists();
         let chose = text.as_ref().is_some_and(|t| t.contains("lang="));
         let greeted = text.as_ref().is_some_and(|t| t.contains("welcome="));
         let mut config = text

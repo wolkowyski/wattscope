@@ -6,11 +6,11 @@ use std::time::{Duration, Instant};
 
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 
-use crate::inventory::{Adapter, Disk, RamModule, Smbios};
+use crate::hardware::inventory::{Adapter, Disk, RamModule, Smbios};
+use crate::hardware::nap::Card;
+use crate::hardware::own;
+use crate::hardware::sources::{HwinfoReading, Nvml};
 use crate::json;
-use crate::nap::Card;
-use crate::own;
-use crate::sources::{HwinfoReading, Nvml};
 use crate::win::CounterArray;
 
 const MB: f64 = 1024.0 * 1024.0;

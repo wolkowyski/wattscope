@@ -9,8 +9,8 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::desktop::tray;
 use crate::say;
-use crate::tray;
 use crate::win::moment_name;
 
 /// How it is started after a failure: the one before still has its port for an instant.

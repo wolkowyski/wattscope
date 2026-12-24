@@ -1,4 +1,4 @@
-// What another part would ask of the supply. Run it with `node --test web/gear.test.js`.
+// What another part would ask of the supply. Run it with `node --test web/setup/gear.test.js`.
 const { test } = require("node:test");
 const assert = require("node:assert");
 const { readFileSync } = require("node:fs");

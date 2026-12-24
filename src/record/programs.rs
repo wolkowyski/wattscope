@@ -12,10 +12,10 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use crate::history::Energy;
+use crate::hardware::running::{Program, Share};
 use crate::json;
-use crate::running::{Program, Share};
-use crate::trend::DAY;
+use crate::record::history::Energy;
+use crate::record::trend::DAY;
 
 pub const FILE: &str = "programs.csv";
 /// Takes the place of the program for what is not of any of them: what the PC uses at rest, and
@@ -408,7 +408,7 @@ impl Programs {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::estimate::Range;
+    use crate::hardware::estimate::Range;
 
     const START: u64 = 1_800_000_000; // exact start of an hour
 

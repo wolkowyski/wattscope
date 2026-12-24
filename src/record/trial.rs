@@ -5,10 +5,10 @@
 use std::path::{Path, PathBuf};
 
 use crate::disk;
-use crate::estimate::Range;
+use crate::hardware::estimate::Range;
 use crate::json;
+use crate::record::trend::Heat;
 use crate::say;
-use crate::trend::Heat;
 
 /// One line per test: when it began and what it gave, separated by a tab.
 pub const FILE: &str = "trials.txt";

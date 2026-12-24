@@ -5,13 +5,13 @@ use std::path::Path;
 
 use crate::config::{self, Config};
 use crate::disk;
-use crate::history::{self, History};
-use crate::learned;
-use crate::marks;
-use crate::programs::{self, Programs};
+use crate::hardware::learned;
+use crate::record::history::{self, History};
+use crate::record::marks;
+use crate::record::programs::{self, Programs};
+use crate::record::session;
+use crate::record::trial;
 use crate::say;
-use crate::session;
-use crate::trial;
 
 const TITLE: &str = "wattscope backup 1";
 /// Before each file goes its name, on a line that none of them could have.

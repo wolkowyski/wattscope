@@ -1,4 +1,4 @@
-// The sums of the history and their cost. Run it with `node --test web/ledger.test.js`.
+// The sums of the history and their cost. Run it with `node --test web/history/ledger.test.js`.
 const { test } = require("node:test");
 const assert = require("node:assert");
 const { readFileSync } = require("node:fs");

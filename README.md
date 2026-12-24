@@ -247,7 +247,7 @@ cargo test
 ```
 
 ```powershell
-node --test web/ledger.test.js web/pc.test.js web/page.test.js
+node --test "web/*/*.test.js" web/page.test.js
 ```
 
 ```powershell

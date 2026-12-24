@@ -9,46 +9,15 @@
 
 #![windows_subsystem = "windows"]
 
-mod alerts;
-mod backup;
-mod badge;
-mod browser;
 mod collector;
 mod config;
-mod detail;
-mod diagnose;
+mod desktop;
 mod disk;
-mod estimate;
-mod fault;
-mod finish;
-mod firewall;
-mod github;
-mod history;
-mod http;
-mod hwinfo_icon;
-mod inventory;
+mod hardware;
 mod json;
 mod lang;
-mod learned;
-mod load;
-mod marks;
-mod nap;
-mod own;
-mod peaks;
-mod peers;
-mod phones;
-mod plug;
-mod programs;
-mod psu;
-mod radeon;
-mod running;
-mod session;
-mod sources;
-mod tray;
-mod trend;
-mod trial;
-mod update;
-mod uptime;
+mod page;
+mod record;
 mod win;
 
 use std::net::{SocketAddr, TcpListener};
@@ -58,7 +27,10 @@ use std::time::Duration;
 use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 
 use crate::config::Config;
-use crate::update::is_older;
+use crate::desktop::update::is_older;
+use crate::desktop::{browser, diagnose, fault, firewall, tray, update};
+use crate::hardware::plug;
+use crate::page::http;
 
 /// The first one is the usual address; the rest are for when another program took it.
 const PORTS: std::ops::Range<u16> = 8787..8797;

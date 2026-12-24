@@ -22,7 +22,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumChildWindows, GetForegroundWindow, GetWindowThreadProcessId,
 };
 
-use crate::inventory::Adapter;
+use crate::hardware::inventory::Adapter;
 use crate::win::{CounterArray, from_wide, wide};
 
 /// What Windows itself runs goes together: its desktop, its services and its drivers.

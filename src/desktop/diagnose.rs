@@ -6,14 +6,14 @@ use std::time::Duration;
 
 use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 
-use crate::estimate::usual_tdp;
-use crate::fault;
-use crate::inventory::{
+use crate::desktop::fault;
+use crate::hardware::estimate::usual_tdp;
+use crate::hardware::inventory::{
     Adapter, adapters, cores, cpu_name, dedicated_gpus, disks, has_own_screen, monitors,
     reserved_memory, smbios,
 };
-use crate::radeon::Radeon;
-use crate::sources::{CpuEnergyMeter, DiskActivity, Hwinfo, Nvml};
+use crate::hardware::radeon::Radeon;
+use crate::hardware::sources::{CpuEnergyMeter, DiskActivity, Hwinfo, Nvml};
 use crate::win::{Battery, registry_string};
 
 const WINDOWS_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";

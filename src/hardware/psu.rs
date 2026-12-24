@@ -2,12 +2,12 @@
 //! official 80 PLUS list, a manufacturer datasheet, or what 80 % of the supplies with the same
 //! certification do. Every result is a range, because no source is exact.
 
-use crate::estimate::Range;
+use crate::hardware::estimate::Range;
 use crate::say;
 
 /// One `#brand` line, then `model|watts|rating and source|efficiency` lines. The efficiency is in
 /// tenths of a percent at each of `LOADS`, blank if it was not tested. Made by scripts/psu_list.py.
-pub const LIST: &str = include_str!("../assets/psus.txt");
+pub const LIST: &str = include_str!("../../assets/psus.txt");
 
 /// Fractions of the rated power where the supplies are measured.
 const LOADS: [f64; 6] = [0.02, 0.05, 0.1, 0.2, 0.5, 1.0];

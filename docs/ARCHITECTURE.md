@@ -74,17 +74,17 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `win` | Ayudas comunes para llamar a Windows, y la batería |
 | `web/index.html`, `web/style.css` | El contenido de la página y su aspecto, incluidos en el ejecutable |
 | `web/boot.js` | Tema, tinta, tamaño de letra e idioma, antes de que se dibuje nada |
-| `web/base.js`, `web/live.js`, `web/away.js` | Lo que usan todos los demás, la conexión con el recolector y lo que se ve cuando se corta |
-| `web/pages.js` | Qué página se ve, según lo que sigue al `#` |
-| `web/diagram.js`, `web/energy.js`, `web/parts.js`, `web/scene.js`, `web/lessons.js`, `web/chart.js` | La página Ahora: el diagrama, el medidor con los precios, los datos de cada parte, el dibujo en 3D, cada parte sola con algo para probar y su física, y el gráfico |
-| `web/history.js`, `web/changes.js`, `web/beside.js`, `web/uptime.js`, `web/day.js`, `web/asleep.js`, `web/house.js`, `web/programs.js`, `web/sessions.js` | La página Historial: los períodos, los hábitos y las equivalencias; qué cambió contra el período anterior; las marcas y las comparaciones; cuándo estuvo prendida; un día cada 5 minutos; cuánto se ahorraría si se durmiera sola; la boleta; los programas; y las sesiones |
-| `web/finish.js`, `web/peers.js` | En Ahora: el aviso de que terminó, con el botón para suspender desde el celular; y las otras PC |
-| `web/settings.js`, `web/quality.js`, `web/find.js`, `web/data.js`, `web/alerts.js`, `web/trial.js`, `web/plate.js`, `web/whatif.js`, `web/looks.js` | La página Tu PC: la configuración y el celular; qué tan bueno es cada dato y lo que usa wattscope; el buscador; los datos guardados; los avisos; la prueba guiada; la ficha con su dibujo; «¿Y si le pongo esto?»; y la apariencia |
-| `web/glance.js`, `web/card.js` | El tablero de la mini ventana, la pantalla completa, OBS y el celular; y la tarjeta de la PC |
-| `web/hello.js`, `web/guide.js`, `web/pocket.js` | La bienvenida; la guía de los primeros ajustes, con la versión nueva y su botón; y lo que cambia en un celular |
-| `web/ledger.js`, `web/gear.js` | Las cuentas del historial: qué suma cada período y cuánto costó; y los watts que declaran otras partes, con lo que le pedirían a la fuente. No tocan la página, así que tienen sus propias pruebas |
-| `web/motion.js` | El reloj de las animaciones y el relieve del fondo |
-| `web/pc.js`, `web/cases.js` | La PC en 3D: dónde va cada pieza y cómo se dibuja; y los modelos de gabinete que reconoce, con lo que miden |
+| `web/shared/base.js`, `web/shared/live.js`, `web/shared/away.js` | Lo que usan todos los demás, la conexión con el recolector y lo que se ve cuando se corta |
+| `web/shared/pages.js` | Qué página se ve, según lo que sigue al `#` |
+| `web/now/diagram.js`, `web/now/energy.js`, `web/now/parts.js`, `web/drawing/scene.js`, `web/drawing/lessons.js`, `web/now/chart.js` | La página Ahora: el diagrama, el medidor con los precios, los datos de cada parte, el dibujo en 3D, cada parte sola con algo para probar y su física, y el gráfico |
+| `web/history/history.js`, `web/history/changes.js`, `web/history/beside.js`, `web/history/uptime.js`, `web/history/day.js`, `web/history/asleep.js`, `web/history/house.js`, `web/history/programs.js`, `web/now/sessions.js` | La página Historial: los períodos, los hábitos y las equivalencias; qué cambió contra el período anterior; las marcas y las comparaciones; cuándo estuvo prendida; un día cada 5 minutos; cuánto se ahorraría si se durmiera sola; la boleta; los programas; y las sesiones |
+| `web/now/finish.js`, `web/now/peers.js` | En Ahora: el aviso de que terminó, con el botón para suspender desde el celular; y las otras PC |
+| `web/setup/settings.js`, `web/setup/quality.js`, `web/setup/find.js`, `web/setup/data.js`, `web/setup/alerts.js`, `web/setup/trial.js`, `web/drawing/plate.js`, `web/setup/whatif.js`, `web/setup/looks.js` | La página Tu PC: la configuración y el celular; qué tan bueno es cada dato y lo que usa wattscope; el buscador; los datos guardados; los avisos; la prueba guiada; la ficha con su dibujo; «¿Y si le pongo esto?»; y la apariencia |
+| `web/now/glance.js`, `web/setup/card.js` | El tablero de la mini ventana, la pantalla completa, OBS y el celular; y la tarjeta de la PC |
+| `web/welcome/hello.js`, `web/welcome/guide.js`, `web/shared/pocket.js` | La bienvenida; la guía de los primeros ajustes, con la versión nueva y su botón; y lo que cambia en un celular |
+| `web/history/ledger.js`, `web/setup/gear.js` | Las cuentas del historial: qué suma cada período y cuánto costó; y los watts que declaran otras partes, con lo que le pedirían a la fuente. No tocan la página, así que tienen sus propias pruebas |
+| `web/shared/motion.js` | El reloj de las animaciones y el relieve del fondo |
+| `web/drawing/pc.js`, `web/drawing/cases.js` | La PC en 3D: dónde va cada pieza y cómo se dibuja; y los modelos de gabinete que reconoce, con lo que miden |
 | `web/pair.html`, `web/pair.js` | Lo que ve un celular hasta que muestra su clave |
 | `demo/` | La página sin wattscope detrás, para publicarla: unos minutos grabados y un historial de ejemplo |
 | `scripts/browser.js`, `scripts/pictures.js` | La demo en un navegador sin ventana, para las pruebas; y las capturas del README |
@@ -149,7 +149,7 @@ El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y
 
 **La PC sin usar** es la que lleva más de 10 minutos sin que se toque el teclado ni el mouse, y sin que ningún programa le pida a Windows que no se duerma (un video, una llamada, un juego o una descarga lo hacen). Las dos cosas las informa Windows sin permisos. Un juego que se maneja solo con joystick y no le pide a Windows que siga despierto contaría mal.
 
-**Las cuentas las hace la página.** Pide las horas una sola vez y con cada lectura recibe la que está en curso, así que pasar de un mes a otro no le pregunta nada al recolector. Todo sale de `web/ledger.js`:
+**Las cuentas las hace la página.** Pide las horas una sola vez y con cada lectura recibe la que está en curso, así que pasar de un mes a otro no le pregunta nada al recolector. Todo sale de `web/history/ledger.js`:
 
 - **Cómo se reparte una hora:** CPU, GPU y RAM son lo medido. El resto con la fuente va en el medio de su rango, y la barra marca los dos extremos. Lo que guardaron las primeras versiones no distinguía las partes, y se muestra así: sin separar.
 - **Comparar** con el período anterior usa solo horas completas, hasta el mismo momento, y no compara nada si el historial no cubre ese período entero.
@@ -233,9 +233,9 @@ La PC en 3D solo se mueve si está a la vista y la ventana tiene el foco; si no,
 
 ### 4.6 La PC en 3D
 
-Es WebGL 2 sin bibliotecas, en `web/pc.js`. Tiene dos partes separadas a propósito:
+Es WebGL 2 sin bibliotecas, en `web/drawing/pc.js`. Tiene dos partes separadas a propósito:
 
-- **`layout`** decide qué piezas hay y dónde va cada una, en milímetros y sin dibujar nada. Como es pura geometría, `web/pc.test.js` arma cientos de PCs (los cuatro tipos de gabinete en el tamaño más chico, el habitual y el más grande, y cada modelo conocido con sus medidas; tres tamaños de placa; aire o líquida con el radiador en cada pared; una placa de video de 2, 3 o 4 ranuras acostada o parada, o dos; con y sin ventiladores) y comprueba que ninguna pieza atraviese a otra. En el primer boceto la placa de video chocaba con los ventiladores, y a ojo no se encuentran todos los casos.
+- **`layout`** decide qué piezas hay y dónde va cada una, en milímetros y sin dibujar nada. Como es pura geometría, `web/drawing/pc.test.js` arma cientos de PCs (los cuatro tipos de gabinete en el tamaño más chico, el habitual y el más grande, y cada modelo conocido con sus medidas; tres tamaños de placa; aire o líquida con el radiador en cada pared; una placa de video de 2, 3 o 4 ranuras acostada o parada, o dos; con y sin ventiladores) y comprueba que ninguna pieza atraviese a otra. En el primer boceto la placa de video chocaba con los ventiladores, y a ojo no se encuentran todos los casos.
 - **`start`** la dibuja, de dos maneras. La vista **Real** imita una foto de estudio; las de consumo, temperatura y uso siguen siendo un plano pintado con el dato. Las piezas son cajas biseladas, planchas, discos y mangueras hechos por código; no se descarga ningún modelo.
 
 La luz de la vista Real sale de cuatro cosas, todas propias:
@@ -349,7 +349,7 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 ## 6. Cómo se prueba
 
 - **`cargo test`:** las cuentas, los archivos y lo que entiende cada módulo, sin tocar Windows.
-- **`web/ledger.test.js`, `web/gear.test.js`, `web/pc.test.js`, `web/page.test.js`:** las cuentas del historial, lo que otras partes le pedirían a la fuente, la geometría del dibujo y que todo esté en los dos idiomas.
+- **`web/history/ledger.test.js`, `web/setup/gear.test.js`, `web/drawing/pc.test.js`, `web/page.test.js`:** las cuentas del historial, lo que otras partes le pedirían a la fuente, la geometría del dibujo y que todo esté en los dos idiomas.
 - **`web/browser.test.js`:** abre la demo en un navegador y mira lo que vería una persona. Cada página en los dos idiomas sin errores ni datos rotos (`undefined`, `NaN`), de 340 a 2400 píxeles sin nada que sobresalga, el contraste AA de todos los textos con las cuatro tintas de día y de noche, lo que un celular no debe ver y que nada sea muy chico para el dedo, cuatro PCs distintas a la de la demo (sin sensores, una notebook a batería, una mini y una con dos placas de video), el dibujo en 3D con cada pintura y con una notebook, y los caminos que más se usan: anotar una marca, buscar un ajuste, armar la PC, abrir cada parte y mover lo que tiene para probar, y contestar la bienvenida.
 
 GitHub Actions corre todo en cada cambio, y además compila.

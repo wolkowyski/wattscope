@@ -18,9 +18,9 @@ use std::ops::AddAssign;
 use std::path::{Path, PathBuf};
 
 use crate::config::Tariff;
-use crate::estimate::Range;
+use crate::hardware::estimate::Range;
 use crate::json;
-use crate::trend::{DAY, Heat, Slice, Trend, Watts};
+use crate::record::trend::{DAY, Heat, Slice, Trend, Watts};
 use crate::win::local_hour;
 
 pub const FILE: &str = "history.csv";

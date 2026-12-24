@@ -30,10 +30,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use windows_sys::core::GUID;
 
-use crate::badge;
 use crate::collector::{Hub, Summary};
-use crate::estimate::Range;
-use crate::fault;
+use crate::desktop::badge;
+use crate::desktop::fault;
+use crate::hardware::estimate::Range;
 use crate::lang::number;
 use crate::say;
 use crate::win::{SCREENS_OFF, currency_sign, registry_number, registry_string, wide};

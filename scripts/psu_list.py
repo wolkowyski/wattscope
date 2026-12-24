@@ -3,7 +3,7 @@
 1. https://www.clearesult.com/80plus/certified-psus/all-certified-psus > Export Data > ALL
 2. py scripts/psu_list.py <All_certified_psus.xlsx>
 
-Only the standard library is needed. The printed table is the one in src/psu.rs.
+Only the standard library is needed. The printed table is the one in src/hardware/psu.rs.
 """
 
 import re

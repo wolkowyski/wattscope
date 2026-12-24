@@ -4,8 +4,8 @@
 
 use std::net::SocketAddrV4;
 
+use crate::hardware::plug;
 use crate::json;
-use crate::plug;
 use crate::say;
 
 #[derive(Clone, Debug, PartialEq)]

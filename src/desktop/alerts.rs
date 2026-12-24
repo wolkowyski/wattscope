@@ -4,11 +4,11 @@
 use std::net::IpAddr;
 use std::time::Duration;
 
-use crate::estimate::Range;
-use crate::finish::Done;
+use crate::desktop::finish::Done;
+use crate::hardware::estimate::Range;
 use crate::json;
 use crate::lang::{self, Lang, number_in};
-use crate::trend::Heat;
+use crate::record::trend::Heat;
 
 /// How long a part has to be hot: a peak of a second is normal in any processor.
 const HOT_FOR: u64 = 20;

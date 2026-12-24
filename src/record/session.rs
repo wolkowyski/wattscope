@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::disk;
-use crate::history::Energy;
+use crate::hardware::running::Program;
 use crate::json;
-use crate::peaks::Peaks;
-use crate::running::Program;
+use crate::record::history::Energy;
+use crate::record::peaks::Peaks;
 
 /// The one that is running, to go on with it if the program is closed meanwhile.
 const RUNNING: &str = "session.txt";
@@ -286,7 +286,7 @@ fn one_line(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::estimate::Range;
+    use crate::hardware::estimate::Range;
 
     fn energy(measured: f64) -> Energy {
         Energy::of(3600.0, measured, Some(Range::exact(measured)), &[None; 4])

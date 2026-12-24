@@ -1,5 +1,5 @@
 // No part of the drawing may go through another one, whatever PC the user builds.
-// Run it with `node --test web/pc.test.js`: it needs nothing installed.
+// Run it with `node --test web/drawing/pc.test.js`: it needs nothing installed.
 const { test } = require("node:test");
 const assert = require("node:assert");
 const { readFileSync } = require("node:fs");

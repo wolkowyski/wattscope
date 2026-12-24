@@ -170,7 +170,7 @@ Ningún programa ve cuánto mide una placa. Solo se sabe cuando la vende la prop
 
 ## Consumo de otras partes
 
-Los usa «¿Y si le pongo esto?», y están en `web/gear.js`. Se leyeron en las páginas de los fabricantes el 24-12-2026; lo que no se encontró no está.
+Los usa «¿Y si le pongo esto?», y están en `web/setup/gear.js`. Se leyeron en las páginas de los fabricantes el 24-12-2026; lo que no se encontró no está.
 
 | Qué | Dato | De dónde sale |
 |---|---|---|
