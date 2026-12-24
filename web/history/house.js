@@ -5,7 +5,7 @@ const houseFields = ["from", "to", "kwh", "total"].map((name) => $(`house-${name
 let houseDrawn = "";
 const billOf = () => {
   const [from, to, kwh, total] = (meta.config.bill || "").split("|");
-  return from ? { from, to, kwh: Number(kwh), total: Number(total) || 0 } : null;
+  return from && Number(kwh) > 0 ? { from, to, kwh: Number(kwh), total: Number(total) || 0 } : null;
 };
 function takeHouse() {
   if (!$("house-form").contains(document.activeElement)) {
