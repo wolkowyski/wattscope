@@ -4,12 +4,12 @@ use std::ffi::c_void;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, SYSTEMTIME};
+use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, LocalFree, SYSTEMTIME};
 use windows_sys::Win32::Globalization::{
     GetLocaleInfoEx, GetUserDefaultGeoName, LOCALE_SCURRENCY, LOCALE_SINTLSYMBOL,
 };
 use windows_sys::Win32::Security::Cryptography::{
-    BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
+    BCRYPT_SHA256_ALG_HANDLE, BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom, BCryptHash,
 };
 use windows_sys::Win32::Security::{
     AdjustTokenPrivileges, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES,
@@ -21,7 +21,8 @@ use windows_sys::Win32::System::Performance::{
     PdhOpenQueryW,
 };
 use windows_sys::Win32::System::Power::{
-    CallNtPowerInformation, GetSystemPowerStatus, SYSTEM_BATTERY_STATE, SYSTEM_POWER_STATUS,
+    CallNtPowerInformation, GetPwrCapabilities, GetSystemPowerStatus, PowerGetActiveScheme,
+    PowerReadACValueIndex, SYSTEM_BATTERY_STATE, SYSTEM_POWER_CAPABILITIES, SYSTEM_POWER_STATUS,
     SetSuspendState, SystemBatteryState, SystemExecutionState,
 };
 use windows_sys::Win32::System::Registry::{
@@ -35,6 +36,7 @@ use windows_sys::Win32::System::Time::{
     SystemTimeToTzSpecificLocalTime, TIME_ZONE_INFORMATION, TzSpecificLocalTimeToSystemTime,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+use windows_sys::core::GUID;
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -65,6 +67,24 @@ pub fn random<const N: usize>() -> [u8; N] {
     };
     assert_eq!(status, 0, "Windows gave no random bytes");
     bytes
+}
+
+/// In hexadecimal.
+pub fn sha256(bytes: &[u8]) -> String {
+    let mut print = [0u8; 32];
+    let status = unsafe {
+        BCryptHash(
+            BCRYPT_SHA256_ALG_HANDLE,
+            std::ptr::null(),
+            0,
+            bytes.as_ptr(),
+            bytes.len() as u32,
+            print.as_mut_ptr(),
+            print.len() as u32,
+        )
+    };
+    assert_eq!(status, 0, "Windows could not work out a SHA-256");
+    print.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// How far the clocks of this time zone are from a whole hour of Greenwich, in seconds: 0 almost
@@ -261,6 +281,31 @@ pub fn is_untouched(after: Duration) -> bool {
     }
     let idle = unsafe { GetTickCount() }.wrapping_sub(last.dwTime);
     u128::from(idle) >= after.as_millis()
+}
+
+/// Whether this PC knows how to sleep, in any of the ways that Windows calls so.
+pub fn can_sleep() -> bool {
+    let mut able: SYSTEM_POWER_CAPABILITIES = unsafe { std::mem::zeroed() };
+    let known = unsafe { GetPwrCapabilities(&mut able) } != 0;
+    known && [able.SystemS1, able.SystemS2, able.SystemS3, able.AoAc].contains(&1)
+}
+
+/// After how many seconds without using it Windows puts the PC to sleep while it is plugged in: 0
+/// is never.
+pub fn sleeps_after() -> Option<u32> {
+    /// `GUID_SLEEP_SUBGROUP` and `GUID_STANDBY_TIMEOUT`.
+    const SLEEP: GUID = GUID::from_u128(0x238c9fa8_0aad_41ed_83f4_97be242c8f20);
+    const AFTER: GUID = GUID::from_u128(0x29f6c1db_86da_48c5_9fdb_f2b67b1f44da);
+    let (mut plan, mut seconds) = (std::ptr::null_mut(), 0);
+    unsafe {
+        if PowerGetActiveScheme(std::ptr::null_mut(), &mut plan) != 0 {
+            return None;
+        }
+        let none = std::ptr::null_mut();
+        let rc = PowerReadACValueIndex(none, plan, &SLEEP, &AFTER, &mut seconds);
+        LocalFree(plan.cast());
+        (rc == 0).then_some(seconds)
+    }
 }
 
 /// Whether it runs on a battery right now.
@@ -509,6 +554,12 @@ unsafe fn from_pwstr(p: *const u16) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_print_of_some_bytes_is_the_one_of_the_standard() {
+        let print = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert_eq!(sha256(b"abc"), print); // the example of FIPS 180
+    }
 
     #[test]
     fn a_battery_only_counts_while_it_gives() {

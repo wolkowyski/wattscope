@@ -25,7 +25,7 @@ It needs 64-bit Windows 11. It does not ask for administrator rights or install 
 
 ![The welcome: what the PC uses at that moment, beside the drawing that comes apart later](docs/img/en/welcome.webp)
 
-To update, just open the new file: it closes the old one and carries on with your settings and your history.
+To update, press **Update** when wattscope says that there is a new version, or look for it in **Your PC** → *Warnings*. Opening the new file works too: it closes the old one and carries on with your settings and your history.
 
 ## What it shows
 
@@ -62,6 +62,14 @@ In **Measuring**, each figure tells what measures it or how it is estimated, its
 The live chart goes from the last 5 minutes to the last 24 hours, with the temperatures below, and dragging over it tells what that while used. The sensors are read every 1 to 10 seconds, as you choose. The page and the icon are in Spanish and in English, and the cost is worked out in the currency you choose.
 
 The history keeps what is measured apart from what is estimated at the outlet, and shows the cost of both. It also tells which part of the PC used it, at what hours you use it most, how long it was on with nobody using it, how the month will end and what all of that is equal to. If the price of electricity changes, what came before keeps the one it had. Any period can be printed or downloaded for Excel.
+
+**The day up close** shows how any day of the history went, every 5 minutes: the watts of each part, the temperatures and the whiles when the PC was off or nobody was measuring.
+
+![A day up close, with sample data: the watts of each part, the temperatures below and the hours when it was off](docs/img/en/day.webp)
+
+**If it slept by itself** tells how much you would save in a month if Windows put the PC to sleep when you leave it on without using it, from the times when it really happened. And **Your PC in the bill** shows which share of the last one is the PC: just copy its days and its kWh.
+
+![How much would be saved if the PC went to sleep by itself, with sample data](docs/img/en/asleep.webp)
 
 **What changed** compares each period with the one before: whether it was on for longer or it worked harder, and which part explains it. **When you use it** shows each day as a strip, with the times it slept and the power cuts, and beside it the hours of a usual week that use the most. The strips come from the log of Windows, so they include weeks before wattscope was installed.
 
@@ -194,7 +202,7 @@ The ones of PowerShell have been tried; the ones of Rainmeter and Home Assistant
 
 ## Privacy
 
-- No accounts and no telemetry. The only thing that goes out to the internet is the notice of new versions, and only if you turn it on: once a day it asks GitHub which one is the latest, without sending anything about your PC. It neither downloads nor installs anything.
+- No accounts and no telemetry. The only thing that goes out to the internet is the notice of new versions, and only if you turn it on: once a day it asks GitHub which one is the latest, without sending anything about your PC. The new version is only downloaded if you press **Update**, and only installed if it is identical to the one that was published.
 - The page can only be opened from the same PC, unless you turn on the access from a phone. Then each device has its key, and you can take it back at any time. Another program on your own PC could read those keys, which are in `phones.txt`: they do not go in the backups.
 - The names of the programs are only kept if you turn it on, and phones do not see them, except for the one of a session that began by itself.
 - The settings, the history, the sessions, the programs and the tests are text files in `%LOCALAPPDATA%\wattscope`. In **Your PC**, *Your data* backs them up, restores them or deletes them. The variable `WATTSCOPE_DATA` lets it use another folder.
@@ -246,15 +254,15 @@ The list of supplies comes from the [official export of 80 PLUS](https://www.cle
 
 `node demo/build.mjs target/demo` puts together the same page with some minutes recorded on the PC where it is made and a sample history, with nothing behind it: any file server shows it. The *Demo* workflow publishes it on GitHub Pages.
 
-`packaging/winget.ps1 -Version 0.14.1` writes and validates the winget manifests of a version that is already published.
+`packaging/winget.ps1 -Version 0.15.0` writes and validates the winget manifests of a version that is already published.
 
-When a `v*` tag is pushed, GitHub builds the program, checks that it starts and publishes the version with what `CHANGELOG.md` says about it.
+When a `v*` tag is pushed, GitHub builds the program, checks that it starts and publishes the version with what `CHANGELOG.md` and `CHANGELOG.en.md` say about it, along with the SHA-256 that wattscope looks at when it updates itself.
 
 ### Who decides and what gets signed
 
 The program is not signed yet. GitHub Actions builds it from the code of each tag, and the notes of each version have its SHA-256. [wolkowyski](https://github.com/wolkowyski), who maintains the project, reviews the changes and approves each version.
 
-- [CHANGELOG.md](CHANGELOG.md): what is new in each version.
+- [CHANGELOG.en.md](CHANGELOG.en.md): what is new in each version.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it is made and why.
 - [docs/RESEARCH.md](docs/RESEARCH.md): sources that were evaluated, measurements and what is still to be validated.
 

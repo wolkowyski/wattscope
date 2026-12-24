@@ -117,6 +117,7 @@ function connect() {
     meta = fresh;
     setText($("version"), meta.version);
     takeRates();
+    takeHouse();
     if (first) greet();
     renderForm();
     renderOptions();

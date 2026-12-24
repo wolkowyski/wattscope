@@ -193,6 +193,76 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
     await tab.close();
   });
 
+  test("a day is seen up close, and any while of it says what it used", async () => {
+    const tab = await open();
+    await tab.go("historial");
+    await tab.run(() => look("day", new Date(Date.now() - 3 * 864e5)));
+    await tab.until(() => dayFrame && /^Promedio de ≈\s\d+\sW mientras estuvo prendida\. Lo más alto fue a las \d\d:\d\d, con/.test($("day-say").textContent));
+    // The same day adds up to the same in both charts, and what is missing says why.
+    assert.ok(await tab.run(() => { const bars = drawn.bars.reduce((sum, bar) => sum + bar.all.total, 0), day = dayFrame.points.reduce((sum, p) => sum + p.all.total, 0); return Math.abs(day / bars - 1) < 0.1; }));
+    await tab.until(() => [...document.querySelectorAll(".hole text")].some((node) => node.textContent === "Apagada" && node.checkVisibility()));
+    await tab.run(() => { dayBox.focus(); for (const shiftKey of [false, true, true]) dayBox.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey })); });
+    assert.match(await tab.run(() => $("day-part-when").textContent), /^De \d\d:\d\d a \d\d:\d\d, 15 min$/);
+    assert.equal(await tab.run(() => $("day-tip").style.display), "block");
+    // Another day does not keep what was chosen on this one, and a month has no such chart.
+    await tab.run(() => $("later").click());
+    await tab.until(() => dayFrame && dayKept.state === "ready" && dayFrame.from === sightMarks()[0]);
+    assert.deepEqual(await tab.run(() => [$("day-part").hidden, $("day-tip").style.display]), [true, "none"]);
+    await tab.run(() => look("month", null));
+    assert.equal(await tab.run(() => $("day").hidden), true);
+    assert.deepEqual(tab.wrong, []);
+    await tab.close();
+  });
+
+  test("the longer it waits before going to sleep, the less it saves", async () => {
+    const tab = await open();
+    await tab.go("left");
+    await tab.until(() => !$("left-box").hidden && $("left-main").textContent);
+    const saved = await tab.run(() => LEFT_WAITS.map((wait) => { $("left-wait").querySelector(`[value="${wait}"]`).click(); return Number($("left-main").textContent.match(/\$\s?([\d.]+)/)?.[1].replace(".", "") ?? 0); }));
+    assert.ok(saved[0] > 0 && saved.every((cost, i) => !i || cost < saved[i - 1]), String(saved));
+    assert.deepEqual(tab.wrong, []);
+    await tab.close();
+  });
+
+  test("a bill tells the share of the PC and what each kWh cost", async () => {
+    const tab = await open(), fill = (values) => tab.run((all) => { all.forEach((value, i) => { houseFields[i].value = value; }); $("house-form").dispatchEvent(new Event("change")); }, values);
+    await tab.go("house");
+    await tab.until(() => !$("house-box").hidden);
+    const days = await tab.run(() => [40, 11].map((ago) => Ledger.dayOf(new Date(dayStart(ago) * 1000))));
+    await fill([...days, "300", "60000"]);
+    await tab.until(() => /de 300, .* de \$\s?60\.000\.$/.test($("house-second").textContent));
+    assert.match(await tab.run(() => $("house-price").textContent), /\$\s?200,00, y wattscope usa \$\s?150,00/);
+    await tab.run(() => $("house-use").click());
+    assert.deepEqual(await tab.run(() => [rates.price, $("house-use").hidden]), [200, true]);
+    await fill([...days, "20", ""]);
+    await tab.until(() => /^No cierra/.test($("house-none").textContent) && $("house-box").hidden);
+    await fill(["", "", "", ""]);
+    await tab.until(() => /^Con la boleta a mano/.test($("house-none").textContent));
+    assert.deepEqual(tab.wrong, []);
+    await tab.close();
+  });
+
+  test("a new version is put with a button, and what goes wrong is told", async () => {
+    const tab = await open(), newer = () => { const usual = events.tell; events.tell = (name, text) => usual.call(events, name, name === "meta" ? JSON.stringify({ ...JSON.parse(text), version: "0.15.0", update: { checked: 1, version: "0.16.0", newer: true, error: null } }) : text); meta.version = "0.15.0"; events.tell("meta", JSON.stringify(meta)); };
+    await tab.go("ahora");
+    await tab.run(newer);
+    assert.match(await tab.run(() => $("update-alert").innerText), /Salió wattscope 0\.16\.0 y tenés la 0\.15\.0/);
+    await tab.run(() => { const usual = fetch; let answer; window.answerUpdate = (one) => answer(one); globalThis.fetch = (path, ...rest) => path === "/update/install" ? new Promise((resolve, reject) => { answer = (one) => one ? resolve(one) : reject(new TypeError()); }) : usual(path, ...rest); document.querySelector("#update-alert [data-renew]").click(); });
+    assert.deepEqual(await tab.run(() => [/^Descargando la 0\.16\.0/.test($("update-text").textContent), document.querySelector("#update-alert [data-renew]").disabled]), [true, true]);
+    await tab.run(() => answerUpdate(new Response("Lo que se descargó no es lo que se publicó", { status: 400 })));
+    await tab.until(() => /^Lo que se descargó no es/.test($("update-text").textContent) && !document.querySelector("#update-alert [data-renew]").disabled);
+    // When it goes well nobody answers, and the page of the new one says it.
+    await tab.run(() => { document.querySelector("#update-alert [data-renew]").click(); answerUpdate(null); giveUp("closed"); });
+    assert.equal(await tab.run(() => $("away-what").textContent), "Se está abriendo la versión nueva");
+    await tab.run(() => { localStorage.setItem("wattscope.renewed", "0.14.9"); });
+    await tab.go("ahora");
+    assert.deepEqual(await tab.run(() => [$("update-alert").hidden, $("update-alert").dataset.state, $("update-text").textContent, document.querySelector("#update-alert [data-renew]").checkVisibility()]), [false, "ok", "Listo: wattscope ya es la demo.", false]);
+    await tab.run(() => $("update-close").click());
+    assert.equal(await tab.run(() => $("update-alert").hidden), true);
+    assert.deepEqual(tab.wrong, []);
+    await tab.close();
+  });
+
   test("a setting is found by its name and by what it says", async () => {
     const tab = await open();
     await tab.go("tu-pc");

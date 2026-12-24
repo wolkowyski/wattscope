@@ -240,6 +240,9 @@ function renderHistory() {
   renderChanges();
   renderBeside();
   renderHabits();
+  renderDay(marks, current);
+  renderLeft();
+  renderHouse();
 }
 /** Goes to the period of that kind where `date` is. */
 function look(next, date) {

@@ -4,6 +4,7 @@
 //!   wattscope                 measures from the tray and opens the page
 //!   wattscope --background    the same without opening the page (used to start with Windows)
 //!   wattscope --again         the same, after a failure closed the one before
+//!   wattscope --updated       the same, in the place of the version that has just downloaded it
 //!   wattscope diagnose        prints what this PC exposes, to share
 
 #![windows_subsystem = "windows"]
@@ -21,6 +22,7 @@ mod estimate;
 mod fault;
 mod finish;
 mod firewall;
+mod github;
 mod history;
 mod http;
 mod hwinfo_icon;
@@ -109,7 +111,11 @@ fn main() {
     if again {
         std::thread::sleep(fault::LEAVING);
     }
-    let background = again || arg.as_deref() == Some("--background");
+    if arg.as_deref() == Some(update::RENEWED) {
+        update::tidy();
+    }
+    let quiet = ["--background", fault::AGAIN, update::RENEWED];
+    let background = arg.is_some_and(|arg| quiet.contains(&arg.as_str()));
     let data_dir = data_dir();
     fault::watch(data_dir.clone());
 

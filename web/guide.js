@@ -62,19 +62,42 @@ $("guide-next").addEventListener("click", () => guideTo(guideAt + 1));
 $("guide-later").addEventListener("click", endGuide);
 
 /* ---------- a newer version ---------- */
-const RELEASES = "https://github.com/wolkowyski/wattscope/releases/latest";
+const RELEASES = "https://github.com/wolkowyski/wattscope/releases/latest", RENEWED = "wattscope.renewed"; // the version that was here before pressing the button
+let renewing = false, renewWrong = "";
 function renderUpdate() {
-  const { checked, version, newer, error } = meta.update, hidden = localStorage.getItem("wattscope.update") === version;
-  $("update-alert").hidden = remote || !newer || hidden;
-  if (newer) setText($("update-text"), L(`Salió wattscope ${version} y tenés la ${meta.version}.`, `wattscope ${version} is out and you have ${meta.version}.`));
+  const { checked, version, newer, error } = meta.update, hidden = localStorage.getItem("wattscope.update") === version, former = localStorage.getItem(RENEWED), fresh = !renewing && former && former !== meta.version;
+  const box = $("update-alert");
+  box.hidden = remote || !(fresh || renewing || (newer && !hidden));
+  box.dataset.state = fresh ? "ok" : "";
+  if (fresh || newer) setText($("update-text"), fresh ? L(`Listo: wattscope ya es la ${meta.version}.`, `Done: wattscope is now ${meta.version}.`) : renewing ? L(`Descargando la ${version}. Se cierra y se abre sola en un momento.`, `Downloading ${version}. It will close and open by itself in a moment.`) : renewWrong || L(`Salió wattscope ${version} y tenés la ${meta.version}.`, `wattscope ${version} is out and you have ${meta.version}.`));
   if (remote) return;
   const when = checked && momentSince(checked * 1000), say = $("update-say");
-  say.dataset.state = error ? "error" : "";
-  if (error) setText(say, error);
-  else if (newer) setLinked(say, L(`Está la ${version}. `, `There is ${version}. `), [L("Ver qué trae y descargarla", "See what it brings and download it"), RELEASES]);
+  for (const button of document.querySelectorAll("[data-renew]")) { button.hidden = !newer || fresh; button.disabled = renewing; }
+  setText($("update-close"), fresh ? L("Entendido", "Got it") : L("Ahora no", "Not now"));
+  $("update-close").hidden = $("update-now").disabled = renewing;
+  say.dataset.state = renewing ? "wait" : error || renewWrong ? "error" : "";
+  if (renewing) setText(say, L("Descargando", "Downloading"));
+  else if (error || renewWrong) setText(say, error || renewWrong);
+  else if (newer) setLinked(say, L(`Está la ${version}. `, `There is ${version}. `), [L("Ver qué trae", "See what it brings"), RELEASES]);
   else setText(say, checked ? L(`Tenés la última. Se preguntó ${when}.`, `You have the latest one. It was asked ${when}.`) : "");
 }
-$("update-close").addEventListener("click", () => { localStorage.setItem("wattscope.update", meta.update.version); renderUpdate(); });
+$("update-close").addEventListener("click", () => {
+  if (localStorage.getItem(RENEWED)) localStorage.removeItem(RENEWED);
+  else localStorage.setItem("wattscope.update", meta.update.version);
+  renderUpdate();
+});
+/** If all goes well nobody answers: the version that was asked closes, and the page loads again when the new one is there. */
+async function renew() {
+  [renewing, renewWrong] = [true, ""];
+  localStorage.setItem(RENEWED, meta.version);
+  renderUpdate();
+  const res = await fetch("/update/install", { method: "POST" }).catch(() => null);
+  if (!res) return;
+  [renewing, renewWrong] = [false, await res.text()];
+  localStorage.removeItem(RENEWED);
+  renderUpdate();
+}
+for (const button of document.querySelectorAll("[data-renew]")) button.addEventListener("click", renew);
 $("update-now").addEventListener("click", async () => {
   const button = $("update-now"), say = $("update-say");
   button.disabled = true;

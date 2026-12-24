@@ -7,7 +7,7 @@ const canControl = () => !remote || meta?.config.phone_control === "on";
 function duration(ms) {
   const min = Math.floor(ms / 60000);
   if (min < 1) return `${Math.floor(ms / 1000)} s`;
-  return min < 60 ? `${min} min` : min < 6000 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${nf0.format(min / 60)} h`;
+  return min < 60 ? `${min} min` : min < 6000 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}` : `${nf0.format(min / 60)} h`;
 }
 /** What it used, at the price of the day when it began. */
 const usedBy = ({ start, energy }) => Ledger.sum([[start / 1000, ...energy]], rates);

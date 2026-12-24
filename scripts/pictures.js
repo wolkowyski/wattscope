@@ -35,6 +35,8 @@ const PICTURES = {
   flow: (tab, slugs) => section(tab, slugs.now, ["flow"], 0),
   parts: (tab, slugs) => section(tab, slugs.now, ["view"], 0),
   history: (tab, slugs) => section(tab, slugs.history, ["period"], 12, month),
+  day: (tab, slugs) => section(tab, slugs.history, ["day"], 12, async () => { look("day", new Date(Date.now() - 3 * 864e5)); await new Promise((done) => setTimeout(done, 1500)); }),
+  asleep: (tab, slugs) => section(tab, slugs.history, ["left"]),
   when: (tab, slugs) => section(tab, slugs.history, ["changes", "awake"], 12, () => { document.querySelector('[name="kind"][value="month"]').click(); $("beside").style.display = "none"; }),
   before: (tab, slugs) => section(tab, slugs.history, ["beside"]),
   programs: (tab, slugs) => section(tab, slugs.history, ["programs"], 12, month),

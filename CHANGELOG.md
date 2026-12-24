@@ -1,6 +1,17 @@
 # Novedades
 
-Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wolkowyski/wattscope/releases).
+Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wolkowyski/wattscope/releases). [In English](CHANGELOG.en.md).
+
+## 0.15.0
+
+Cualquier día de cerca, cuánto podrías ahorrar, y actualizar con un botón.
+
+- **El día de cerca,** en el Historial. Elegís cualquier día y ves cómo fue: watts y temperaturas cada 5 minutos, con el momento más alto marcado. Los ratos en que la PC estuvo apagada, o en que nadie medía, lo dicen. Arrastrando sobre el gráfico sabés cuánto gastó ese rato.
+- **Si se durmiera sola:** cuánto ahorrarías por mes si Windows suspendiera la PC a los 10, 15, 30 o 60 minutos. Sale de las veces que la tuya quedó prendida sola de verdad. Te dice qué hace Windows hoy y te abre su configuración, pero no cambia nada.
+- **Tu PC en la boleta:** cargás los días y los kWh de la última y ves qué parte es de la PC. Con el total, además, calcula cuánto te salió cada kWh con todo incluido.
+- **Actualizar con un botón.** Cuando hay una versión nueva, wattscope la descarga, comprueba que sea la que se publicó, la pone en lugar de la anterior y se abre de nuevo. Lo hace solo si tocás el botón, y si algo falla te quedás con la que tenías.
+- **Las novedades, también en inglés:** en su propio archivo y en la página de cada versión.
+- Las horas justas ya no dicen «0 min».
 
 ## 0.14.1
 

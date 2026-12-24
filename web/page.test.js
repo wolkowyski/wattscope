@@ -15,6 +15,15 @@ test("the English texts keep the elements of the Spanish ones", () => {
   for (const [, , english, spanish] of texts) assert.deepEqual(tags(english), tags(spanish), english);
 });
 
+test("each version tells what is new in both languages", () => {
+  const read = (name) => readFileSync(join(__dirname, "..", name), "utf8").replaceAll("\r\n", "\n");
+  /** The versions, each one with how many points it tells. */
+  const told = (text) => text.split(/^## /m).slice(1).map((part) => [part.split("\n", 1)[0], part.match(/^- /gm)?.length]);
+  const [spanish, english] = ["CHANGELOG.md", "CHANGELOG.en.md"].map((name) => told(read(name)));
+  assert.deepEqual(english, spanish);
+  assert.equal(spanish[0][0], read("Cargo.toml").match(/^version = "(.+)"/m)[1], "the latest one is the one of the program");
+});
+
 test("no two scripts give the same name to different things", () => {
   const read = (name) => readFileSync(join(__dirname, name), "utf8");
   const scripts = [...read("../src/http.rs").matchAll(/^ {4}include_str!\("..\/web\/(\w+\.js)"\)/gm)].map(([, name]) => name);

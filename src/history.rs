@@ -15,7 +15,7 @@
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::ops::AddAssign;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::config::Tariff;
 use crate::estimate::Range;
@@ -155,6 +155,38 @@ impl AddAssign for Hour {
     }
 }
 
+impl Hour {
+    /// The part of a line when nobody was using the PC.
+    fn unused(&self) -> Self {
+        let time = self.alone / self.on;
+        // Nobody using it, it takes less than the rest of those minutes.
+        let measured = self.energy.measured;
+        let share = if measured > 0.0 {
+            self.wasted / measured
+        } else {
+            time
+        };
+        let Energy {
+            known,
+            outlet,
+            groups,
+            ..
+        } = self.energy;
+        Self {
+            energy: Energy {
+                measured: self.wasted,
+                known: known * share,
+                outlet: outlet * share,
+                groups: groups.map(|wh| wh * share),
+            },
+            on: self.alone,
+            alone: self.alone,
+            wasted: self.wasted,
+            warmth: self.warmth,
+        }
+    }
+}
+
 fn positive(text: &str) -> Option<f64> {
     let number: f64 = text.parse().ok()?;
     (number.is_finite() && number >= 0.0).then_some(number)
@@ -194,9 +226,10 @@ impl History {
         for line in text.lines().filter_map(Line::parse) {
             history.count(line.time, line.hour);
             if line.time + DAY >= now && line.time <= now {
-                let from = line.time - line.hour.on as u64;
                 let heat = line.hour.warmth.map(|w| w.average());
-                history.trend.fill(from, line.time, &line.watts, &heat);
+                history
+                    .trend
+                    .fill(line.start(), line.time, &line.watts, &heat);
             }
         }
         history
@@ -279,6 +312,15 @@ impl History {
             });
         if saved.is_ok() {
             self.pending = Hour::default();
+        }
+    }
+
+    /// What is not on the disk yet.
+    pub fn pending(&self) -> Line {
+        Line {
+            time: self.last_add,
+            hour: self.pending,
+            watts: Watts::default(),
         }
     }
 
@@ -382,13 +424,78 @@ impl History {
     }
 }
 
-struct Line {
+/// The lines of the file that end between two moments, in order, and `pending` after them. The file
+/// is read again because only the hours stay in memory: it is asked for once in a while.
+fn lines(dir: &Path, from: u64, to: u64, pending: Line) -> Vec<Line> {
+    let text = std::fs::read_to_string(dir.join(FILE)).unwrap_or_default();
+    let within = |line: &Line| line.hour.on > 0.0 && line.time > from && line.time <= to;
+    let mut all: Vec<Line> = text
+        .lines()
+        .filter_map(Line::parse)
+        .filter(within)
+        .collect();
+    all.sort_by_key(|line| line.time); // the clock may have been put back
+    // It can have been saved a moment ago, while the file was being read.
+    let newer = all.last().is_none_or(|last| last.time < pending.time);
+    all.extend(Some(pending).filter(|line| newer && within(line)));
+    all
+}
+
+/// Every few minutes between two moments: rows like the ones of the hours, each one with the moment
+/// when it begins.
+pub fn detail(dir: &Path, from: u64, to: u64, pending: Line) -> String {
+    let lines = lines(dir, from, to, pending);
+    json::list(
+        lines
+            .iter()
+            .map(|line| History::row(line.start(), &line.hour)),
+    )
+}
+
+/// Each time that the PC was left on with nobody using it, since a moment: its hours, with a row
+/// like the others for each one that has only that time.
+pub fn unused(dir: &Path, since: u64, skew: u64, pending: Line) -> String {
+    let mut times: Vec<BTreeMap<u64, (u64, Hour)>> = Vec::new();
+    let mut end = 0; // of the latest one, if it may go on
+    for line in lines(dir, since, u64::MAX, pending) {
+        if line.hour.alone <= 0.0 {
+            end = 0;
+            continue;
+        }
+        let mut start = line.start();
+        if end == 0 || start > end + FLUSH_SECONDS {
+            times.push(BTreeMap::new());
+            start = line.time - line.hour.alone as u64; // somebody was there until then
+        }
+        end = line.time;
+        if let Some(hours) = times.last_mut() {
+            let hour = hours.entry(start - (start + skew) % HOUR);
+            hour.or_insert((start, Hour::default())).1 += line.hour.unused();
+        }
+    }
+    let rows = |hours: &BTreeMap<_, (u64, Hour)>| {
+        json::list(
+            hours
+                .values()
+                .map(|(start, hour)| History::row(*start, hour)),
+        )
+    };
+    json::list(times.iter().map(rows))
+}
+
+#[derive(Clone, Copy)]
+pub struct Line {
     time: u64,
     hour: Hour,
     watts: Watts,
 }
 
 impl Line {
+    /// It says when it ends.
+    fn start(&self) -> u64 {
+        self.time.saturating_sub(self.hour.on as u64)
+    }
+
     fn text(&self) -> String {
         let Hour { energy, on, .. } = self.hour;
         let number = |value: Option<f64>, decimals: usize| {
@@ -546,6 +653,83 @@ mod tests {
             trend.contains(&format!("[{START},40.0,null,2.0,20.0,62.0,62.0,60,null]")),
             "{trend}"
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_day_is_told_every_few_minutes_with_what_is_not_saved_yet() {
+        let dir = std::env::temp_dir().join(format!("wattscope-day-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let line =
+            |after: u64, more: &str| format!("{},10,300,,60,,20,10,15,20{more}\n", START + after);
+        // Yesterday, a moment without its time, two in a row, and one that the clock put back.
+        let text = line(0, "") + "1800000100,3\n" + &line(600, ",,,50") + &line(300, "");
+        std::fs::write(dir.join(FILE), text).unwrap();
+        let pending = |after: u64| Line {
+            time: START + after,
+            ..Line::parse("1800000000,2,60").unwrap()
+        };
+        let starts = |json: String| -> Vec<u64> {
+            let rows = json.trim_matches(['[', ']']).split("],[");
+            rows.filter_map(|row| row.split(',').next()?.parse().ok())
+                .collect()
+        };
+        let day = |to: u64, after: u64| starts(detail(&dir, START, START + to, pending(after)));
+        assert_eq!(day(3600, 660), [START, START + 300, START + 600]);
+        assert_eq!(day(3600, 600), [START, START + 300]); // saved while it was read
+        assert_eq!(day(300, 660), [START]);
+        let json = detail(&dir, START + 300, START + 600, pending(600));
+        assert!(
+            json.starts_with(&format!(
+                "[[{},10.00,10.00,15.00,20.00,0.00,5.00,0.00,1.67,300,",
+                START + 300
+            )),
+            "{json}"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn each_time_that_it_was_left_on_is_told_apart() {
+        let dir = std::env::temp_dir().join(format!("wattscope-left-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let line =
+            |i: u64, alone: &str| format!("{},10,300,,60,,20,10,15,20{alone}\n", START + 300 * i);
+        let all = [
+            line(1, ""),
+            line(2, ",60,1"), // somebody left four minutes before its end
+            line(3, ",300,10"),
+            line(4, ""),
+            line(13, ",300,10"), // in the next hour
+            line(24, ",300,10"),
+            line(25, ",300,10"), // and this one goes on in another one
+        ];
+        std::fs::write(dir.join(FILE), all.concat()).unwrap();
+        let none = Line::parse("1,2").unwrap();
+        let json = unused(&dir, START, 0, none);
+        let row = |i: u64, wh: [&str; 6], on: u64| {
+            let [measured, least, most, gpu, rest, wasted] = wh;
+            let start = START + 300 * i - on;
+            format!(
+                "[{start},{measured},{measured},{least},{most},0.00,{gpu},0.00,{rest},{on},{on},{wasted},null,0,null,null,0,null]"
+            )
+        };
+        let whole = ["10.00", "15.00", "20.00", "5.00", "1.67", "10.00"];
+        let first = format!(
+            "[{},11.00,11.00,16.50,22.00,0.00,5.50,0.00,1.83,360,360,11.00,",
+            START + 540
+        );
+        assert!(json.starts_with(&format!("[[{first}")), "{json}");
+        assert!(
+            json.contains(&format!(
+                "[{},{}]",
+                row(24, whole, 300),
+                row(25, whole, 300)
+            )),
+            "{json}"
+        );
+        assert_eq!(json.matches("]],").count() + 1, 3, "{json}");
+        assert_eq!(unused(&dir, START + 9000, 0, none), "[]");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

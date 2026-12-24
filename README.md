@@ -25,7 +25,7 @@ Hace falta Windows 11 de 64 bits. No pide permisos de administrador ni instala d
 
 ![La bienvenida: lo que usa la PC en ese momento, junto al dibujo que después se desarma](docs/img/es/welcome.webp)
 
-Para actualizar alcanza con abrir el ejecutable nuevo: cierra el anterior y sigue con tu configuración y tu historial.
+Para actualizar, tocá **Actualizar** cuando wattscope avise que hay una versión nueva, o buscala en **Tu PC** → *Avisos*. También alcanza con abrir el ejecutable nuevo: cierra el anterior y sigue con tu configuración y tu historial.
 
 ## Qué muestra
 
@@ -62,6 +62,14 @@ En **Medición** cada dato cuenta quién lo mide o cómo se estima, con qué mar
 El gráfico en vivo va de los últimos 5 minutos a las últimas 24 horas, con las temperaturas abajo; arrastrando sobre él se ve cuánto gastó ese rato. Los sensores se leen cada 1 a 10 segundos, a elección. La página y el ícono están en español y en inglés, y el costo se calcula en la moneda que elijas.
 
 El historial guarda por separado lo medido y lo que se estima en el enchufe, y muestra el costo de los dos. También dice en qué parte de la PC se fue, a qué horas la usás más, cuánto tiempo estuvo prendida sin que nadie la usara, cómo va a cerrar el mes y a qué equivale todo eso. Si cambia el precio de la luz, lo anterior conserva el que tenía. Cada período se puede imprimir o bajar para Excel.
+
+**El día de cerca** muestra cómo fue cualquier día del historial, cada 5 minutos: los watts de cada parte, las temperaturas y los ratos en que la PC estuvo apagada o nadie medía.
+
+![Un día de cerca, con datos de ejemplo: los watts de cada parte, las temperaturas debajo y las horas en que estuvo apagada](docs/img/es/day.webp)
+
+**Si se durmiera sola** dice cuánto ahorrarías por mes si Windows suspendiera la PC cuando la dejás prendida sin usar, según las veces que pasó de verdad. Y **Tu PC en la boleta** muestra qué parte de la última es de la PC, con solo copiar sus días y sus kWh.
+
+![Cuánto se ahorraría si la PC se durmiera sola, con datos de ejemplo](docs/img/es/asleep.webp)
 
 **Qué cambió** compara cada período con el anterior: si estuvo más tiempo prendida o si trabajó más, y qué parte lo explica. **Cuándo la usás** muestra cada día en una tira, con las suspensiones y los cortes de luz, y al lado las horas de más consumo de una semana típica. Las tiras salen del registro de Windows, así que incluyen semanas anteriores a instalar wattscope.
 
@@ -194,7 +202,7 @@ Los de PowerShell están probados; los de Rainmeter y Home Assistant siguen su d
 
 ## Privacidad
 
-- No hay cuentas ni telemetría. Lo único que sale a internet es el aviso de versión nueva, y solo si lo activás: una vez por día le pregunta a GitHub cuál es la última, sin mandar nada de tu PC. No descarga ni instala nada.
+- No hay cuentas ni telemetría. Lo único que sale a internet es el aviso de versión nueva, y solo si lo activás: una vez por día le pregunta a GitHub cuál es la última, sin mandar nada de tu PC. La versión nueva se descarga solo si tocás **Actualizar**, y se instala solo si es idéntica a la que se publicó.
 - La página solo se puede abrir desde la misma PC, salvo que actives el acceso desde el celular; en ese caso cada equipo tiene su clave, y se le puede sacar en cualquier momento. Otro programa de tu misma PC podría leer esas claves, que están en `phones.txt`: no van en los respaldos.
 - Los nombres de los programas se guardan solo si lo activás, y el celular no los ve, salvo el de las sesiones que empiezan solas.
 - La configuración, el historial, las sesiones, los programas y las pruebas son archivos de texto en `%LOCALAPPDATA%\wattscope`. En **Tu PC**, *Tus datos* se pueden respaldar, restaurar o borrar. La variable `WATTSCOPE_DATA` permite usar otra carpeta.
@@ -246,15 +254,15 @@ La lista de fuentes sale de la [exportación oficial de 80 PLUS](https://www.cle
 
 `node demo/build.mjs target/demo` arma la misma página con unos minutos grabados en la PC de desarrollo y un historial de ejemplo, sin nada detrás: cualquier servidor de archivos la muestra. El workflow *Demo* la publica en GitHub Pages.
 
-`packaging/winget.ps1 -Version 0.14.1` escribe y valida los manifiestos de winget de una versión ya publicada.
+`packaging/winget.ps1 -Version 0.15.0` escribe y valida los manifiestos de winget de una versión ya publicada.
 
-Al subir una etiqueta `v*`, GitHub compila el ejecutable, comprueba que arranque y publica la versión con lo que dice de ella `CHANGELOG.md`.
+Al subir una etiqueta `v*`, GitHub compila el ejecutable, comprueba que arranque y publica la versión con lo que dicen de ella `CHANGELOG.md` y `CHANGELOG.en.md`, junto con el SHA-256 que wattscope mira al actualizarse.
 
 ### Quién decide y qué se firma
 
 El ejecutable todavía no está firmado. Lo compila GitHub Actions a partir del código de cada etiqueta, y la descripción de cada versión trae su SHA-256. Quien mantiene el proyecto, [wolkowyski](https://github.com/wolkowyski), revisa los cambios y aprueba cada versión.
 
-- [CHANGELOG.md](CHANGELOG.md): las novedades de cada versión.
+- [CHANGELOG.md](CHANGELOG.md): las novedades de cada versión, también [en inglés](CHANGELOG.en.md).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): cómo está hecho y por qué.
 - [docs/RESEARCH.md](docs/RESEARCH.md): fuentes evaluadas, mediciones y validaciones pendientes.
 

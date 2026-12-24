@@ -18,7 +18,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | Nada inventado | Lo que no tiene sensor se muestra como un rango con ≈, calculado con datos publicados o declarados por la propia parte. El historial lo guarda separado de lo medido. |
 | Liviano | Un ejecutable, una sola dependencia de Rust, una lectura por segundo o menos, menos de 1 % de un núcleo y unos 35 MB de RAM. |
 | Sin administrador | Solo interfaces que Windows y los drivers ya exponen. Los programas de terceros son opcionales. La única excepción es dejar pasar al celular por el firewall, que se pide aparte y solo si el usuario lo quiere. |
-| Local | Sin nube, cuentas ni telemetría. El servidor escucha únicamente en `127.0.0.1`, salvo que el usuario deje entrar a su celular. Nada sale a internet, salvo el aviso de versión nueva si el usuario lo activa. |
+| Local | Sin nube, cuentas ni telemetría. El servidor escucha únicamente en `127.0.0.1`, salvo que el usuario deje entrar a su celular. Nada sale a internet, salvo el aviso de versión nueva si el usuario lo activa, y la descarga si toca «Actualizar». |
 | Degradar sin romper | Si falta una fuente se usa la siguiente; si no hay más, se estima; si tampoco hay con qué, «Sin sensor». |
 
 **Fuera de alcance por ahora:** Linux y macOS, y control de hardware. La prueba guiada hace trabajar a la PC, pero no cambia ningún límite ni voltaje. Lo único que wattscope le puede pedir a Windows es que suspenda la PC, y solo si el usuario lo eligió.
@@ -59,7 +59,8 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `running` | Qué programas están abiertos, cuál es la ventana en uso y cuánto trabajó cada uno. No corre hasta que el usuario lo activa |
 | `programs` | Lo que gastó la PC con cada programa y el estimado de cada uno, en disco |
 | `trial`, `load` | La prueba guiada: en qué etapa va y cuándo cortar, sin tocar Windows; y el trabajo que se le da al procesador y a la placa de video |
-| `update` | Preguntarle a GitHub cuál es la última versión, solo si el usuario quiere |
+| `github` | Lo único que sale a internet: cuál es la última versión y, si el usuario la pide, descargarla y comprobarla |
+| `update` | Avisar de la versión nueva, y ponerla en lugar de esta |
 | `browser` | Abrir la página en su propia ventana o en una pestaña |
 | `alerts` | Cuándo avisar: temperatura, PC sin usar, reposo raro, presupuesto y el resumen de la semana. No toca Windows, así que tiene sus propias pruebas |
 | `finish` | Darse cuenta de que la PC terminó lo que hacía, por su consumo |
@@ -76,11 +77,11 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | `web/base.js`, `web/live.js`, `web/away.js` | Lo que usan todos los demás, la conexión con el recolector y lo que se ve cuando se corta |
 | `web/pages.js` | Qué página se ve, según lo que sigue al `#` |
 | `web/diagram.js`, `web/energy.js`, `web/parts.js`, `web/scene.js`, `web/chart.js` | La página Ahora: el diagrama, el medidor con los precios, cada parte, el dibujo en 3D y el gráfico |
-| `web/history.js`, `web/changes.js`, `web/beside.js`, `web/uptime.js`, `web/programs.js`, `web/sessions.js` | La página Historial: los períodos, los hábitos y las equivalencias; qué cambió contra el período anterior; las marcas y las comparaciones; cuándo estuvo prendida; los programas; y las sesiones |
+| `web/history.js`, `web/changes.js`, `web/beside.js`, `web/uptime.js`, `web/day.js`, `web/asleep.js`, `web/house.js`, `web/programs.js`, `web/sessions.js` | La página Historial: los períodos, los hábitos y las equivalencias; qué cambió contra el período anterior; las marcas y las comparaciones; cuándo estuvo prendida; un día cada 5 minutos; cuánto se ahorraría si se durmiera sola; la boleta; los programas; y las sesiones |
 | `web/finish.js`, `web/peers.js` | En Ahora: el aviso de que terminó, con el botón para suspender desde el celular; y las otras PC |
 | `web/settings.js`, `web/quality.js`, `web/find.js`, `web/data.js`, `web/alerts.js`, `web/trial.js`, `web/looks.js` | La página Tu PC: la configuración y el celular; qué tan bueno es cada dato y lo que usa wattscope; el buscador; los datos guardados; los avisos; la prueba guiada; y la apariencia |
 | `web/glance.js`, `web/card.js` | El tablero de la mini ventana, la pantalla completa, OBS y el celular; y la tarjeta de la PC |
-| `web/hello.js`, `web/guide.js`, `web/pocket.js` | La bienvenida; la guía de los primeros ajustes con el aviso de versión nueva; y lo que cambia en un celular |
+| `web/hello.js`, `web/guide.js`, `web/pocket.js` | La bienvenida; la guía de los primeros ajustes, con la versión nueva y su botón; y lo que cambia en un celular |
 | `web/ledger.js` | Las cuentas del historial: qué suma cada período y cuánto costó. No toca la página, así que tiene sus propias pruebas |
 | `web/motion.js` | El reloj de las animaciones y el relieve del fondo |
 | `web/pc.js`, `web/cases.js` | La PC en 3D: dónde va cada pieza y cómo se dibuja; y los modelos de gabinete que reconoce, con lo que miden |
@@ -144,7 +145,7 @@ Energy Meter entrega la energía consumida entre dos lecturas dividida por el ti
 
 **La GPU** informa el promedio del último segundo desde la serie 30, así que con una lectura por segundo no se pierde nada. Con lecturas más espaciadas, o en una placa anterior, que da un valor instantáneo, el historial usa el contador de energía del driver. No se usa siempre porque no es más exacto: sobre el mismo tiempo da alrededor de 2 % menos que las lecturas, y no hay forma de saber cuál de los dos acierta.
 
-El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y si no la suma de sensores) y el rango estimado de lo que salió del enchufe. Los períodos anteriores a la versión 0.7 no tienen ese rango, así que de ellos se muestra solo el mínimo. Está en `history.csv`, una línea cada 5 minutos y otra al salir o apagar la PC. Un cierre forzado pierde como mucho esos 5 minutos. Cada línea lleva también los watts promedio de cada grupo, las temperaturas del procesador y de la placa de video (la media y la más alta), y cuánto tiempo estuvo la PC sin que nadie la usara.
+El historial guarda por separado dos cosas: lo medido (el enchufe si responde, y si no la suma de sensores) y el rango estimado de lo que salió del enchufe. Los períodos anteriores a la versión 0.7 no tienen ese rango, así que de ellos se muestra solo el mínimo. Está en `history.csv`, una línea cada 5 minutos y otra al salir o apagar la PC. Un cierre forzado pierde como mucho esos 5 minutos. Cada línea lleva también los watts promedio de cada grupo, las temperaturas del procesador y de la placa de video (la media y la más alta), y cuánto tiempo estuvo la PC sin que nadie la usara. De ese archivo salen también el día de cerca y los ratos en que quedó prendida sola (`/detail` y `/unused`), que se leen al pedirlos.
 
 **La PC sin usar** es la que lleva más de 10 minutos sin que se toque el teclado ni el mouse, y sin que ningún programa le pida a Windows que no se duerma (un video, una llamada, un juego o una descarga lo hacen). Las dos cosas las informa Windows sin permisos. Un juego que se maneja solo con joystick y no le pide a Windows que siga despierto contaría mal.
 
@@ -316,7 +317,7 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D21 | La prueba da trabajo con Direct3D 11 y cálculo propio | Ya está en cualquier Windows y con cualquier marca, sin sumar un programa de pruebas | Incluir un benchmark de terceros (licencia y peso); CUDA (solo NVIDIA) |
 | D22 | Ventana propia con el navegador que ya está | Cero peso y ninguna dependencia | WebView2 (hay que manejar una ventana y una API más); Tauri |
 | D23 | Apariencia por navegador y no en la configuración | Cada pantalla pide lo suyo, y así un celular no cambia la PC | Guardarla en `config.txt` |
-| D24 | Aviso de versión nueva apagado, leyendo adónde manda `releases/latest` | No hace falta la API ni una clave, y son unos pocos bytes por día | Actualizarse solo (habría que descargar y ejecutar algo sin firma); avisar por defecto (rompería que nada salga a internet) |
+| D24 | Aviso de versión nueva apagado, leyendo adónde manda `releases/latest` | No hace falta la API ni una clave, y son unos pocos bytes por día | Actualizarse sin preguntar (D44); avisar por defecto (rompería que nada salga a internet) |
 | D25 | Placas AMD con ADL y no con ADLX | Las dos son de AMD y vienen con el driver. ADL son funciones sueltas de C, y ADLX, objetos de C++: sin una placa para probar, un error en su tabla de funciones cerraría el programa | ADLX; solo el porcentaje que informa Windows |
 | D26 | El monitor con los watts de su ficha | Windows dice el modelo y si está dormido, pero ninguno informa su consumo | Una lista de modelos (no hay una fuente abierta); no contarlo |
 | D27 | Demo con respuestas inventadas del lado de la página | Es la misma página que el programa, así que no hay otra que mantener | Un servidor en internet; una grabación en video |
@@ -334,6 +335,9 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D39 | Las medidas de cada gabinete, de la página de su fabricante y con su enlace | Cualquiera las puede revisar, y son datos y no diseños | Las bases de datos de otros armadores de PC (sus licencias no dejan usarlas acá) |
 | D40 | Lo que se reescribe entero va primero a otro archivo, que después toma su nombre (`disk`) | Un corte de luz deja el de antes o el nuevo, nunca medio. El historial y los programas no lo necesitan: solo agregan líneas, y una cortada se saltea | Escribir encima (se pierde todo si se corta justo ahí); una base de datos (una dependencia para archivos de pocas líneas) |
 | D41 | Ante una falla, cerrar y abrir de nuevo (`fault`) | Lo que quedó a medio cambiar no es de fiar, y arrancar de cero sí. Si falla antes del minuto no insiste: lo dice en una ventana | Seguir con lo que quede (cifras que nadie puede asegurar); un segundo programa que vigile (más memoria todo el tiempo para algo que casi nunca pasa) |
+| D42 | Cada día de cerca se lee de `history.csv` cuando se abre, con las mismas filas que las horas | En memoria quedan solo las horas. Un año entero son 8 MB, que se leen en un momento y una vez por día abierto. Como las filas son las mismas, la suma del día y la de sus barras no se pueden contradecir | Tener todas las líneas en memoria (hasta 100.000 por año, para algo que se mira de vez en cuando); otro archivo con más detalle (más disco para lo mismo) |
+| D43 | El ahorro si se durmiera sola sale de cada rato que quedó prendida sin nadie, y descuenta lo que gasta suspendida | Con el total de horas no alcanza: un rato de 12 minutos no se ahorra si espera 15. wattscope lee cuánto espera Windows y abre su configuración, pero no la cambia: es del usuario | Suspenderla wattscope (dos programas decidiendo lo mismo); multiplicar las horas solas por los watts (contaría ratos que no llegan) |
+| D44 | Actualizar solo cuando el usuario toca el botón, y comprobando el SHA-256 publicado al lado del programa | Llega por HTTPS desde el mismo repositorio que el resto. Windows deja cambiarle el nombre a un programa abierto, así que el nuevo ocupa el lugar, cierra al anterior como cuando se abre a mano y, si no arranca en 20 segundos, vuelve el de antes | Un instalador o un segundo programa (más piezas para lo mismo); la API de GitHub para el SHA-256 (60 consultas por hora por conexión, y muchas casas comparten una); instalarla sin preguntar (el programa no está firmado: que lo decida la persona) |
 
 ## 6. Cómo se prueba
 

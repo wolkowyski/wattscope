@@ -104,7 +104,7 @@
 
   <div class="alert" id="update-alert" role="status" hidden>
     <p><span id="update-text"></span> <a href="https://github.com/wolkowyski/wattscope/releases/latest" target="_blank" rel="noopener noreferrer" data-en="See what it brings">Ver qué trae</a></p>
-    <button type="button" id="update-close" data-en="Got it">Entendido</button>
+    <div class="alert-do"><button type="button" class="primary" data-renew data-en="Update">Actualizar</button><button type="button" id="update-close"></button></div>
   </div>
   <div class="alert" id="trial-alert" role="status" hidden>
     <p id="trial-alert-text"></p>
@@ -507,6 +507,27 @@
       </div>
     </section>
 
+    <section id="day" aria-labelledby="day-title" hidden>
+      <div class="title"><h2 id="day-title" data-en="The day up close">El día de cerca</h2></div>
+      <p class="verdict" id="day-say"></p>
+      <div class="plot day-plot" id="day-plot" role="img" tabindex="0" aria-label="La potencia y la temperatura del día" data-en-aria-label="The power and the temperature of the day">
+        <svg id="day-chart" aria-hidden="true"></svg>
+        <p class="plot-say" id="day-wait" role="status"></p>
+        <div class="tip" id="day-tip"></div>
+      </div>
+      <div id="day-foot">
+        <div class="chart-foot">
+          <ul class="legend" id="day-legend"></ul>
+          <p class="note" data-en="Each point is the average of about 5 minutes: a shorter peak was higher.">Cada punto es el promedio de unos 5 minutos: un pico más corto fue más alto.</p>
+        </div>
+        <p class="note" id="day-hint" data-en="Drag over the chart to know what that while used.">Arrastrá sobre el gráfico para saber cuánto gastó ese rato.</p>
+        <div class="stretch" id="day-part" role="status" hidden>
+          <p><b id="day-part-when"></b> <span id="day-part-say"></span></p>
+          <button type="button" id="day-part-out" data-en="Remove">Quitar</button>
+        </div>
+      </div>
+    </section>
+
     <section id="changes" aria-labelledby="changes-title">
       <div class="title"><h2 id="changes-title" data-en="What changed">Qué cambió</h2></div>
       <ul class="changed" id="changes-list"></ul>
@@ -590,6 +611,37 @@
       </div>
     </section>
 
+    <section id="left" aria-labelledby="left-title">
+      <div class="title">
+        <h2 id="left-title" data-en="If it slept by itself">Si se durmiera sola</h2>
+        <fieldset class="choice" id="left-wait">
+          <legend class="sr" data-en="After how long">A los cuántos minutos</legend>
+          <label><input type="radio" name="left-wait" value="10"><span>10 min</span></label>
+          <label><input type="radio" name="left-wait" value="15"><span>15 min</span></label>
+          <label><input type="radio" name="left-wait" value="30"><span>30 min</span></label>
+          <label><input type="radio" name="left-wait" value="60"><span>1 h</span></label>
+        </fieldset>
+      </div>
+      <p class="plain" id="left-none" role="status"></p>
+      <div class="left-box" id="left-box">
+        <div>
+          <h3 data-en="You would save">Ahorrarías</h3>
+          <p class="amount" id="left-main"></p>
+          <p id="left-second"></p>
+          <p id="left-say"></p>
+          <p class="note" id="left-price"></p>
+          <p id="left-windows"></p>
+          <p class="save"><button type="button" class="only-pc" id="left-go" data-en="Open the power settings of Windows">Abrir los ajustes de energía de Windows</button> <span class="set-status" id="left-go-say" role="status"></span></p>
+        </div>
+        <div>
+          <div class="times-head"><h3 data-en="The last 30 days">Los últimos 30 días</h3>
+            <ul class="key left-key"><li><i class="used"></i><span data-en="In use">En uso</span></li><li><i class="wait"></i><span data-en="By itself, still awake">Sola, todavía despierta</span></li><li><i class="slept"></i><span data-en="It would have slept">Habría estado dormida</span></li></ul></div>
+          <div class="plot left-plot" id="left-plot"><svg id="left-chart" role="img"></svg></div>
+        </div>
+        <p class="note" data-en="By itself is more than 10 minutes without a key or the mouse, and with no program asking Windows to stay awake: a video, a game or a download do not count. Asleep, it is taken that it uses from 0.4 to 5.7 W (up to 3.7 a laptop): from the best that there is to the most that the <a id='left-norm' target='_blank' rel='noopener noreferrer'>European regulation</a> allows. wattscope changes nothing in Windows.">Sola es más de 10 minutos sin tocar el teclado ni el mouse y sin que ningún programa le pida a Windows que siga despierta: un video, un juego o una descarga no cuentan. Dormida se calcula que usa de 0,4 a 5,7 W (hasta 3,7 una notebook): de lo mejor que hay a lo máximo que permite la <a id="left-norm" target="_blank" rel="noopener noreferrer">norma europea</a>. wattscope no cambia nada en Windows.</p>
+      </div>
+    </section>
+
     <section id="programs" class="only-pc" aria-labelledby="programs-title">
       <div class="title">
         <h2 id="programs-title" data-en="Programs">Programas</h2>
@@ -654,6 +706,35 @@
             <tbody id="versus-rows"></tbody>
           </table></div>
           <p class="note" id="versus-note"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="house" aria-labelledby="house-title">
+      <div class="title"><h2 id="house-title" data-en="Your PC in the bill">Tu PC en la boleta</h2></div>
+      <div class="house">
+        <form class="only-pc" id="house-form">
+          <h3 data-en="Your last bill">Tu última boleta</h3>
+          <div class="fields">
+            <label class="field"><span data-en="From">Desde</span><input id="house-from" type="date"></label>
+            <label class="field"><span data-en="Until">Hasta</span><input id="house-to" type="date"></label>
+            <label class="field"><span data-en="Energy (kWh)">Consumo (kWh)</span><input id="house-kwh" type="number" min="1" step="any" inputmode="decimal"></label>
+            <label class="field"><span data-en="Total to pay (optional)">Total a pagar (opcional)</span><input id="house-total" type="number" min="0" step="any" inputmode="decimal"></label>
+          </div>
+          <p class="note" data-en="The days are the ones of the two readings of the meter. It saves itself and stays on this PC.">Los días son los de las dos lecturas del medidor. Se guarda solo y queda en esta PC.</p>
+          <p class="set-status" id="house-status" role="status"></p>
+        </form>
+        <div>
+          <p class="plain" id="house-none" role="status"></p>
+          <div id="house-box" hidden>
+            <p class="amount" id="house-main"></p>
+            <p id="house-second"></p>
+            <div class="house-bar" aria-hidden="true"><i id="house-known"></i><i class="guess" id="house-guess"></i></div>
+            <ul class="key house-key"><li><i></i><span data-en="Your PC">Tu PC</span></li><li id="house-guess-key"><i class="guess"></i><span data-en="Your PC, on the days without history">Tu PC, en los días sin historial</span></li><li><i class="rest"></i><span data-en="The rest of the house">El resto de la casa</span></li></ul>
+            <p class="note" id="house-note"></p>
+            <p id="house-price"></p>
+            <p class="save"><button type="button" class="only-pc" id="house-use" hidden data-en="Use that price">Usar ese precio</button></p>
+          </div>
         </div>
       </div>
     </section>
@@ -819,7 +900,7 @@
                   <p class="save"><button type="button" id="steps-use" hidden data-en="Use that price">Usar ese precio</button></p>
                 </div>
               </details>
-              <details class="why"><summary data-en="Where do I find it?">¿De dónde lo saco?</summary><p data-en="Divide the total of your last bill by the kWh it charged: that way the taxes and the fixed charge are included. When the price changes, type the new one: what was used until yesterday keeps the former one.">Dividí el total de tu última boleta por los kWh que te cobraron: así entran los impuestos y el cargo fijo. Cuando cambie el precio, escribí el nuevo: lo gastado hasta ayer conserva el anterior.</p></details>
+              <details class="why"><summary data-en="Where do I find it?">¿De dónde lo saco?</summary><p data-en="Divide the total of your last bill by the kWh it charged: that way the taxes and the fixed charge are included. <a href='#house'>With the bill at hand</a>, wattscope does it for you. When the price changes, type the new one: what was used until yesterday keeps the former one.">Dividí el total de tu última boleta por los kWh que te cobraron: así entran los impuestos y el cargo fijo. <a href="#house">Con la boleta a mano</a>, wattscope lo hace por vos. Cuando cambie el precio, escribí el nuevo: lo gastado hasta ayer conserva el anterior.</p></details>
             </div>
           </section>
           <section class="set" id="reading" aria-labelledby="reading-title" data-find="frecuencia intervalo segundos refresco interval refresh">
@@ -922,8 +1003,8 @@
             <div class="set-head"><h3 data-en="New versions of wattscope">Versiones nuevas de wattscope</h3><p data-en="The only thing that goes out to the internet, and only if you turn it on.">Lo único que sale a internet, y solo si lo activás.</p></div>
             <div class="set-body">
               <label class="check"><input type="checkbox" data-set="updates"><span data-en="Tell me when there is one">Avisarme cuando haya una</span></label>
-              <p class="save"><button type="button" id="update-now" data-en="Look now">Buscar ahora</button> <span class="set-status" id="update-say" role="status"></span></p>
-              <details class="why"><summary data-en="What does GitHub get to know?">¿De qué se entera GitHub?</summary><p data-en="Once a day it is asked which version is the latest. GitHub sees the address of your connection, like any page that you visit, and nothing about your PC. Nothing is downloaded or installed.">Una vez por día se le pregunta cuál es la última versión. GitHub ve la dirección de tu conexión, como cualquier página que visitás, y nada de tu PC. No se descarga ni se instala nada.</p></details>
+              <p class="save"><button type="button" id="update-now" data-en="Look now">Buscar ahora</button> <button type="button" class="primary" data-renew hidden data-en="Update">Actualizar</button> <span class="set-status" id="update-say" role="status"></span></p>
+              <details class="why"><summary data-en="What does GitHub get to know?">¿De qué se entera GitHub?</summary><p data-en="Once a day it is asked which version is the latest. GitHub sees the address of your connection, like any page that you visit, and nothing about your PC. The new version is only downloaded if you press “Update”: wattscope checks that it is the one that was published, puts it in the place of this one and opens again. Your data and your settings stay.">Una vez por día se le pregunta cuál es la última versión. GitHub ve la dirección de tu conexión, como cualquier página que visitás, y nada de tu PC. La versión nueva se descarga solo si tocás «Actualizar»: wattscope comprueba que sea la que se publicó, la pone en lugar de esta y se abre de nuevo. Tus datos y tu configuración quedan.</p></details>
             </div>
           </div>
           <div class="set">

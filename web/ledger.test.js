@@ -154,3 +154,30 @@ test("a part is colder only if it was with the same work", () => {
   assert.equal(Ledger.sameWork(before, [at(DAY, 150, 90)], 0), null, "it never worked like before");
   assert.equal(Ledger.sameWork(before, after, 1), null, "the video card has no thermometer");
 });
+
+test("what the PC would have slept through begins when the wait is over", () => {
+  // Left on for 50 minutes in one hour and for half of the next one, counted from the tenth minute; and once for 5.
+  const piece = (t, on, wh) => [t, wh, wh, wh * 1.5, wh * 2, wh, 0, 0, 0, on, on, wh, 60, on, 61, null, 0, null];
+  const times = [[piece(600, 3000, 100), piece(3600, 1800, 60)], [piece(DAY, 300, 10)]];
+  const whole = sum(Ledger.slept(times, 600), FREE);
+  assert.deepEqual([whole.on, whole.measured, whole.least, whole.most], [5100, 170, 255, 340]);
+  const half = Ledger.slept(times, 600 + 1500);
+  assert.deepEqual(half.map((hour) => [hour[0], hour[9], hour[1]]), [[2100, 1500, 50], [3600, 1800, 60]]);
+  assert.deepEqual(half[0].slice(12), [60, 3000, 61, null, 0, null], "the degrees stay as they were");
+  assert.equal(Ledger.slept(times, 600 + 3000).length, 1);
+  assert.deepEqual(Ledger.slept(times, 7200), []);
+});
+
+test("the share of a bill takes the days that are missing for equal to the others", () => {
+  const first = startOf("2026-11-10"), hours = Array.from({ length: 10 * 24 }, (_, h) => hour(first + h * 3600, 50)), now = first + 60 * DAY, rates = { price: 100, old: [] };
+  const all = Ledger.billed(hours, rates, "2026-11-11", "2026-11-14", now);
+  assert.deepEqual([all.days, all.share, all.known.total, all.whole.total, all.whole.cost.measured], [4, 1, 4800, 4800, 480]);
+  // It began ten days before, and the clocks changed meanwhile.
+  const half = Ledger.billed(hours.slice(5 * 24), rates, "2026-10-31", "2026-11-19", first + 10 * DAY);
+  assert.deepEqual([half.days, half.known.total], [20, 6000]);
+  assert.ok(Math.abs(half.whole.total - 24000) < 60, String(half.whole.total));
+  // It is still going on, it is from before the history, and only some hours are known.
+  assert.equal(Ledger.billed(hours, rates, "2026-11-19", "2026-12-30", first + 9.5 * DAY), null);
+  assert.equal(Ledger.billed(hours, rates, "2026-09-01", "2026-10-31", now), null);
+  assert.equal(Ledger.billed([], rates, "2026-09-01", "2026-10-31", now), null);
+});

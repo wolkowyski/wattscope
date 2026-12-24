@@ -346,6 +346,28 @@ fn id_of<T: Copy + PartialEq>(all: &[(&'static str, T)], value: T) -> &'static s
         .map_or("", |(id, _)| id)
 }
 
+/// `first day|last day|kWh|total`, where the total can be blank.
+fn bill_of(text: &str) -> Result<String, String> {
+    let fields: Vec<&str> = text.split('|').collect();
+    let [from, to, kwh, total] = fields[..] else {
+        return Err(say!("Boleta inválida", "Invalid bill"));
+    };
+    if !is_day(from) || !is_day(to) || from > to {
+        return Err(say!(
+            "Revisá las fechas de la boleta: la primera va antes que la última",
+            "Check the dates of the bill: the first one goes before the last one"
+        ));
+    }
+    let amount = |text: &str| text.parse().is_ok_and(|n: f64| n > 0.0 && n <= 1e9);
+    if !amount(kwh) || !(total.is_empty() || amount(total)) {
+        return Err(say!(
+            "Los kWh y el total de la boleta tienen que ser números mayores que cero",
+            "The kWh and the total of the bill have to be numbers above zero"
+        ));
+    }
+    Ok(text.into())
+}
+
 /// Everything is optional: what the user has not told stays unknown.
 #[derive(Clone, Default)]
 pub struct Config {
@@ -372,6 +394,8 @@ pub struct Config {
     /// What one kWh costs, and in which currency: both only for the page.
     tariff: Option<f64>,
     bands: Vec<Band>,
+    /// The latest bill of the house: its first and last day, its kWh and, if it is known, its total.
+    bill: Option<String>,
     /// The former prices, each one with the first day when it was no longer valid.
     old_tariffs: Vec<(String, Tariff)>,
     currency: Option<String>,
@@ -488,6 +512,7 @@ impl Config {
                 "bands" => {
                     config.bands = Option::ok_or_else(Band::parse_all(value), unknown)?;
                 }
+                "bill" => config.bill = Some(bill_of(value)?),
                 "weekly" if value == ON || is_day(value) => config.weekly = Some(value.into()),
                 "peers" => {
                     let all: Option<Vec<Peer>> = value.split(';').map(Peer::parse).collect();
@@ -689,6 +714,7 @@ impl Config {
             ("bands", Band::text_all(&self.bands)),
             ("old_tariffs", old_tariffs.collect::<Vec<_>>().join(";")),
             ("currency", self.currency.clone().unwrap_or_default()),
+            ("bill", self.bill.clone().unwrap_or_default()),
             ("programs", on(self.programs)),
             ("auto", self.auto.join("|")),
             ("hot_cpu", number(self.limits.hot[0])),
@@ -795,7 +821,7 @@ mod tests {
     fn what_is_saved_reads_back_the_same() {
         let text = "form=mini\ncpu_w=28\npsu=platinum\npsu_w=850\ngpu_w=\nplug=tasmota\nplug_ip=192.168.0.50\n\
                     cooler=water\ncase_name=Lian Li O11 Vision Compact\ncard_long=336\nfans=System 1|3|top|1;System 1|2|rear|#2fa8ff|in;|6|side|0|out|0.18|2000|0.4;Hub|1|top|1||0.2\n\
-                    monitors=LG ULTRAGEAR|32.5|48;Dell|20|\nevery=5\nlang=en\ntariff=112.5\nbands=18-23w:150,23-6:80.5\nold_tariffs=2026-10-01|80;2026-12-01|98.5|0-6:50\ncurrency=ARS\n\
+                    monitors=LG ULTRAGEAR|32.5|48;Dell|20|\nevery=5\nlang=en\ntariff=112.5\nbands=18-23w:150,23-6:80.5\nold_tariffs=2026-10-01|80;2026-12-01|98.5|0-6:50\ncurrency=ARS\nbill=2026-10-15|2026-12-14|412.5|98500\n\
                     programs=on\nauto=cs2.exe|game two.exe\nhot_cpu=90\nhot_gpu=84.5\nwarn_alone=60\nwarn_resting=on\nbudget=12000\n\
                     window=own\ntray=icon\nupdates=on\nwelcome=done\nweekly=2026-12-21\npeers=Living|192.168.0.20:8797|abcdefgh23456789;PC de Ana|100.80.1.2:8797|zzzzefgh23456789\nphone_control=on\nphone_sleep=on\nphone=abcdefgh23456789\n\
                     radiator=side\ncase=dual\nboard=matx\nskin=white\nlights=#2fa8ff\nslots=4\ncard=upright\ncard_fans=2\ncard_lights=fans\nstrips=on\n";
@@ -808,10 +834,27 @@ mod tests {
         assert_eq!(
             Config::default().text(),
             "form=\ncpu_w=\npsu=\npsu_w=\ngpu_w=\nplug=\nplug_ip=\n\
-             cooler=\ncase_name=\ncard_long=\nfans=\nmonitors=\nevery=1\nlang=\ntariff=\nbands=\nold_tariffs=\ncurrency=\n\
+             cooler=\ncase_name=\ncard_long=\nfans=\nmonitors=\nevery=1\nlang=\ntariff=\nbands=\nold_tariffs=\ncurrency=\nbill=\n\
              programs=\nauto=\nhot_cpu=\nhot_gpu=\nwarn_alone=\nwarn_resting=\nbudget=\nwindow=\ntray=\nupdates=\nwelcome=\nweekly=\npeers=\nphone_control=\nphone_sleep=\nphone=\n\
              radiator=\ncase=\nboard=\nskin=\nlights=\nslots=\ncard=\ncard_fans=\ncard_lights=\nstrips=\n"
         );
+    }
+
+    #[test]
+    fn a_bill_has_its_days_and_its_energy() {
+        let valid = |text: &str| Config::parse(&format!("bill={text}")).is_ok();
+        assert!(valid("2026-10-15|2026-12-14|412.5|") && valid("2026-10-15|2026-10-15|3|900"));
+        for wrong in [
+            "2026-10-15|2026-12-14|412.5",
+            "2026-12-14|2026-10-15|412|",
+            "15/10/26|2026-12-14|412|",
+            "2026-10-15|2026-12-14|0|",
+            "2026-10-15|2026-12-14||900",
+            "2026-10-15|2026-12-14|412|-3",
+            "2026-10-15|2026-12-14|NaN|",
+        ] {
+            assert!(!valid(wrong), "{wrong}");
+        }
     }
 
     #[test]

@@ -1,27 +1,24 @@
-//! Whether there is a newer version. It is the only thing that asks something to the internet, and
-//! only if the user wants it: GitHub is asked where its page of the latest version is, and its
-//! answer has the number. Nothing is downloaded, and nothing about this PC is sent.
+//! Whether there is a newer version, and putting it in the place of this one. The first is only asked
+//! if the user wants it, and the second only when they press the button.
 
-use std::ffi::c_void;
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::Path;
-use std::ptr::{null, null_mut};
-
-use windows_sys::Win32::Networking::WinHttp::{
-    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_DISABLE_REDIRECTS, WINHTTP_FLAG_SECURE,
-    WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_QUERY_LOCATION, WinHttpCloseHandle, WinHttpConnect,
-    WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpReceiveResponse,
-    WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
-};
+use std::process::Command;
+use std::time::{Duration, Instant};
 
 use crate::alerts::{Notice, notice};
+use crate::disk::UNFINISHED;
+use crate::github;
 use crate::json;
 use crate::say;
-use crate::win::wide;
 
-const HOST: &str = "github.com";
-const LATEST: &str = "/wolkowyski/wattscope/releases/latest";
-const HTTPS: u16 = 443;
-const TIMEOUT_MS: i32 = 8000;
+/// How the new version is opened when it takes the place of this one.
+pub const RENEWED: &str = "--updated";
+/// How the file of the one before is called until it closes.
+const FORMER: &str = "old";
+/// It closes the one before in a moment. After this, it is not going to.
+const TO_OPEN: Duration = Duration::from_secs(20);
 /// The version that Windows already told about, so that it does not insist every day.
 const FILE: &str = "update.txt";
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
@@ -66,9 +63,14 @@ impl Newest {
         }
     }
 
+    /// The latest one, if it is newer than this one.
+    pub fn newer(&self) -> Option<&str> {
+        self.version.as_deref().filter(|v| is_older(CURRENT, v))
+    }
+
     /// `{"checked", "version", "newer", "error"}`
     pub fn json(&self) -> String {
-        let newer = self.version.as_ref().is_some_and(|v| is_older(CURRENT, v));
+        let newer = self.newer().is_some();
         format!(
             r#"{{"checked":{},"version":{},"newer":{newer},"error":{}}}"#,
             self.checked.map_or("null".into(), |t| t.to_string()),
@@ -87,92 +89,74 @@ pub fn is_older(version: &str, than: &str) -> bool {
     numbers(version) < numbers(than)
 }
 
-/// The number at the end of an address like `…/releases/tag/v0.8.0`.
-fn version_in(address: &str) -> Option<&str> {
-    let (_, tag) = address.rsplit_once("/tag/")?;
-    let version = tag.strip_prefix('v').unwrap_or(tag);
-    let whole = version.split('.').count() == 3
-        && version
-            .split('.')
-            .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-    whole.then_some(version)
-}
-
-/// Closes itself, whatever happens after it was opened.
-struct Handle(*mut c_void);
-
-impl Handle {
-    fn of(raw: *mut c_void) -> Option<Self> {
-        (!raw.is_null()).then_some(Self(raw))
-    }
-}
-
-impl Drop for Handle {
-    fn drop(&mut self) {
-        unsafe { WinHttpCloseHandle(self.0) };
-    }
-}
-
-/// Where that page sends whoever asks for it.
-fn redirection(host: &str, page: &str) -> Option<String> {
-    unsafe {
-        let session = Handle::of(WinHttpOpen(
-            wide("wattscope").as_ptr(),
-            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-            null(),
-            null(),
-            0,
-        ))?;
-        WinHttpSetTimeouts(session.0, TIMEOUT_MS, TIMEOUT_MS, TIMEOUT_MS, TIMEOUT_MS);
-        let connection = Handle::of(WinHttpConnect(session.0, wide(host).as_ptr(), HTTPS, 0))?;
-        let request = Handle::of(WinHttpOpenRequest(
-            connection.0,
-            wide("HEAD").as_ptr(),
-            wide(page).as_ptr(),
-            null(),
-            null(),
-            null(),
-            WINHTTP_FLAG_SECURE,
-        ))?;
-        // The answer that matters is the redirection itself.
-        let stay = WINHTTP_DISABLE_REDIRECTS;
-        let size = std::mem::size_of_val(&stay) as u32;
-        let option = WINHTTP_OPTION_DISABLE_FEATURE;
-        if WinHttpSetOption(request.0, option, (&raw const stay).cast(), size) == 0
-            || WinHttpSendRequest(request.0, null(), 0, null(), 0, 0, 0) == 0
-            || WinHttpReceiveResponse(request.0, null_mut()) == 0
-        {
-            return None;
+/// Puts that version in the place of this one and opens it. If all goes well this does not come back:
+/// the new one closes this one, as when it is opened by hand.
+pub fn install(version: &str) -> Result<(), String> {
+    let program = github::download(version)?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let failed = |what: String| {
+        say!(
+            "No se pudo cambiar el programa ({what}). Descargala desde GitHub y abrila.",
+            "The program could not be replaced ({what}). Download it from GitHub and open it."
+        )
+    };
+    replace(&exe, &program).map_err(|e| failed(e.to_string()))?;
+    let opened = Command::new(&exe).arg(RENEWED).spawn();
+    let ended = opened.map(|mut child| {
+        let since = Instant::now();
+        while since.elapsed() < TO_OPEN {
+            if child.try_wait().is_ok_and(|end| end.is_some()) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(200));
         }
-        let mut address = [0u16; 512];
-        let mut size = std::mem::size_of_val(&address) as u32;
-        let found = WinHttpQueryHeaders(
-            request.0,
-            WINHTTP_QUERY_LOCATION,
-            null(),
-            address.as_mut_ptr().cast(),
-            &mut size,
-            null_mut(),
-        );
-        let letters = size as usize / std::mem::size_of::<u16>();
-        (found != 0).then(|| String::from_utf16_lossy(&address[..letters]))
-    }
+        let _ = child.kill();
+        let _ = child.wait(); // its file cannot be moved until then
+    });
+    // It is still this one: the one that was, back to its place.
+    let _ = std::fs::remove_file(&exe);
+    let _ = std::fs::rename(exe.with_extension(FORMER), &exe);
+    Err(failed(ended.err().map_or_else(
+        || say!("la nueva no arrancó", "the new one did not start"),
+        |e| e.to_string(),
+    )))
 }
 
-/// The number of the latest version. It waits for the answer.
-pub fn latest() -> Result<String, String> {
-    let address = redirection(HOST, LATEST).ok_or_else(|| {
-        say!(
-            "No se pudo preguntar: fijate si hay internet.",
-            "It could not be asked: check that there is internet."
-        )
-    })?;
-    version_in(&address).map(String::from).ok_or_else(|| {
-        say!(
-            "GitHub respondió otra cosa. Probá más tarde.",
-            "GitHub answered something else. Try later."
-        )
+/// Windows lets a program that is running change its name, but not what it says.
+fn replace(exe: &Path, program: &[u8]) -> std::io::Result<()> {
+    let [fresh, former] = [UNFINISHED, FORMER].map(|end| exe.with_extension(end));
+    let written = File::create(&fresh).and_then(|mut file| {
+        file.write_all(program)?;
+        file.sync_all()
+    });
+    let moved = written.and_then(|()| {
+        if former.exists() {
+            fs::remove_file(&former)?;
+        }
+        fs::rename(exe, &former)
+    });
+    let done = moved.and_then(|()| {
+        fs::rename(&fresh, exe).inspect_err(|_| {
+            let _ = fs::rename(&former, exe);
+        })
+    });
+    done.inspect_err(|_| {
+        let _ = fs::remove_file(&fresh);
     })
+}
+
+/// Deletes the version that was here before, when it ends closing.
+pub fn tidy() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    std::thread::spawn(move || {
+        let former = exe.with_extension(FORMER);
+        (0..30).any(|_| {
+            std::thread::sleep(Duration::from_secs(1));
+            !former.exists() || fs::remove_file(&former).is_ok()
+        })
+    });
 }
 
 #[cfg(test)]
@@ -186,12 +170,24 @@ mod tests {
     }
 
     #[test]
-    fn the_version_comes_at_the_end_of_the_address() {
-        let page = "https://github.com/wolkowyski/wattscope/releases";
-        assert_eq!(version_in(&format!("{page}/tag/v0.10.2")), Some("0.10.2"));
-        for other in ["", "/tag/v1", "/tag/vnew.0.1", "/tag/v1..2"] {
-            assert_eq!(version_in(&format!("{page}{other}")), None, "{other}");
-        }
+    fn the_new_program_takes_the_place_of_the_other_one() {
+        let dir = std::env::temp_dir().join(format!("wattscope-renew-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("wattscope.exe");
+        let says = |name: &str| fs::read_to_string(dir.join(name)).ok();
+        fs::write(&exe, "one").unwrap();
+        fs::write(dir.join("wattscope.old"), "zero").unwrap(); // what an interrupted one left
+        replace(&exe, b"two").unwrap();
+        assert_eq!(says("wattscope.exe").as_deref(), Some("two"));
+        assert_eq!(says("wattscope.old").as_deref(), Some("one"));
+        assert_eq!(says("wattscope.new"), None);
+        // If it cannot be done, everything stays as it was.
+        fs::remove_file(dir.join("wattscope.old")).unwrap();
+        fs::create_dir(dir.join("wattscope.old")).unwrap();
+        assert!(replace(&exe, b"three").is_err());
+        assert_eq!(says("wattscope.exe").as_deref(), Some("two"));
+        assert_eq!(says("wattscope.new"), None);
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

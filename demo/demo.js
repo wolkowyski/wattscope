@@ -43,6 +43,23 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
     }
     return { names: PROGRAMS, quietest: [30, 28], rows };
   }
+  /** The same hours, every five minutes. */
+  function detail(from, to) {
+    const rows = [], end = Math.min(to, Math.floor(now() / 300) * 300);
+    for (let t = from; t < end; t += 300) {
+      const one = habit(Math.floor(t / HOUR) * HOUR), at = t % HOUR;
+      if (!one || (one.on === 0.5 && at >= 900 && at < 2700)) continue;
+      const shake = (0.8 + 0.4 * chance(t / 300)) * (one.busy && chance(t / 300 + 7) > 0.92 ? 1.35 : 1), row = rowOf(t, { ...one, on: 1 / 12, watts: one.watts.map((w, i) => i > 1 ? w : w * shake) });
+      rows.push(row.map((v, i) => i && i % 3 === 0 && i > 11 ? v + Math.round(3 * chance(t + i)) : v));
+    }
+    return rows;
+  }
+  /** Each time that it was left on: the hours in a row with nobody there. */
+  function unused(since) {
+    const times = [];
+    for (const row of history(since)) if (row[10]) { const last = times.at(-1)?.at(-1); if (last && row[0] - last[0] === HOUR) times.at(-1).push(row); else times.push([row]); }
+    return { can: true, after: 0, times };
+  }
   /** Off in the hours that the history does not have, and asleep for a while on some days. */
   function uptime() {
     const since = thisHour() - 100 * DAY, gaps = [];
@@ -61,6 +78,11 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
       points.push([t, ...values, round(all * 0.92), round(all * 1.09), one.busy ? 68 : 52, one.busy ? 63 : 44]);
     }
     return { step, points };
+  }
+  /** Two months that ended last week. */
+  function billOfExample() {
+    const day = (ago) => { const at = new Date((now() - ago * DAY) * 1000); return [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, "0")).join("-"); };
+    return `${day(67)}|${day(7)}|412|${es() ? 74000 : 78}`;
   }
   const trials = { running: null, done: [{ start: started - 2 * DAY, end: "done", limits: [95, 85], stages: [
     { stage: "rest", watts: 60.2, top: 70.1, cpu: 30.8, gpu: 27.6, total: [74.7, 121], outlet: [84.1, 137], heat: [47, 32] }, { stage: "cpu", watts: 123.9, top: 124.6, cpu: 95.4, gpu: 26.6, total: [141.5, 194], outlet: [155.6, 212], heat: [88, 32] },
@@ -148,7 +170,7 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
   const ready = plain("readings.json").then((res) => res.json()).then((json) => {
     data = json;
     data.meta.config = { card_fans: "", card_lights: "", strips: "", case_name: "", card_long: "", form: "", ...data.meta.config }; // newer than the recording
-    Object.assign(data.meta.config, { lang: es() ? "es" : "en", every: "1", tariff: es() ? "150" : "0.17", currency: es() ? "ARS" : "USD", programs: "on", welcome: sessionStorage.getItem("wattscope.demo") ? "done" : "" });
+    Object.assign(data.meta.config, { lang: es() ? "es" : "en", every: "1", tariff: es() ? "150" : "0.17", currency: es() ? "ARS" : "USD", programs: "on", bill: billOfExample(), welcome: sessionStorage.getItem("wattscope.demo") ? "done" : "" });
     sessionStorage.setItem("wattscope.demo", "seen");
     flags.push([thisHour() - 16 * DAY + 1500, es() ? "Cambié la pasta térmica (ejemplo)" : "Changed the thermal paste (example)"]);
     PROGRAMS.splice(1, 3, ...(es() ? [["game.exe", "Juego de ejemplo"], ["editor.exe", "Editor de video"], ["browser.exe", "Navegador"]] : [["game.exe", "Example game"], ["editor.exe", "Video editor"], ["browser.exe", "Browser"]]));
@@ -163,6 +185,8 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
     if (path === "/phone") return reply({ open: false, home: null, away: null, firewall: "open", devices: [] });
     const [kind, what = ""] = path.split("?"), [from, to] = what.split("-");
     if (kind === "/history") return reply(history(Number(what)));
+    if (kind === "/detail") return reply(detail(Number(from), Number(to)));
+    if (kind === "/unused") return reply(unused(Number(what)));
     if (kind === "/trend") return reply(trend(Number(what)));
     if (what === "used") return reply(PROGRAMS.slice(1, 4));
     if (what === "now") { const { cpu, gpus } = data.readings[at % data.readings.length][0]; return reply([["game.exe", PROGRAMS[1][1], round((cpu[0] - 30) * 0.8, 1), round(Math.max(gpus[0][0] - 28, 0) * 0.93, 1)], ["browser.exe", PROGRAMS[3][1], 3.1, 6.4], ["windows", "Windows", 1.6, 1.1]]); }

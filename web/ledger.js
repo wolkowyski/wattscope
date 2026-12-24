@@ -208,5 +208,36 @@ const Ledger = (() => {
     return week.map((day) => day.map(({ wh, times }) => times ? wh / times : null));
   }
 
-  return { DAY, startOf, dayOf, bandsOf, pricing, dayPrice, reprice, within, put, sum, profile, sameWork, byProgram, marks, move, project, habits };
+  /** A part of an hour, from `skip` of it on. What is not watt-hours nor seconds stays as it was. */
+  const partOf = (hour, skip) => hour.map((value, i) => i === 0 ? value + hour[9] * skip : i <= 11 ? value * (1 - skip) : value);
+  /**
+   * What the PC used with nobody there and would not have used if it went to sleep after `wait`
+   * seconds. `times` are the ones that it was left on, each one with its hours: they begin when it
+   * had been alone for `counted` seconds.
+   */
+  function slept(times, wait, counted = 600) {
+    return times.flatMap((time) => {
+      let left = Math.max(wait - counted, 0);
+      return time.flatMap((hour) => {
+        const skip = Math.min(left / hour[9], 1);
+        left -= hour[9] * skip;
+        return skip < 1 ? [partOf(hour, skip)] : [];
+      });
+    });
+  }
+
+  /**
+   * What the PC used from the first to the last day of a bill, both of them inside. `share` is how
+   * much of that time the history knows: `whole` takes the rest for equal to it. Null without a day
+   * to go by.
+   */
+  function billed(hours, rates, from, to, now) {
+    const start = startOf(from), last = new Date(startOf(to) * 1000), end = unix(new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1));
+    const since = Math.max(start, hours[0]?.[0] ?? now), until = Math.min(end, now), seen = until - since;
+    if (seen < Math.min(DAY, end - start)) return null;
+    const known = sum(within(hours, since, until), rates), share = seen / (end - start), scale = (all) => ({ ...all, measured: all.measured / share, least: all.least / share, most: all.most == null ? null : all.most / share });
+    return { known, share, days: Math.round((end - start) / DAY), whole: { ...scale(known), cost: scale(known.cost), total: known.total / share } };
+  }
+
+  return { DAY, startOf, dayOf, bandsOf, pricing, dayPrice, reprice, within, put, sum, profile, sameWork, byProgram, marks, move, project, habits, slept, billed };
 })();

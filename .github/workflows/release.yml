@@ -26,14 +26,24 @@ jobs:
       - name: Publish
         run: |
           $hash = (Get-FileHash target/release/wattscope.exe).Hash.ToLower()
+          # wattscope looks at this file when it updates itself.
+          "$hash  wattscope.exe" | Set-Content target/release/wattscope.exe.sha256
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          # What is new is the part of CHANGELOG.md under the title of this version.
-          $parts = (Get-Content CHANGELOG.md -Raw -Encoding utf8) -split '(?m)^## '
-          $news = $parts | Where-Object { $_ -match "^$([regex]::Escape($version))\s" }
-          if (-not $news) { throw "CHANGELOG.md says nothing about $version" }
-          $news = ($news -split '\r?\n', 2)[1].Trim()
+          # What is new is the part of each changelog under the title of this version.
+          $news, $english = "CHANGELOG.md", "CHANGELOG.en.md" | ForEach-Object {
+            $parts = (Get-Content $_ -Raw -Encoding utf8) -split '(?m)^## '
+            $part = $parts | Where-Object { $_ -match "^$([regex]::Escape($version))\s" }
+            if (-not $part) { throw "$_ says nothing about $version" }
+            ($part -split '\r?\n', 2)[1].Trim()
+          }
           @"
           $news
+
+          ---
+
+          ## In English
+
+          $english
 
           ---
 
@@ -41,6 +51,8 @@ jobs:
 
           El archivo no está firmado, así que Windows puede mostrar un aviso de SmartScreen la primera vez. Lo compiló GitHub a partir del código de esta etiqueta.
 
+          Download ``wattscope.exe`` and open it. It takes 64-bit Windows 11; it does not ask for administrator rights nor install anything. It is not signed, so SmartScreen may show a warning the first time. GitHub built it from the code of this tag.
+
           SHA-256: ``$hash``
           "@ | Set-Content notes.md
-          gh release create $env:GITHUB_REF_NAME target/release/wattscope.exe --verify-tag --title "wattscope $version" --notes-file notes.md
+          gh release create $env:GITHUB_REF_NAME target/release/wattscope.exe target/release/wattscope.exe.sha256 --verify-tag --title "wattscope $version" --notes-file notes.md

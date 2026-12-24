@@ -60,9 +60,10 @@ Percentiles 10 y 90 de cada certificación, en porcentaje. Son los que usa el pr
 | Ventilador con su etiqueta | La mitad a la totalidad de amperes × 12 V × (RPM ÷ RPM máximas)³, más hasta 0,5 W | Seasonic declara para un mismo modelo [0,10 A de uso y 0,18 A como máximo](https://ko.seasonic.com/pub/media/pdf/consumer/datasheet/MagFlow-ARGB.pdf): por eso el mínimo es la mitad |
 | Color de las luces | Blanco, todo; un color, la suma de sus tres canales; todos los colores, la mitad | Cada LED son tres, y su brillo es proporcional al tiempo que está prendido |
 | Monitor | De la mitad de su consumo normal a su máximo; sin máximo, 1,4 veces lo normal | BenQ declara 25 W y 35 W para el [GW2790T](https://www.benq.com/en-us/monitor/home/gw2790t/spec.html), 25 y 33 para el [GW2790P](https://www.benq.com/en-us/monitor/home/gw2790p/spec.html) y 20 y 25 para el [GW2791](https://www.benq.eu/en-eu/monitor/home/gw2791/spec.html), y menos de 0,5 W dormidos los tres. La mitad como mínimo es un criterio propio: ninguno lo declara |
+| PC suspendida | 0,4–5,7 W; una notebook, hasta 3,7 W | El [Reglamento (UE) 617/2013](https://eur-lex.europa.eu/eli/reg/2013/617/2020-03-01/eng) permite 5 W a una de escritorio y 3 W a una notebook, más 0,7 W si la red puede despertarla, y da 0,4 W como lo mejor que había. Microsoft midió [4 W](https://blogs.windows.com/windowsexperience/2011/09/28/measuring-and-reducing-your-pcs-electricity-cost/) en una de escritorio. Una PC armada no tiene que cumplir ese tope, así que puede pasarlo |
 | Radeon que informa solo su chip | +10 a +30 % | En una RX 6800, el programa mostró [203 W](https://www.servethehome.com/amd-radeon-rx-6800-16gb-gpu-review/6/) y la placa entera midió [237 W](https://kitguru.net/components/graphic-cards/dominic-moass/amd-rx-6800-review/30): 17 % más. Son dos equipos distintos |
 
-Los números de AnandTech, Elektroda, Noctua, Igor's Lab, Crucial, Seasonic, ServeTheHome, KitGuru, las bombas y las luces se tomaron de los resúmenes de un buscador: sus páginas no se abrieron para confirmarlos.
+Los números de AnandTech, Elektroda, Noctua, Igor's Lab, Crucial, Seasonic, ServeTheHome, KitGuru, Microsoft, el reglamento europeo, las bombas y las luces se tomaron de los resúmenes de un buscador: sus páginas no se abrieron para confirmarlos.
 
 ### Tiras de luces del gabinete
 
@@ -414,6 +415,7 @@ Del código GPL no se copia nada: se estudian el enfoque y los resultados, y se 
 | 8 | Acceso desde fuera de casa con Tailscale, desde un Android, y la página agregada a la pantalla de inicio | Por wifi ya se probó con un iPhone 14 |
 | 9 | La PC en 3D en una GPU integrada | Cuadros por segundo y consumo; en un teléfono, el gasto de batería |
 | 10 | «Sin usar» con un juego que se maneja solo con joystick | Ver si le pide a Windows que siga despierto |
+| 15 | Lo que usa una PC suspendida | Medidor de enchufe |
 | 11 | El aviso de reposo más alto de lo habitual en el uso diario | Hacen falta varios días de historial |
 
 ## Correcciones a análisis externos

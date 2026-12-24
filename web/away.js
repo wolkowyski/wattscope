@@ -15,9 +15,10 @@ const FAREWELLS = {
   silent: ["away", L("Sin conexión", "Not connected"), remote ? L("La PC dejó de responder", "The PC stopped answering") : L("wattscope dejó de responder", "wattscope stopped answering"), remote
     ? L("Puede ser un corte de luz, que esté apagada, suspendida o en otra red, o el wifi. Esta página la sigue buscando.", "It may be a power cut, that it is off, asleep or on another network, or the wifi. This page keeps looking for it.")
     : L("Puede que se haya cerrado. Abrilo y esta página sigue sola.", "It may have closed. Open it and this page goes on by itself.")],
+  renewing: ["away", L("Actualizando", "Updating"), L("Se está abriendo la versión nueva", "The new version is opening"), L("Son unos segundos, y esta página sigue sola.", "It takes a few seconds, and this page goes on by itself.")],
   network: ["away", L("Sin red", "No network"), L("Este equipo se quedó sin red", "This device has no network"), L("La PC puede estar bien: lo que falta es la conexión de acá. Esta página sigue sola cuando vuelva.", "The PC may be fine: what is missing is the connection here. This page goes on by itself when it comes back.")],
 };
-const farewellOf = () => FAREWELLS[gone.why === "silent" && remote && !navigator.onLine ? "network" : gone.why] ?? FAREWELLS.silent;
+const farewellOf = () => renewing ? FAREWELLS.renewing : FAREWELLS[gone.why === "silent" && remote && !navigator.onLine ? "network" : gone.why] ?? FAREWELLS.silent;
 const agoFormat = new Intl.RelativeTimeFormat(LOCALE);
 function ago(ms) {
   const minutes = Math.floor((Date.now() - ms) / 60_000);

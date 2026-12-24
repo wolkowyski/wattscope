@@ -46,6 +46,8 @@ function fmtRange([lo, hi], unit = "W") {
   return `${from === to ? to : `${from} ${L("a", "to")} ${to}`} ${unit}`;
 }
 const fmtWh = (wh) => wh < 1000 ? `${nf1.format(wh)} Wh` : `${nf2.format(wh / 1000)} kWh`;
+/** For the sentences with figures: a number never goes on one line and its unit on the next one. */
+const tied = (text) => text.replace(/(\d) (?=°|k?Wh?\b|h\b|min\b)|([≈$]) (?=\S)/g, "$1$2\u00a0");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** Creates an element; strings become text nodes, so device names can never inject markup. */

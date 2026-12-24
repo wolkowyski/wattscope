@@ -9,7 +9,7 @@ async function loadUptime() {
     const res = await fetch("/uptime");
     if (res.ok) uptime = await res.json();
   } catch { uptimeAt = 0; /* the status at the top already says that wattscope is closed */ }
-  if (page === "history") { renderAwake(); renderChanges(); }
+  if (page === "history") { renderAwake(); renderChanges(); redrawDay(); }
 }
 const HOW = { on: L("Prendida", "On"), asleep: L("Suspendida", "Asleep"), off: L("Apagada", "Off"), cut: L("Corte de luz o cuelgue", "Power cut or freeze"), unknown: L("Sin datos", "No data") };
 /** What the PC did between two moments, one stretch after the other: `[from, to, kind]`. */

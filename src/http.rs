@@ -9,6 +9,7 @@ use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
+use crate::browser;
 use crate::collector::{Hub, Visitor};
 use crate::diagnose;
 use crate::firewall;
@@ -35,6 +36,9 @@ const APP_JS: &str = concat!(
     include_str!("../web/uptime.js"),
     include_str!("../web/changes.js"),
     include_str!("../web/beside.js"),
+    include_str!("../web/day.js"),
+    include_str!("../web/asleep.js"),
+    include_str!("../web/house.js"),
     include_str!("../web/programs.js"),
     include_str!("../web/chart.js"),
     include_str!("../web/parts.js"),
@@ -83,6 +87,8 @@ const EVENTS_WITH_DETAIL: &str = "/events?detail";
 /// Connections from outside at the same time: plenty for a family, and not enough to do harm.
 const MAX_PHONES: usize = 24;
 const TIMEOUT: Duration = Duration::from_secs(5);
+/// The one when the clocks go back.
+const LONGEST_DAY: u64 = DAY + 3600;
 /// What a wrong key costs, on top of being one in 10^24.
 const WRONG_KEY: Duration = Duration::from_millis(500);
 
@@ -268,10 +274,17 @@ fn look(stream: &mut TcpStream, hub: &Hub, path: &str) -> Option<std::io::Result
         }
         _ => {
             let (name, number) = path.split_once('?')?;
+            if name == "/detail" {
+                let (from, to) = number.split_once('-')?;
+                let (from, to): (u64, u64) = (from.parse().ok()?, to.parse().ok()?);
+                let json = hub.detail_json(from, to.min(from.saturating_add(LONGEST_DAY)));
+                return Some(respond(stream, "200 OK", JSON, &json));
+            }
             let number = number.parse().ok()?;
             let json = match name {
                 "/trend" => hub.trend_json(u64::clamp(number, 60, DAY)),
                 "/history" => hub.history_json(number),
+                "/unused" => hub.unused_json(number),
                 _ => return None,
             };
             respond(stream, "200 OK", JSON, &json)
@@ -316,6 +329,11 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
             respond(&mut stream, "200 OK", TEXT, "")
         }
         ("POST", "/sleep") => answer(&mut stream, hub.sleep()),
+        // The user is the one who changes it.
+        ("POST", "/sleep/settings") => {
+            browser::show("ms-settings:powersleep");
+            respond(&mut stream, "200 OK", TEXT, "")
+        }
         ("GET", "/phone") => respond(&mut stream, "200 OK", JSON, &phone_json(hub, port)),
         ("POST", "/phone/change") => {
             hub.change_phones(&request.body);
@@ -337,6 +355,7 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
             respond(&mut stream, "200 OK", TEXT, "")
         }
         ("POST", "/update") => answer(&mut stream, hub.look_for_update()),
+        ("POST", "/update/install") => answer(&mut stream, hub.install_update()),
         ("POST", "/trial") => answer(&mut stream, hub.trial(&request.body)),
         ("POST", "/programs/forget") => answer(&mut stream, hub.forget_programs()),
         ("GET", path) if path.starts_with(PROGRAMS) => {

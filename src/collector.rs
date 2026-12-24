@@ -5,7 +5,7 @@
 use std::collections::VecDeque;
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -17,7 +17,8 @@ use crate::detail::{Cards, Detail};
 use crate::estimate::{self, Range};
 use crate::fault;
 use crate::finish::Finish;
-use crate::history::{Energy, History};
+use crate::github;
+use crate::history::{self, Energy, History};
 use crate::inventory::{
     Adapter, Core, Disk, Form, Smbios, cores, cpu_name, dedicated_gpus, disks, integrated_gpu,
     monitors, smbios,
@@ -44,8 +45,9 @@ use crate::trend::{Heat, Watts};
 use crate::trial::{Seen, Trials};
 use crate::update::{self, Newest};
 use crate::win::{
-    Battery, CounterArray, SCREENS_OFF, Work, clock_skew, country, currency_sign, day_name,
-    is_alone, is_untouched, on_battery, start_of_month, start_of_today, start_of_week, suspend,
+    Battery, CounterArray, SCREENS_OFF, Work, can_sleep, clock_skew, country, currency_sign,
+    day_name, is_alone, is_untouched, on_battery, sleeps_after, start_of_month, start_of_today,
+    start_of_week, suspend,
 };
 
 const SAMPLES: usize = 300;
@@ -1266,7 +1268,7 @@ impl Hub {
 
     /// Asks GitHub for the latest version, now. The page gets the answer with its settings.
     pub fn look_for_update(&self) -> Result<(), String> {
-        let answer = update::latest();
+        let answer = github::latest();
         let mut s = self.state.lock().unwrap();
         let s = &mut *s;
         let news = s
@@ -1276,6 +1278,36 @@ impl Hub {
         s.config_version += 1;
         self.saved.notify_all();
         answer.map(|_| ())
+    }
+
+    /// Puts the latest version in the place of this one. It only comes back if it could not.
+    pub fn install_update(&self) -> Result<(), String> {
+        static BUSY: AtomicBool = AtomicBool::new(false);
+        let version = {
+            let s = self.state.lock().unwrap();
+            if s.trials.1.is_running() {
+                return Err(say!(
+                    "Hay una prueba en curso: esperá a que termine.",
+                    "A test is running: wait until it is over."
+                ));
+            }
+            s.newest.newer().map(String::from)
+        };
+        let Some(version) = version else {
+            return Err(say!(
+                "Ya tenés la última.",
+                "You already have the latest one."
+            ));
+        };
+        if BUSY.swap(true, Ordering::Relaxed) {
+            return Err(say!(
+                "Ya se está actualizando.",
+                "It is already being updated."
+            ));
+        }
+        let done = update::install(&version);
+        BUSY.store(false, Ordering::Relaxed);
+        done
     }
 
     /// `start` with its values in the next lines, or `stop`.
@@ -1328,6 +1360,24 @@ impl Hub {
 
     pub fn history_json(&self, since: u64) -> String {
         self.state.lock().unwrap().history.json(since)
+    }
+
+    /// Every few minutes between two moments.
+    pub fn detail_json(&self, from: u64, to: u64) -> String {
+        let pending = self.state.lock().unwrap().history.pending();
+        history::detail(&self.data_dir, from, to, pending)
+    }
+
+    /// `{"can", "after", "times"}`: whether this PC knows how to sleep, after how many seconds
+    /// Windows puts it to sleep, with 0 for never, and each time that it was left on since a moment.
+    pub fn unused_json(&self, since: u64) -> String {
+        let pending = self.state.lock().unwrap().history.pending();
+        format!(
+            r#"{{"can":{},"after":{},"times":{}}}"#,
+            can_sleep(),
+            json::number(sleeps_after().map(f64::from), 0),
+            history::unused(&self.data_dir, since, clock_skew(), pending)
+        )
     }
 
     pub fn trend_json(&self, span: u64) -> String {

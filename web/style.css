@@ -818,6 +818,26 @@ select { font: inherit; color: var(--ink); }
 .awake-key i { width: 1.25rem; height: .75rem; border: 0; } .awake-key .down { background: var(--wash); box-shadow: inset 0 0 0 1px var(--ink-2); } .awake-key .cut { width: .25rem; background: var(--critical); } .awake-key { flex-wrap: wrap; gap: var(--s1) var(--s4); } .awake-key li { white-space: nowrap; }
 .awake-hours p { position: relative; height: 1.25rem; font-size: var(--t-xs); } .awake-hours p span { position: absolute; transform: translateX(-50%); white-space: nowrap; } .awake-hours p span:first-child { transform: none; } .awake-hours p span:last-child { transform: translateX(-100%); }
 #awake .note { margin-top: var(--s2); }
+/* A day up close: the same inks as the bars, and the degrees below on the same hours. */
+.day-plot { height: 25rem; margin-top: var(--s3); cursor: crosshair; touch-action: pan-y; user-select: none; } .day-plot.empty { height: 12rem; cursor: default; }
+#day .verdict:empty { display: none; }
+.warmth { fill: none; stroke-width: 2; stroke-linejoin: round; } .warmth-0 { stroke: var(--cpu); } .warmth-1 { stroke: var(--gpu); }
+.day-plot .part-3:not(.sure) { fill: url(#hatch-day); } #hatch-day rect { fill: var(--others); } #blind rect { fill: var(--rule); }
+.hole > rect { fill: none; } .hole.blind > rect { fill: url(#blind); } .sw.blind { background: repeating-linear-gradient(135deg, var(--rule) 0 1.5px, transparent 1.5px .375rem); }
+.peak { fill: var(--paper); stroke: var(--ink); stroke-width: 2; } .plot .peak-say { fill: var(--ink); font-weight: 600; paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; }
+.cursor { fill: none; stroke: var(--ink); } .chosen { fill: var(--ink); opacity: .16; } .flag.still { cursor: inherit; } #day-hint, #day .stretch { margin-top: var(--s3); }
+/* If it slept by itself: what it costs, and the days when it happened. Green is only what would be saved. */
+.left-box { --paper: var(--sheet); display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: var(--s4) var(--s5); margin-top: var(--s4); padding: var(--s4); background: var(--paper); border-block: 1px solid var(--rule); }
+.left-box > .note { grid-column: 1 / -1; max-width: 100ch; } .left-box h3 { font-size: var(--t-h3); } .left-box p + p { margin-top: var(--s2); } .left-box .amount + p { margin-top: 0; } #left-price:empty, #left-windows:empty { display: none; }
+.left-plot { height: 14rem; margin-top: var(--s2); border: 0; }
+.left-bar .used, .left-key .used { fill: var(--ink); background: var(--ink); } .left-bar .wait, .left-key .wait { fill: var(--ink-2); background: var(--ink-2); opacity: .55; } .left-bar .slept, .left-key .slept { fill: var(--ok); background: var(--ok); }
+.left-bar .back { fill: transparent; } .left-bar:hover .back { fill: color-mix(in srgb, var(--ink) 9%, transparent); } .left-key { flex-wrap: wrap; gap: var(--s1) var(--s4); } .left-key i { width: .75rem; height: .75rem; border: 0; }
+/* The bill: a bar is all of it, and the share of the PC is the part with ink. */
+.house { --paper: var(--sheet); display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: var(--s4) var(--s5); margin-top: var(--s4); padding: var(--s4); background: var(--paper); border-block: 1px solid var(--rule); }
+.house h3 { font-size: var(--t-h3); margin-bottom: var(--s2); } .house .field { flex-basis: 9rem; } .house .note { margin-top: var(--s2); } .house .plain { margin-top: 0; } #house-price { margin-top: var(--s3); } #house-price:empty { display: none; } .house .save { margin-top: var(--s2); } .remote .house { grid-template-columns: minmax(0, 1fr); }
+.house-bar { display: flex; height: 2.75rem; margin-top: var(--s3); background: var(--wash); border: 2px solid var(--ink); } .house-bar i, .house-key i { background: var(--ink); } .house-bar i { min-width: 2px; } .house-bar i + i { min-width: 0; } :is(.house-bar, .house-key) .guess { background: repeating-linear-gradient(135deg, var(--ink) 0 2px, transparent 2px .375rem); }
+.house-key { flex-wrap: wrap; gap: var(--s1) var(--s4); margin-top: var(--s2); } .house-key i { width: .75rem; height: .75rem; border: 0; } .house-key .rest { background: var(--wash); box-shadow: inset 0 0 0 1px var(--ink-2); }
+.alert-do { display: flex; flex: none; gap: var(--s2); align-items: center; }
 .bands { display: grid; gap: var(--s3); } .bands ul, .step-list { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; } .bands ul:empty { display: none; } .bands li { padding-top: var(--s3); border-top: 1px dashed var(--rule); } .bands li > button { margin-left: auto; } .bands .fields { align-items: end; } .bands .field { flex: 1 1 6rem; } .bands .check { height: 2.25rem; }
 #steps-form { display: grid; gap: var(--s3); margin-top: var(--s2); padding: var(--s3); background: var(--wash); } #steps-form p { margin: 0; padding: 0; border: 0; }
 #peer-add { align-items: end; } #peer-add button { height: 2.25rem; } #peers-list li { grid-template-columns: minmax(0, 1fr) auto auto; } #peers-list:empty { display: none; }
@@ -1109,6 +1129,7 @@ footer .icon { width: 1.25rem; height: 1.25rem; color: var(--ink-2); }
   .foot { grid-template-columns: 1fr 1fr; } .plate-name { grid-column: 1 / -1; }
   section { margin-top: var(--s6); scroll-margin-top: 4rem; }
   .phone { grid-template-columns: 1fr; } .handset { justify-self: center; }
+  .left-box, .house { grid-template-columns: minmax(0, 1fr); padding: var(--s3); } .day-plot { height: 22rem; }
   .marks { grid-template-columns: 1fr 1fr; } .marks div:nth-child(3) { border-left: 0; } .marks div:nth-child(n+3) { border-top: 1px solid var(--rule); }
   /* First what it costs, and the meter below. */
   .today { grid-template-columns: 1fr 1fr; grid-template-rows: none; } .today .meter { order: 1; grid-column: 1 / -1; border-radius: 0 0 var(--radius-m) var(--radius-m); padding: var(--s3); } .today #disc { order: 2; }
