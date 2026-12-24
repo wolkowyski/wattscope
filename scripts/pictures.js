@@ -34,6 +34,8 @@ const month = () => { document.querySelector('[name="kind"][value="month"]').cli
 const PICTURES = {
   flow: (tab, slugs) => section(tab, slugs.now, ["flow"], 0),
   parts: (tab, slugs) => section(tab, slugs.now, ["view"], 0),
+  part: (tab) => section(tab, "parte-gpu0", ["view"], 0, async () => { await new Promise((done) => setTimeout(done, 300)); $("part-open").click(); const slide = $("try-controls").querySelector("input"); slide.value = 75; slide.dispatchEvent(new Event("input")); }),
+  whatif: (tab) => section(tab, "whatif", ["whatif"], 12, () => { const card = $("whatif-card"); card.value = "RTX 5090"; card.dispatchEvent(new Event("input", { bubbles: true })); }),
   history: (tab, slugs) => section(tab, slugs.history, ["period"], 12, month),
   day: (tab, slugs) => section(tab, slugs.history, ["day"], 12, async () => { look("day", new Date(Date.now() - 3 * 864e5)); await new Promise((done) => setTimeout(done, 1500)); }),
   asleep: (tab, slugs) => section(tab, slugs.history, ["left"]),

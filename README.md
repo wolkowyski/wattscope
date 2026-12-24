@@ -21,7 +21,7 @@ Hace falta Windows 11 de 64 bits. No pide permisos de administrador ni instala d
 1. Descargá `wattscope.exe` de la [última versión](https://github.com/wolkowyski/wattscope/releases/latest) y guardalo donde quieras. Es un solo archivo, sin instalador.
 2. Abrilo. Como no está firmado, Windows puede mostrar un aviso de SmartScreen la primera vez.
 3. Se abre la página y queda un ícono al lado del reloj con los watts de ahora. Desde ahí se vuelve a abrir, se empieza una sesión, se elige si arranca con Windows y se cierra.
-4. La primera vez, una bienvenida cuenta de dónde sale cada dato, enseña a poner HWiNFO y te lleva a lo que Windows no sabe: la fuente, el gabinete, el precio de la luz y el celular. Todo se puede saltar.
+4. La primera vez, una bienvenida cuenta de dónde sale cada dato, enseña a poner HWiNFO y te pregunta ahí mismo lo que Windows no sabe: la fuente, el gabinete y el precio de la luz. Todo se puede saltar.
 
 ![La bienvenida: lo que usa la PC en ese momento, junto al dibujo que después se desarma](docs/img/es/welcome.webp)
 
@@ -51,6 +51,10 @@ La PC se ve en 3D: se gira, se separan sus piezas y se pinta por consumo, temper
 
 ![Armar la PC: el gabinete, el cooler y los ventiladores de cada conector, con los lugares libres a la vista](docs/img/es/build.webp)
 
+**Cada parte se puede ver sola.** Al tocarla, el resto desaparece y queda ella para girarla y abrirla, con los nombres de lo que tiene adentro. Al lado hay algo para probar, como bajarle la tensión al procesador o el límite a la placa de video, y la física que lo explica con los números de ese momento. El interior es el de una típica, no una foto de la tuya.
+
+![La placa de video sola y abierta: el chip, su memoria y las bobinas, con el límite de consumo para probar al lado](docs/img/es/part.webp)
+
 Cuando el consumo de una parte sube de golpe, un pulso recorre su cable y la parte se ilumina.
 
 La página tiene tres partes: **Ahora**, con el consumo en vivo; **Historial**, con lo que gastó cada día, semana, mes y año; y **Tu PC**, con la configuración ordenada en grupos.
@@ -59,7 +63,11 @@ En **Medición** cada dato cuenta quién lo mide o cómo se estima, con qué mar
 
 ![Tu PC: el buscador, el menú con cómo está cada grupo y, en Medición, qué tan bueno es cada dato](docs/img/es/settings.webp)
 
-El gráfico en vivo va de los últimos 5 minutos a las últimas 24 horas, con las temperaturas abajo; arrastrando sobre él se ve cuánto gastó ese rato. Los sensores se leen cada 1 a 10 segundos, a elección. La página y el ícono están en español y en inglés, y el costo se calcula en la moneda que elijas.
+**¿Y si le pongo esto?** prueba otra placa de video, otro procesador, más discos u otro monitor antes de comprarlos: dice si tu fuente lo aguanta, con cuánto margen, y cuánto sumaría en la boleta con tus horas de uso.
+
+![Una RTX 5090 en lugar de la placa de ahora: a la fuente le sobra, y cuánto sumaría por mes](docs/img/es/whatif.webp)
+
+El gráfico en vivo va de los últimos 5 minutos a las últimas 24 horas, con las temperaturas abajo. Arriba dice en una frase cuánto usó y cuándo fue lo más alto; arrastrando sobre él se ve cuánto gastó ese rato. Los sensores se leen cada 1 a 10 segundos, a elección. La página y el ícono están en español y en inglés, y el costo se calcula en la moneda que elijas.
 
 El historial guarda por separado lo medido y lo que se estima en el enchufe, y muestra el costo de los dos. También dice en qué parte de la PC se fue, a qué horas la usás más, cuánto tiempo estuvo prendida sin que nadie la usara, cómo va a cerrar el mes y a qué equivale todo eso. Si cambia el precio de la luz, lo anterior conserva el que tenía. Cada período se puede imprimir o bajar para Excel.
 
@@ -71,11 +79,11 @@ El historial guarda por separado lo medido y lo que se estima en el enchufe, y m
 
 ![Cuánto se ahorraría si la PC se durmiera sola, con datos de ejemplo](docs/img/es/asleep.webp)
 
-**Qué cambió** compara cada período con el anterior: si estuvo más tiempo prendida o si trabajó más, y qué parte lo explica. **Cuándo la usás** muestra cada día en una tira, con las suspensiones y los cortes de luz, y al lado las horas de más consumo de una semana típica. Las tiras salen del registro de Windows, así que incluyen semanas anteriores a instalar wattscope.
+**Qué cambió** compara cada período con el anterior: si estuvo más tiempo prendida o si trabajó más, y qué parte lo explica. **Cuándo la usás** muestra cada día en una tira, con más tinta en las horas de más consumo, y las suspensiones y los cortes de luz. Al lado, desde las dos semanas de historial, tu semana típica. Las tiras salen del registro de Windows, así que incluyen semanas anteriores a instalar wattscope.
 
 ![Qué cambió contra el mes anterior y cuándo estuvo prendida la PC, con datos de ejemplo](docs/img/es/when.webp)
 
-**Antes y después** dice si un cambio sirvió. Anotás «Cambié la pasta térmica», y wattscope pone los días de antes al lado de los de después: consumo, costo, horas prendida y temperaturas. Estas también se comparan **a igual trabajo**, solo con las horas en que la parte usó casi los mismos watts, para que jugar más no parezca calentar más. Los mismos números sirven para poner dos períodos cualquiera uno al lado del otro.
+**Antes y después** es la libreta de tu PC, y dice si cada cambio sirvió. Anotás «Cambié la pasta térmica», y wattscope pone los días de antes al lado de los de después: consumo, costo, horas prendida y temperaturas. Estas también se comparan **a igual trabajo**, solo con las horas en que la parte usó casi los mismos watts, para que jugar más no parezca calentar más. Los mismos números sirven para poner dos períodos cualquiera uno al lado del otro.
 
 ![Antes y después de cambiar la pasta térmica, con datos de ejemplo: el procesador quedó más frío a igual trabajo](docs/img/es/before.webp)
 
@@ -254,7 +262,7 @@ La lista de fuentes sale de la [exportación oficial de 80 PLUS](https://www.cle
 
 `node demo/build.mjs target/demo` arma la misma página con unos minutos grabados en la PC de desarrollo y un historial de ejemplo, sin nada detrás: cualquier servidor de archivos la muestra. El workflow *Demo* la publica en GitHub Pages.
 
-`packaging/winget.ps1 -Version 0.15.0` escribe y valida los manifiestos de winget de una versión ya publicada.
+`packaging/winget.ps1 -Version 0.16.0` escribe y valida los manifiestos de winget de una versión ya publicada.
 
 Al subir una etiqueta `v*`, GitHub compila el ejecutable, comprueba que arranque y publica la versión con lo que dicen de ella `CHANGELOG.md` y `CHANGELOG.en.md`, junto con el SHA-256 que wattscope mira al actualizarse.
 

@@ -168,6 +168,28 @@ Las medidas de 74 modelos salen de la página de su fabricante, leída a través
 
 Ningún programa ve cuánto mide una placa. Solo se sabe cuando la vende la propia NVIDIA, porque hay un único modelo de cada una: sale de sus páginas de las series [50](https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5090/), [40](https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4080-family/) y [30](https://nvidia.com/en-eu/geforce/graphics-cards/30-series/compare), y de su [comparador](https://www.nvidia.com/en-us/geforce/graphics-cards/compare/) para las anteriores. En las demás el dibujo usa un largo de ejemplo según sus ventiladores (172, 236 o 300 mm), y se puede escribir el verdadero.
 
+## Consumo de otras partes
+
+Los usa «¿Y si le pongo esto?», y están en `web/gear.js`. Se leyeron en las páginas de los fabricantes el 24-12-2026; lo que no se encontró no está.
+
+| Qué | Dato | De dónde sale |
+|---|---|---|
+| GeForce RTX 50, 40, 30, 20 y GTX 16 | Watts de la placa entera y fuente que pide | [Comparador de NVIDIA](https://www.nvidia.com/en-us/geforce/graphics-cards/compare/). Si un modelo tiene dos valores según la memoria, el más alto |
+| Radeon RX 9000, 7000 y 6000 | «Typical Board Power» y fuente mínima | [Especificaciones de AMD](https://www.amd.com/en/products/specifications/graphics.html). De la RX 7900 GRE no dice la fuente |
+| Ryzen 9000, 8000G, 7000 y 5000 | TDP × 1,35 | El TDP, de las [especificaciones de AMD](https://www.amd.com/en/products/specifications/processors.html). El 1,35 es la cuenta que AMD usa en todos los zócalos de la era Zen, según [le aclaró a Tom's Hardware](https://www.tomshardware.com/news/amd-corrects-socket-am5-for-ryzen-7000-power-specs-230w-peak-power-170w-tdp): 170 W son 230. La misma nota avisa que algunos Ryzen 5000 de 65 W usan menos, y da los 76 W del 5600X, que va con ese valor; en los otros, la cuenta puede quedar unos watts por arriba |
+| Core de 12.ª, 13.ª y 14.ª generación y Core Ultra 200S | «Maximum Turbo Power» | La ficha de cada uno, por ejemplo la del [i9-14900K](https://www.intel.com/content/www/us/en/products/sku/236773/intel-core-i9-processor-14900k-36m-cache-up-to-6-00-ghz/specifications.html) |
+| Discos de más | 8, 4 y 9 W como máximo para NVMe, SATA y rígido | Los mismos topes de «Partes sin sensor» |
+
+## Lo que se prueba en cada parte
+
+| Parte | Con qué se calcula | De dónde sale |
+|---|---|---|
+| Procesador y placa de video | P ≈ C · V² · f. Para el límite de la placa, velocidad ≈ raíz cúbica de los watts, porque la tensión sube casi con la velocidad | Es la aproximación de siempre para el consumo dinámico de un chip. No cuenta lo que pierde estando quieto, y la página lo dice |
+| RAM | Se reescribe entera cada 32 ms la DDR5 y cada 64 la DDR4, a menos de 85 °C | [Resumen de la norma](https://en.wikipedia.org/wiki/DDR5_SDRAM). El [documento de Micron](https://www.micron.cn/content/dam/micron/global/public/products/white-paper/ddr5-new-features-white-paper.pdf) da un comando de refresco cada 3,9 µs |
+| Discos | 5000, 550 y 180 MB/s con 6, 3 y 6,5 W | Valores típicos elegidos para el ejemplo, no del disco del usuario |
+| Ventiladores | Aire con la velocidad, consumo con su cubo, ruido con 50 · log₁₀ | [Leyes de los ventiladores](https://www.engineeringtoolbox.com/fan-affinity-laws-d_196.html), y la del ruido, de [Comair Rotron](https://comairrotron.com/article/acoustic-noise-causes-rating-systems-and-design-guidelines.html). El calor que se lleva el aire: 1,2 kg/m³ y 1005 J/(kg·K) |
+| Placa madre | I = P / V con 1,2 V, y la pérdida como I² · R | La tensión es una típica: wattscope no la lee |
+
 ## Equivalencias del historial
 
 | Dato | Valor | De dónde sale |

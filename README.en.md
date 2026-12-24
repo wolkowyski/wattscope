@@ -21,7 +21,7 @@ It needs 64-bit Windows 11. It does not ask for administrator rights or install 
 1. Download `wattscope.exe` from the [latest release](https://github.com/wolkowyski/wattscope/releases/latest) and keep it wherever you like. It is a single file, without an installer.
 2. Open it. It is not signed, so Windows may show a SmartScreen warning the first time.
 3. The page opens and an icon with the current watts stays next to the clock. From there you can open it again, begin a session, choose whether it starts with Windows, and close it.
-4. The first time, a welcome tells where each figure comes from, teaches how to set up HWiNFO and takes you to what Windows does not know: the supply, the case, the price of electricity and the phone. All of it can be skipped.
+4. The first time, a welcome tells where each figure comes from, teaches how to set up HWiNFO and asks you, right there, what Windows does not know: the supply, the case and the price of electricity. All of it can be skipped.
 
 ![The welcome: what the PC uses at that moment, beside the drawing that comes apart later](docs/img/en/welcome.webp)
 
@@ -51,6 +51,10 @@ The PC is shown in 3D: you can turn it, take it apart and colour it by power, te
 
 ![Building the PC: the case, the cooler and the fans of each header, with the free places in sight](docs/img/en/build.webp)
 
+**Each part can be seen on its own.** Choose one and the rest goes away: it stays alone to be turned and opened, with the names of what it has inside. Beside it there is something to try, like lowering the voltage of the processor or the limit of the video card, and the physics that explains it with the figures of that moment. The inside is the one of a typical one, not a photo of yours.
+
+![The video card on its own and opened: the chip, its memory and the coils, with the power limit to try beside it](docs/img/en/part.webp)
+
 When the power of a part jumps, a pulse runs along its cable and the part lights up.
 
 The page has three parts: **Now**, with the live consumption; **History**, with what each day, week, month and year used; and **Your PC**, with the settings in groups.
@@ -59,7 +63,11 @@ In **Measuring**, each figure tells what measures it or how it is estimated, its
 
 ![Your PC: the search, the menu with how each group is and, in Measuring, how good each figure is](docs/img/en/settings.webp)
 
-The live chart goes from the last 5 minutes to the last 24 hours, with the temperatures below, and dragging over it tells what that while used. The sensors are read every 1 to 10 seconds, as you choose. The page and the icon are in Spanish and in English, and the cost is worked out in the currency you choose.
+**What if I put this in?** tries another video card, another processor, more disks or one more monitor before you buy them: it says whether your supply can stand it, with how much to spare, and what it would add to the bill with your hours of use.
+
+![An RTX 5090 in the place of the card of now: the supply has room to spare, and what it would add in a month](docs/img/en/whatif.webp)
+
+The live chart goes from the last 5 minutes to the last 24 hours, with the temperatures below. Above, a sentence says how much it used and when the highest was, and dragging over it tells what that while used. The sensors are read every 1 to 10 seconds, as you choose. The page and the icon are in Spanish and in English, and the cost is worked out in the currency you choose.
 
 The history keeps what is measured apart from what is estimated at the outlet, and shows the cost of both. It also tells which part of the PC used it, at what hours you use it most, how long it was on with nobody using it, how the month will end and what all of that is equal to. If the price of electricity changes, what came before keeps the one it had. Any period can be printed or downloaded for Excel.
 
@@ -71,11 +79,11 @@ The history keeps what is measured apart from what is estimated at the outlet, a
 
 ![How much would be saved if the PC went to sleep by itself, with sample data](docs/img/en/asleep.webp)
 
-**What changed** compares each period with the one before: whether it was on for longer or it worked harder, and which part explains it. **When you use it** shows each day as a strip, with the times it slept and the power cuts, and beside it the hours of a usual week that use the most. The strips come from the log of Windows, so they include weeks before wattscope was installed.
+**What changed** compares each period with the one before: whether it was on for longer or it worked harder, and which part explains it. **When you use it** shows each day as a strip, with more ink in the hours that used the most, and the times it slept and the power cuts. Beside it, once there are two weeks of history, your usual week. The strips come from the log of Windows, so they include weeks before wattscope was installed.
 
 ![What changed against the month before and when the PC was on, with sample data](docs/img/en/when.webp)
 
-**Before and after** tells whether a change was worth it. Write down “Changed the thermal paste”, and wattscope puts the days before it beside the ones after: consumption, cost, hours on and temperatures. These are compared **with the same work** too, only with the hours when the part used almost the same watts, so that playing more does not look like running hotter. The same figures put any two periods side by side.
+**Before and after** is the notebook of your PC, and tells whether each change was worth it. Write down “Changed the thermal paste”, and wattscope puts the days before it beside the ones after: consumption, cost, hours on and temperatures. These are compared **with the same work** too, only with the hours when the part used almost the same watts, so that playing more does not look like running hotter. The same figures put any two periods side by side.
 
 ![Before and after changing the thermal paste, with sample data: the processor ran cooler with the same work](docs/img/en/before.webp)
 
@@ -254,7 +262,7 @@ The list of supplies comes from the [official export of 80 PLUS](https://www.cle
 
 `node demo/build.mjs target/demo` puts together the same page with some minutes recorded on the PC where it is made and a sample history, with nothing behind it: any file server shows it. The *Demo* workflow publishes it on GitHub Pages.
 
-`packaging/winget.ps1 -Version 0.15.0` writes and validates the winget manifests of a version that is already published.
+`packaging/winget.ps1 -Version 0.16.0` writes and validates the winget manifests of a version that is already published.
 
 When a `v*` tag is pushed, GitHub builds the program, checks that it starts and publishes the version with what `CHANGELOG.md` and `CHANGELOG.en.md` say about it, along with the SHA-256 that wattscope looks at when it updates itself.
 

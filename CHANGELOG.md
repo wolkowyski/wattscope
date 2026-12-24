@@ -2,6 +2,20 @@
 
 Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wolkowyski/wattscope/releases). [In English](CHANGELOG.en.md).
 
+## 0.16.0
+
+Todo se entiende de un vistazo, y cada parte de la PC se puede abrir.
+
+- **Cada parte, sola.** Al tocar una, la cámara va hasta ella y el resto desaparece. La girás, la abrís y ves qué tiene adentro, con los nombres. Al lado hay algo para probar: bajarle la tensión al procesador, el límite a la placa de video, la velocidad a un ventilador. Y la física que hay detrás, con los números de ese momento. Por dentro es una típica, no una foto de la tuya. Cada una tiene su dirección, y se vuelve con el botón de atrás del navegador.
+- **¿Y si le pongo esto?,** en Tu PC. Elegís otra placa, otro procesador, discos o un monitor, y dice si tu fuente lo aguanta, con cuánto margen, y cuánto sumaría por mes con tus horas de uso. Los watts son los que declaran NVIDIA, AMD e Intel.
+- **La bienvenida sigue a la mano.** La PC se arma sola al entrar y después la cámara va pegada al scroll. Debajo de los watts está la última hora. La fuente, el precio de la luz y el gabinete se contestan ahí mismo, y los pasos de HWiNFO se guardan solos si ya lo tenés andando.
+- **Los gráficos dicen qué muestran.** «La potencia en el tiempo» y las barras del Historial empiezan con una frase con tus números, y marcan lo más alto. Los huecos dicen por qué están vacíos: apagada, suspendida o sin medir.
+- **Cuándo la usás, con el consumo.** Cada hora prendida tiene más tinta cuanto más usó, y al tocar un día se abre de cerca. La semana típica aparece recién con dos semanas de historial.
+- **La libreta de tu PC,** en Antes y después. Cada cambio dice de qué tipo fue, hace cuánto y qué logró. Y te cuenta cuándo fue la última limpieza.
+- **La ficha con su dibujo,** en Tu PC. Si pusiste el modelo del gabinete, va con sus medidas.
+- **Los números cierran entre sí.** Los ventiladores son los mismos en todos lados, con uno por conector y la bomba aparte. El total de un período es la suma de sus partes. Lo estimado ya no lleva decimales, y los cortes dicen el día.
+- **El naranja es solo de la placa de video.** Los avisos tienen su propio color.
+
 ## 0.15.0
 
 Cualquier día de cerca, cuánto podrías ahorrar, y actualizar con un botón.
