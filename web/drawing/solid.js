@@ -48,6 +48,11 @@ const Solids = (() => {
       this.e = led == null ? 0 : 1 + led;
       return this;
     }
+    /** What it is made of, from here to the next `look`: it only shows from close by. */
+    skin(name) {
+      this.e = { brushed: 0.06, board: 0.14, grain: 0.22, silicon: 0.3, print: 0.38 }[name];
+      return this;
+    }
     /** From here to the next `look` it is full of little holes, `pitch` millimetres from one to the next. */
     holes(pitch) {
       this.e = -pitch;

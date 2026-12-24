@@ -6,7 +6,7 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 
 const Pc3d = new Function(
-  `${["solid", "models", "light", "render"].map((name) => readFileSync(join(__dirname, `${name}.js`), "utf8")).join("")}; return Pc3d;`,
+  `${["solid", "details", "models", "light", "render"].map((name) => readFileSync(join(__dirname, `${name}.js`), "utf8")).join("")}; return Pc3d;`,
 )();
 const TOUCH = 0.6; // millimetres that two parts may share where they rest on each other
 

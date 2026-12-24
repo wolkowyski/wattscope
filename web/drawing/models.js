@@ -7,6 +7,7 @@
  */
 const Models = (() => {
   const { add, sub, cross, unit, basis, STILL, through, times, Solid } = Solids;
+  const { face, chip, bit, choke, can, fingers, crumbs, toroid } = Details;
 
   /* ---------- cases ---------- */
   /** Which way the air goes through each wall, until the user says something else. */
@@ -318,6 +319,18 @@ const Models = (() => {
     if (dual) glass.box(W, 2, 2, 3, H - 4, D - 2, 1);
     put(null, glass, undefined, { glass: true });
     const strips = pc.strips && put(null, stripsOf(body.size, dual || mini ? 10 : 111), undefined, { shell: true });
+    /** What is too thin to be in the way of anything: it is only worked out when it is drawn. */
+    const fine = (key, o, draw, away, more) =>
+      put(key, null, away, {
+        make: () => {
+          const s = new Solid(...o);
+          draw(s);
+          return s;
+        },
+        bounds: [],
+        ...more,
+      });
+    fine("board", [14, top, 8], (s) => boardParts(face(s, [0, 0, 2], [0, 1, 2]), bw, bh, small));
     put("board", boardOf(bw, bh, top, small), undefined, {
       face: [0, 0, 1],
       pin: [14 + bw * 0.74, top - bh * (small ? 0.04 : 0.9), 12],
@@ -338,47 +351,133 @@ const Models = (() => {
     });
 
     // The processor itself: only seen when its cooler comes off.
-    const lifted = [0, 14, 95];
-    put("cpu", new Solid().look("#b9bdbe", 0.9).box(cx - 22, cy - 22, 13, 44, 44, 4, 1.6), lifted, {
-      die: true,
-      opens: [-60, 0, 6],
-      tags: [["lid", cx - 12, cy + 15, 17.4]],
-    });
+    const lifted = [0, 14, 95],
+      side = 19.4,
+      notched = [0, 1, 2, 3].flatMap((turn) =>
+        [
+          [-side + 3.4, side],
+          [-12.6, side],
+          [-12.6, side - 3.2],
+          [-6.4, side - 3.2],
+          [-6.4, side],
+          [6.4, side],
+          [6.4, side - 3.2],
+          [12.6, side - 3.2],
+          [12.6, side],
+          [side - 3.4, side],
+        ].map(([p, q]) => {
+          for (let k = 0; k < turn; k++) [p, q] = [q, -p];
+          return [cx + p, cy + q];
+        }),
+      );
+    const cap = new Solid().look("#b9bdbf", 0.72).skin("brushed");
+    if (pc.chip === "am5") cap.prism(notched, 2, 13.4, 3.6, 0.7);
+    else if (pc.chip === "intel")
+      cap.box(cx - 17, cy - 21, 13.4, 34, 42, 1.6, 0.4).box(cx - 14.6, cy - 18.4, 15, 29.2, 36.8, 2, 0.8);
+    else cap.box(cx - 19, cy - 19, 13.4, 38, 38, 3.6, 1.4);
+    put("cpu", cap, lifted, { die: true, opens: [0, 0, 44], tags: [["lid", cx - 12, cy + 15, 17.4]] });
+    if (pc.cpu)
+      put("cpu", null, lifted, {
+        die: true,
+        opens: [0, 0, 44],
+        label: { text: pc.cpu, at: [cx - 11.6, cy - 3, 17.1], w: 23.2, h: 6, middle: true, dark: true },
+      });
     tiles(pc.cores, 38, 38).forEach(([x, y, w, h], i) =>
       put("cpu", new Solid().look("#8c9092", 0.6).box(cx - 19 + x, cy + 19 - y - h, 17, w, h, 0.8, 0.2), lifted, {
         core: i,
         lid: true,
       }),
     );
-    // Under its lid: a little board, the silicon and, on it, its cores.
-    const chip = new Solid()
-      .look("#1b3a30", 0.45)
-      .box(cx - 22, cy - 22, 11.4, 44, 44, 1.5, 0.3)
-      .look("#8f9497", 0.7);
-    for (let k = 0; k < 9; k++)
-      for (const side of [-1, 1]) chip.box(cx - 17 + k * 4, cy + side * 16.4 - 1, 12.9, 2, 2, 0.8, 0.1);
-    chip.look("#39404a", 0.95).box(cx - 14, cy - 11.5, 12.9, 28, 23, 1, 0.15);
-    put("cpu", chip, lifted, {
+    // Under its lid: a little board, the silicon and, on it, its cores. Some have them in a chip of their own, apart from the one of the inputs and outputs.
+    const [dx, dy, dw, dh] = pc.chip === "am5" ? [-5.6, 2.2, 11.2, 9.6] : [-11, -7, 22, 14]; // where the cores are
+    const makeChip = () => {
+      const s = new Solid(),
+        on = face(s, [cx, cy, 12.9], [0, 1, 2]);
+      s.look("#17433a", 0.5)
+        .skin("board")
+        .box(cx - 20, cy - 20, 11.4, 40, 40, 1.5, 0.3);
+      for (let k = 0; k < 9; k++)
+        for (const [u, v, w, h] of [
+          [-14 + k * 3.4, 15.6, 1.2, 2.2],
+          [-14 + k * 3.4, -17.8, 1.2, 2.2],
+          [-17.8, -14 + k * 3.4, 2.2, 1.2],
+          [15.6, -14 + k * 3.4, 2.2, 1.2],
+        ])
+          if (Math.abs(k - 4) > 0) bit(on, u, v, w, h, 0.7);
+      on.look("#c9a552", 0.9);
+      for (const u of [-19, 17.4]) on(u, -19, 1.6, 1.6, 0, 0.05, 0);
+      on.look("#464f59", 0.95).skin("silicon");
+      if (pc.chip === "am5")
+        on(-8.6, -11.4, 17.2, 10, 0, 0.8, 0.12)(dx - 0.6, dy - 0.6, dw + 1.2, dh + 1.2, 0, 0.8, 0.12);
+      else on(dx - 1.6, dy - 1.4, dw + 3.2, dh + 2.8, 0, 0.8, 0.15);
+      return s;
+    };
+    put("cpu", null, lifted, {
+      make: makeChip,
       inner: true,
       bounds: [],
+      room: [[cx - 20, cy - 20, 11.4, cx + 20, cy + 20, 15]],
       tags: [
-        ["board", cx + 19, cy - 19, 13],
-        ["silicon", cx + 13, cy - 11, 14],
+        ["board", cx + 19, cy - 15, 13],
+        pc.chip === "am5" ? ["inputs", cx + 6, cy - 8, 13.8] : ["silicon", cx + 11, cy - 7.6, 13.8],
       ],
     });
-    tiles(pc.cores, 25, 20).forEach(([x, y, w, h], i) =>
+    tiles(pc.cores, dw, dh).forEach(([x, y, w, h], i) =>
       put(
         "cpu",
-        new Solid().look("#6d757c", 0.7).box(cx - 12.5 + x + 0.4, cy + 10 - y - h, 13.9, w, h, 0.4, 0.1),
+        new Solid()
+          .look("#6d757c", 0.75)
+          .skin("silicon")
+          .box(cx + dx + x + 0.25, cy + dy + dh - y - h, 13.7, w - 0.1, h - 0.1, 0.25, 0),
         lifted,
         {
           inner: true,
           bounds: [],
           tile: i,
-          ...(i ? {} : { tags: [["core", cx - 12.5 + x + w / 2, cy + 10 - y - h / 2, 14.4]] }),
+          ...(i ? {} : { tags: [["core", cx + dx + x + w / 2, cy + dy + dh - y - h / 2, 14]] }),
         },
       ),
     );
+    // Where it sits: a spring for each contact, inside a frame that presses it down.
+    const makeSocket = () => {
+      const s = new Solid(),
+        on = face(s, [cx, cy, 6], [0, 1, 2]);
+      on.look("#17191b", 0.4).skin("grain")(-27, -30, 54, 60, 0, 2.6, 1);
+      on.look("#8f8a78", 0.7).skin("board")(-20.6, -20.6, 41.2, 41.2, 2.6, 0.3, 0);
+      on.look("#c9a552", 0.9);
+      for (let u = 0; u < 21; u++)
+        for (let v = 0; v < 21; v++)
+          if (Math.max(Math.abs(u - 10), Math.abs(v - 10)) > 2.5)
+            on(-19.4 + u * 1.86, -19.4 + v * 1.86, 0.7, 0.9, 2.9, 0.5, 0);
+      on.look("#9ea3a5", 0.85).skin("brushed")(-25, -28, 5, 56, 2.6, 2.4, 0.6)(20, -28, 5, 56, 2.6, 2.4, 0.6)(
+        -20,
+        22,
+        40,
+        6,
+        2.6,
+        2.4,
+        0.6,
+      )(-20, -28, 40, 6, 2.6, 2.4, 0.6);
+      s.look("#c3c7c8", 0.9).hose(
+        [cx + 29, cy - 27, 9],
+        [cx + 29, cy - 8, 9],
+        [cx + 29, cy + 10, 9],
+        [cx + 29, cy + 30, 9],
+        1,
+        8,
+        6,
+      );
+      for (const u of [-23, 23]) for (const v of [-25.6, 25.6]) on.look("#6a7275", 0.85).disc(u, v, 2, 5, 0.8, 0, 14);
+      return s;
+    };
+    put("cpu", null, lifted, {
+      make: makeSocket,
+      inner: true,
+      bounds: [],
+      opens: [0, 0, -40],
+      room: [[cx - 30, cy - 30, 6, cx + 31, cy + 31, 12]],
+      tags: [["socket", cx - 22, cy - 22, 11]],
+    });
 
     pc.ram.slice(0, small ? 2 : 4).forEach((slot, i) => {
       const n = small ? i : slot,
@@ -391,15 +490,23 @@ const Models = (() => {
         [-0.4, -1],
         [5.8, 1],
       ]) {
-        const plate = own().look("#4a5154", 0.8).box(x, 0, 5, 1.6, 133, 30.5, 0.5);
+        const plate = own().look("#4a5154", 0.8).skin("brushed").box(x, 0, 5, 1.6, 133, 30.5, 0.5);
+        plate.look("#3a4144", 0.7).skin("brushed");
         for (let k = 0; k < 5; k++) plate.box(x - 0.2, 9 + k * 24, 8, 2, 19, 21, 0.7);
         add(plate, {
           face: [1, 0, 0],
-          opens: side > 0 ? [26, 0, 80] : [-20, 0, -44],
+          opens: side > 0 ? [44, 0, 0] : [-44, 0, 0],
           ...(side > 0 ? { tags: [["plate", o[0] + 7.4, o[1] + 112, o[2] + 26]] } : {}),
         });
+        const comb = (s) => times(24, (k) => s.look("#5a6265", 0.8).box(x - 0.1, 5 + k * 5.2, 31, 1.8, 2.6, 3.4, 0.3));
+        fine("ram", o, comb, away, { i, opens: [side * 44, 0, 0] });
       }
-      add(own().look("#b8964a", 0.8).plug(1.5, 4, -3, 4, 125, 4, 0.2), {
+      const edge = own().look("#17302a", 0.45).plug(2.9, 4, -3, 1.3, 125, 4, 0.1);
+      const gap = pc.ddr5 ? [64, 69] : [71, 76],
+        gold = (x, way) => (s) => fingers(face(s, [x, 0, 0], [1, 2, 0], way), 5, 128, -2.8, 2.8, 1.7, [gap]);
+      fine("ram", o, gold(2.9, -1), away, { i });
+      fine("ram", o, gold(4.2, 1), away, { i });
+      add(edge, {
         bounds: [],
         tags: [["pins", o[0] + 3.5, o[1] + 20, o[2] - 3]],
       });
@@ -407,20 +514,30 @@ const Models = (() => {
         own()
           .look(INK, 0.17, i * 0.08)
           .bar(1.4, 1.5, 32, 4.4, 130, 6.2, 1, 0.5),
-        { opens: [0, 0, 12] },
+        { opens: [0, 0, 20], when: [0.25, 1] },
       );
       // Between its plates: the board, its chips on both sides and, in a DDR5 one, the regulator that also measures.
       const make = () => {
-        const inside = own().look("#17302a", 0.45).box(2.9, 0, 0, 1.3, 133, 31, 0.2).look("#0b0d0f", 0.5);
-        for (let k = 0; k < 8; k++)
-          for (const x of [1.8, 4.2]) inside.box(x, 6 + k * 14.4 + (k > 3 ? 8 : 0), 9, 1.1, 10.6, 14, 0.3);
-        if (pc.ddr5)
-          inside
-            .look("#4e5558", 0.8)
-            .box(4.2, 62.5, 10, 1.3, 7, 7, 0.3)
-            .look("#8f9497", 0.7)
-            .box(4.2, 61, 20, 1.4, 4, 4, 0.3)
-            .box(4.2, 67, 20, 1.4, 4, 4, 0.3);
+        const inside = own().look("#143a30", 0.5).skin("board").box(2.9, 0, 0, 1.3, 133, 31, 0.2);
+        for (const [x, way] of [
+          [2.9, -1],
+          [4.2, 1],
+        ]) {
+          const on = face(inside, [x, 0, 0], [1, 2, 0], way);
+          for (let k = 0; k < 8; k++) {
+            const v = 5 + k * 14.4 + (k > 3 ? 9 : 0);
+            chip(on, v, 11, 10.6, 13.6, 1);
+            for (const u of [0.6, 3.6, 6.6]) bit(on, v + u, 7.4, 1.8, 1, 0.5);
+          }
+          crumbs(on, 26, 4, 4.4, 122, 2);
+          if (way > 0 && pc.ddr5) {
+            chip(on, 62.6, 11, 6, 6, 0.9);
+            choke(on, 62.4, 19, 4, 1.4);
+            choke(on, 67.4, 19, 4, 1.4);
+            bit(on, 62.8, 25, 1.6, 3, 1);
+            bit(on, 66, 25, 1.6, 3, 1);
+          }
+        }
         return inside;
       };
       add(null, {
@@ -487,14 +604,58 @@ const Models = (() => {
         );
     put("board", wires, undefined, { fades: true });
 
-    const supply = new Solid().look("#1f2326", 0.45),
+    // Its cover, with the fan behind a grille of wire.
+    const supply = new Solid().look("#1f2326", 0.45).skin("grain"),
       p = dual ? [5, 40, -100, 160, 150, 86] : mini ? [218, 190, 24, 126, 64, 104] : [8, 12, 24, 165, 84, 150],
-      face = dual || mini;
-    supply.box(...p, 2.5).look("#4e5558", 0.7);
-    for (const r of mini ? [10, 20, 30] : [12, 24, 36, 48, 60])
-      face
-        ? supply.round([p[0] + p[3] / 2, p[1] + p[4] / 2, dual ? p[2] - 0.8 : p[2] + p[5]], 2, r + 1, 0.8, r - 1)
-        : supply.round([p[0] + 82, p[1] + 84, p[2] + 75], 1, r + 1, 0.8, r - 1);
+      front = dual || mini,
+      axis = front ? 2 : 1, // where its fan looks
+      out = dual ? -1 : 1,
+      [ia, ib] = [(axis + 1) % 3, (axis + 2) % 3],
+      radius = Math.min(p[3 + ia], p[3 + ib]) / 2 - 7,
+      hub = [0, 1, 2].map((k) => p[k] + p[3 + k] / 2),
+      rim = [...hub];
+    rim[axis] = out > 0 ? p[axis] + p[3 + axis] : p[axis];
+    for (const k of [0, 1, 2])
+      for (const far of [0, 1]) {
+        if (k === axis && far === (out > 0 ? 1 : 0)) continue;
+        const [q, d] = [p.slice(0, 3), p.slice(3)];
+        if (far) q[k] += d[k] - 1.4;
+        d[k] = 1.4;
+        supply.box(...q, ...d, 0.5);
+      }
+    supply.opening(rim, axis, radius, [p[3 + ia] / 2, p[3 + ib] / 2], 6, out);
+    const wire = (r, thin = 0.8) => {
+      const c = [...rim];
+      c[axis] += out > 0 ? -1 : -0.2;
+      supply.round(c, axis, r + thin, 1.2, r - thin, 56);
+      supply.boxes.pop();
+    };
+    supply.look("#7d8588", 0.85);
+    for (let r = radius - 3; r > 14; r -= mini ? 6 : 8) wire(r);
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4,
+        at = (r) => {
+          const c = [...rim];
+          c[ia] += Math.cos(a) * r;
+          c[ib] += Math.sin(a) * r;
+          c[axis] += out > 0 ? -1.4 : 1.4;
+          return c;
+        };
+      supply.hose(at(6), at(radius * 0.4), at(radius * 0.7), at(radius + 1), 1, 6, 4);
+      supply.boxes.length -= 4;
+    }
+    supply
+      .look("#14181a", 0.6)
+      .skin("grain")
+      .round(
+        rim.map((v, k) => (k === axis ? v - (out > 0 ? 1.4 : 0) : v)),
+        axis,
+        mini ? 9 : 13,
+        1.6,
+        0,
+        40,
+      );
+    supply.boxes.pop();
     supply.look("#0c0e10", 0.4);
     for (let k = 0; k < 8; k++)
       supply.box(
@@ -527,6 +688,19 @@ const Models = (() => {
           );
       put("psu", leads, undefined, { fades: true });
     }
+    const scale = radius / 55,
+      spin = [0, 1, 2].map((k) =>
+        [0, 0, 0].map((_, i) => (i === [ia, ib, axis][k] ? scale * (k === 2 ? out * 0.7 : 1) : 0)),
+      );
+    const blades = {
+      mesh: "blades",
+      bounds: [],
+      lid: true,
+      base: basis(
+        ...spin,
+        rim.map((v, k) => (k === axis ? v - out * 13 : v)),
+      ),
+    };
     const pulled = dual ? [-345, 44, 40] : mini ? [120, 40, 120] : [-50, -8, 210];
     put("psu", supply, pulled, {
       lid: true,
@@ -537,6 +711,7 @@ const Models = (() => {
           ? [p[0] + 112, p[1] + 52, p[2] + 104.4]
           : [p[0] + 128, p[1] + 62, 174],
     });
+    put("psu", null, pulled, blades);
     supplyInside(
       put,
       p,
@@ -846,30 +1021,25 @@ const Models = (() => {
     return m;
   }
 
+  /** The little parts all over a motherboard, where nothing else goes, and the chips that do the rest of the work. */
+  function boardParts(on, bw, bh, small) {
+    crumbs(on, small ? 60 : 190, 60, -bh + 10, bw - 80, bh - 146);
+    if (!small)
+      for (const [u, down, w, h] of [
+        [128, 196, 9, 9],
+        [152, 256, 12, 12],
+        [210, 262, 8, 8],
+        [46, 262, 11, 11],
+        [150, 280, 7, 7],
+      ])
+        chip(on, u, -down - h, w, h, 1.2);
+  }
   function boardOf(bw, bh, top, small) {
     const m = new Solid(14, top, 8),
       b = (x, down, z, w, h, d, r) => m.box(x, -down - h, z, w, h, d, r); // `down` from its top edge
-    m.look("#15191b", 0.55);
+    m.look("#15191b", 0.55).skin("board");
     b(0, 0, 0, bw, bh, 2, 0.4);
-    // Copper lines that show under the varnish, and the little parts all over it.
-    m.look("#2a3235", 0.7);
-    for (let k = 0; k < 9; k++) {
-      b(138, 56 + k * 7, 1.9, small ? 9 : 19, 0.9, 0.3, 0);
-      b(76 + k * 6, 124, 1.9, 0.9, small ? 40 : 58, 0.3, 0);
-    }
-    if (!small)
-      for (let k = 0; k < 7; k++) {
-        b(150 + k * 4, 172, 1.9, 0.9, 46 + k * 6, 0.3, 0);
-        b(30 + k * 3, 196 + k * 4.4, 1.9, 118 - k * 3, 0.9, 0.3, 0);
-      }
-    for (let k = 0; k < (small ? 26 : 74); k++) {
-      // where nothing else goes, always in the same places
-      const some = (n) => Math.abs(Math.sin(k * n + 1) * 437.5) % 1,
-        x = 60 + some(12.9) * (bw - 76),
-        down = 136 + some(78.2) * (bh - 146);
-      m.look(["#0b0d0f", "#6f5a3c", "#8f9497"][k % 3], 0.5);
-      b(x, down, 1.9, k % 4 ? 1.7 : 3.6, k % 4 ? 3 : 3.6, 1.1, 0.2);
-    }
+    const on = face(m, [0, 0, 2], [0, 1, 2]);
     // The cover of the ports, with a cut corner, and what they show at the back.
     m.look("#23282b", 0.55).prism(
       [
@@ -930,9 +1100,8 @@ const Models = (() => {
     for (let k = 0; k < 6; k++) b(30 + k * 3.7, 34, 16.4, 1.6, 76, 10, 0.5);
     for (let k = 0; k < 5; k++) b(60, 8.4 + k * 4, 16.4, wide - 8, 1.6, 10, 0.5);
     m.look("#b98a62", 0.95).hose([41, -34, 11], [41, -14, 11], [44, -17, 11], [62, -17, 11], 2.6, 10, 12);
-    m.look("#3c4245", 0.5);
-    for (let k = 0; k < 8; k++) b(56, 33 + k * 11, 2, 7.6, 8, 6, 0.8);
-    for (let k = 0; k < (small ? 5 : 6); k++) b(72 + k * 11.4, 32, 2, 8, 7.6, 6, 0.8);
+    for (let k = 0; k < 8; k++) choke(on, 56, -41 - k * 11, 7.8, 5.2);
+    for (let k = 0; k < (small ? 5 : 6); k++) choke(on, 72 + k * 11.4, -39.8, 7.8, 5.2);
     m.look("#0d0f11", 0.35);
     b(9, 4, 2, 20, 11, 12, 1);
     m.look("#9ea3a5", 0.85);
@@ -1037,18 +1206,46 @@ const Models = (() => {
     const key = `gpu${i}`,
       fans = times(n, (k) => long * (0.5 + (k - (n - 1) / 2) * (n === 2 ? 0.44 : 0.33))),
       own = () => new Solid(26, y, 12);
-    // In the pieces that come apart when it is opened. Its fins and the board they cool, between the plate at the back and the cover of the fans.
+    // In the pieces that come apart when it is opened: the plate at the back, the board, its heatsink and the cover of the fans.
     const board = own(),
       fins = own(),
       plate = own(),
-      cover = own();
+      cover = own(),
+      middle = long * 0.44; // of the chip
+    // The heatsink: a copper base on the chip, the pipes that take its heat to both ends and the fins that they go through.
     let g = fins;
-    g.look("#0b0d0f", 0.3).box(4, 14 - T, 10, long - 8, T - 20, 108, 0);
-    g.look("#727a7d", 0.8);
-    for (let k = 0; k * 3.4 < long - 14; k++) g.box(7 + k * 3.4, 12 - T, 8, 1.1, T - 20, 112 + (k % 2) * 3, 0);
-    g.look("#b98a62", 0.95);
-    for (const z of [26, 44, 84, 102]) g.round([long - 7, 10 - T / 2 + (z % 4 ? 5 : -5), z], 0, 3, 6, 0, 16);
-    board.look("#11181a", 0.5).box(2, -7.6, 6, long - 4, 1.8, 118, 0.3);
+    g.look("#0b0d0f", 0.3).box(4, 17 - T, 12, long - 8, T - 34, 104, 0);
+    g.look("#b0774a", 0.95)
+      .skin("brushed")
+      .box(middle - 34, -15.6, 34, 68, 3.4, 62, 0.8);
+    g.look("#c08a5c", 0.95);
+    for (let k = 0; k < 6; k++) {
+      const z = 38 + k * 10.8,
+        out = 20 + k * 18;
+      for (const [end, to] of [
+        [2.4, middle - 20],
+        [long - 5, middle + 20],
+      ])
+        g.hose(
+          [to, -17.6, z],
+          [(to * 2 + end) / 3, -17.6, z],
+          [(to + end * 2) / 3, 1 - T / 2, out],
+          [end, 1 - T / 2, out],
+          2.7,
+          10,
+          14,
+        );
+    }
+    g.look("#7d8588", 0.85).skin("brushed");
+    for (let k = 0; k * 3 < long - 14; k++) {
+      const x = 7 + k * 3,
+        over = Math.abs(x - middle) < 36; // over the base they are shorter
+      g.box(x, 12 - T, 8 + (k % 2) * 2, 0.9, T - (over ? 28.6 : 21), 114 - (k % 2) * 4, 0);
+    }
+    g = board;
+    g.look("#0f1715", 0.5)
+      .skin("board")
+      .box(2, -7.6, 6, long - 4, 1.8, 118, 0.3);
     g = plate;
     // The plate at the back, open at its end so that the air goes through.
     const flow = n > 1 ? 62 : 0;
@@ -1142,38 +1339,71 @@ const Models = (() => {
       for (const [k, x] of fans.entries())
         g.look(INK, 0.3, 0.3 + k * 0.12).round([x, -T - 0.6, 65], 1, 48.6, 1, 46.4, 64, 0.35);
     g = board;
-    g.look("#b8964a", 0.8).plug(24, -3.5, -4, 90, 1.6, 6, 0.2);
+    g.look("#0f1715", 0.5).skin("board").plug(24, -7.6, -4, 90, 1.8, 10.4, 0.2);
     // The plate that shows at the back of the PC, with its connectors.
     g.look("#a4a8aa", 0.85).box(-15, -T - 2, -8, 2, T + 3, 134, 0.5);
-    g.look("#0c0e10", 0.4);
-    for (let k = 0; k < 4; k++) g.box(-16, -22, 14 + k * 26, 1, 9, 18, 0.3);
+    // Its connectors, each one with the tongue that it has inside, and the holes where the air goes out.
+    for (let k = 0; k < 4; k++) {
+      g.look("#1a1d1f", 0.7).box(-16.2, -23, 13 + k * 26, 1.2, 10.4, 19.4, 0.8);
+      g.look("#050607", 0.2).box(-16.5, -21.8, 14.4 + k * 26, 0.4, 8, 16.6, 0.6);
+      g.look("#3c4245", 0.5).box(-16.7, -18.2, 16.4 + k * 26, 0.4, 2, 12.6, 0.1);
+    }
+    if (T > 40) {
+      g.look("#0c0e10", 0.4);
+      for (let k = 0; k < 9; k++) g.box(-16, 3 - T, 8 + k * 12, 1, T - 34, 8, 0.4);
+    }
     const plug = n === 1 ? long - 40 : long * 0.62;
-    g.look("#0d0f11", 0.4).box(plug, -4, 112, 34, 8, 14, 1);
-    // Under the board, what the fins cool: the chip, its memory around it and the coils that feed them.
-    const middle = long * 0.44,
-      stood = (solid) => (up ? solid.stand([y, 12], [up.y, up.z]) : solid),
+    g.look("#0d0f11", 0.4).skin("grain").box(plug, -4, 112, 34, 8, 14, 1);
+    g.look("#2a2e31", 0.4);
+    for (let k = 0; k < 16; k++) g.box(plug + 1.6 + (k >> 1) * 4, -2.9 + (k & 1) * 3.4, 125.8, 2.8, 2.6, 0.5, 0.2);
+    // Under the board, what the heatsink cools: the chip, its memory around it and the coils that feed them.
+    const stood = (solid) => (up ? solid.stand([y, 12], [up.y, up.z]) : solid),
       make = () => {
         const chips = own(),
-          under = (color, gloss, x, z, w, d, h, r = 0.3) => chips.look(color, gloss).box(x, -7.6 - h, z, w, h, d, r);
-        under("#1b3a30", 0.45, middle - 24, 41, 48, 48, 1.6);
-        under("#39404a", 0.95, middle - 14, 51, 28, 28, 2.5, 0.15);
-        for (const z of [38, 57.5, 77])
-          for (const x of [middle - 42, middle + 28]) under("#0b0d0f", 0.5, x, z, 13, 15, 1.3);
-        for (const x of [middle - 20, middle + 7]) for (const z of [22, 94]) under("#0b0d0f", 0.5, x, z, 14, 13, 1.3);
-        for (let k = 0; k < 7; k++)
-          for (const x of [middle - 58, middle + 47]) {
-            under("#4a5154", 0.6, x, 14 + k * 14, 9, 9, 5, 0.8);
-            under("#14181a", 0.4, x + (x < middle ? -8 : 11), 15.5 + k * 14, 6, 6, 1.2);
+          on = face(chips, [0, -7.6, 0], [0, 2, 1], -1);
+        on.look("#16382d", 0.5).skin("board")(middle - 23, 42, 46, 46, 0, 1.4, 0.3);
+        on
+          .look("#a9afb1", 0.85)(middle - 21.5, 43.5, 43, 43, 1.4, 0.5, 0.2)
+          .look("#16382d", 0.5)
+          .skin("board")(middle - 18, 47, 36, 36, 1.5, 0.5, 0);
+        for (let k = 0; k < 12; k++)
+          for (const side of [48, 80.4])
+            bit(face(chips, [0, -9.6, 0], [0, 2, 1], -1), middle - 16 + k * 2.75, side, 1, 1.7, 0.5);
+        on.look("#4b5560", 0.95).skin("silicon")(middle - 13, 52, 26, 26, 2, 1.4, 0.12);
+        const memory = (u, v, turned) => chip(on, u, v, turned ? 14 : 12, turned ? 12 : 14, 1.2, { turned: !turned });
+        for (const z of [36.5, 53, 69.5]) for (const x of [middle - 42, middle + 29.5]) memory(x, z, false);
+        for (const x of [middle - 21, middle - 0.5]) memory(x, 21, true);
+        for (const x of [middle - 21, middle - 0.5]) memory(x, 96.5, true);
+        for (let k = 0; k < 8; k++)
+          for (const side of [-1, 1]) {
+            const x = middle + (side < 0 ? -61 : 49),
+              z = 15 + k * 12.6;
+            choke(on, x, z, 8.6, 4.8);
+            chip(on, x + (side < 0 ? -9 : 11.6), z + 1, 6, 6, 0.9);
+            bit(on, x + (side < 0 ? -13 : 20), z + 2, 1.7, 3.4, 1);
           }
-        for (let k = 0; k < 9; k++)
-          chips.look("#8f9497", 0.8).round([middle + 72, -12.4, 18 + k * 11], 1, 3.4, 4.8, 0, 14);
+        for (let k = 0; k < 10; k++) can(on, middle + 78, 17 + k * 10.2, 3.2, 5, "#1b1e20");
+        chip(on, middle - 84, 52, 9, 9, 1);
+        chip(on, middle + 90, 60, 7, 7, 1);
+        crumbs(
+          on,
+          90,
+          14,
+          12,
+          long - 36,
+          104,
+          (u, v) =>
+            (Math.abs(u - middle) > 88 && Math.abs(u - middle - 78) > 7) ||
+            (Math.abs(u - middle) < 46 && (v < 18 || v > 112)),
+        );
+        fingers(on, 25, 113, -3.6, 6, 1.62, [[36, 38.4]]);
         return stood(chips);
       };
     [board, fins, plate, cover].forEach(stood);
     /** What looks down looks to the front if it stands: the same for a way and for a place. */
     const way = ([a, b, c]) => (up ? [a, c, -b] : [a, b, c]),
       spot = (name, a, b, c) => (up ? [name, 26 + a, up.y + c, up.z - b] : [name, 26 + a, y + b, 12 + c]),
-      slides = way([0, -14, 156]);
+      slides = way([0, -150, 0]);
     if (up) put(key, new Solid().look("#4a5053", 0.7).box(13, up.y, up.z + 4, long * 0.7, 3.4, T - 8, 1), away, { i }); // the support it rests on
     put(key, cover, away, {
       i,
@@ -1182,15 +1412,20 @@ const Models = (() => {
       pin: up ? [26 + long * 0.93, up.y + 116, up.z + T + 0.6] : [26 + long * 0.93, y - T * 0.46, 140.6],
       tags: [spot("fans", fans.at(-1), -T, 65)],
     });
-    put(key, fins, away, { i, opens: slides, tags: [spot("fins", long * 0.06, -T * 0.6, 100)] });
-    put(key, plate, away, { i, opens: way([0, 34, 0]) });
-    put(key, board, away, { i, tags: [spot("link", 60, -4, -3)] });
+    put(key, fins, away, {
+      i,
+      opens: way([0, -72, 0]),
+      when: [0.18, 1],
+      tags: [spot("fins", long * 0.5, 12 - T, 110), spot("pipes", 3, 1 - T / 2, 74)],
+    });
+    put(key, plate, away, { i, opens: way([0, 44, 0]), when: [0.3, 1], tags: [spot("plate", long * 0.05, -4, 118)] });
+    put(key, board, away, { i, tags: [spot("link", 60, -8, -1)] });
     put(key, null, away, {
       i,
       make,
       inner: true,
       bounds: [],
-      tags: [spot("chip", middle, -10.2, 65), spot("vram", middle - 36, -9, 45), spot("coils", middle + 51, -12.6, 32)],
+      tags: [spot("chip", middle, -11, 65), spot("vram", middle - 36, -9, 60), spot("coils", middle - 57, -12.6, 32)],
     });
     put(key, null, away, {
       i,
@@ -1271,25 +1506,35 @@ const Models = (() => {
         const [x, down] = slots.shift() ?? [];
         if (x == null) return;
         s.o = [14 + x, top - down - 22, 11];
-        s.look("#12201d", 0.5).box(0, 0, 0, 80, 22, 1.2, 0.2).look("#0b0d0f", 0.5);
-        for (const [at, w] of [
-          [8, 13],
-          [25, 19],
-          [50, 19],
-        ])
-          s.box(at, 3, 1.2, w, 16, 1.6, 0.4);
-        s.look("#b8964a", 0.8)
-          .box(-3, 1.5, 0, 3, 19, 1.2, 0.1)
-          .look("#a4a8aa", 0.85)
-          .round([77, 11, 1.2], 2, 2.6, 1.2, 0, 16);
+        s.look("#122a24", 0.5).skin("board").box(0, 0, 0, 80, 22, 1.2, 0.2);
+        const parts = (own) => {
+          const on = face(own, [0, 0, 1.2], [0, 1, 2]);
+          chip(on, 9, 4, 13, 14, 1.5);
+          chip(on, 26.5, 3.4, 18, 15.4, 1.5);
+          chip(on, 53, 3.4, 18, 15.4, 1.5);
+          chip(on, 46, 6.4, 5.4, 9.6, 1.1, { turned: true });
+          crumbs(on, 34, 1.5, 0.8, 72, 1.4);
+          crumbs(on, 30, 1.5, 19.4, 72, 1.2);
+          own.look("#c9a552", 0.78);
+          for (let k = 0; k < 24; k++) if (k < 4 || k > 6) own.box(-2.9, 2 + k * 0.76, 1.2, 3.4, 0.48, 0.1, 0);
+          return own;
+        };
+        // Its contacts, with the notch that tells which slot it is for, and its screw.
+        s.box(-3, 1.5, 0, 3, 3.4, 1.2, 0.1).box(-3, 6.4, 0, 3, 14.1, 1.2, 0.1);
+        s.look("#a4a8aa", 0.85)
+          .round([77, 11, 1.2], 2, 2.6, 1.2, 0, 20)
+          .look("#3c4245", 0.6)
+          .box(75.6, 10.6, 2.4, 2.8, 0.8, 0.1, 0);
         const paper = new Solid(...s.o)
-            .look("#2c3235", 0.6)
-            .box(24, 3.4, 2.8, 47, 15.2, 0.4, 0.1)
-            .look("#c9cccb", 0.3)
-            .box(27, 13.6, 3.2, 24, 2, 0.2, 0)
-            .box(27, 10.4, 3.2, 38, 0.9, 0.2, 0)
-            .box(27, 7.6, 3.2, 31, 0.9, 0.2, 0),
-          away = [0, -8 - i * 6, 62],
+          .look("#23292c", 0.45)
+          .skin("grain")
+          .box(24, 3.4, 2.9, 48, 15.2, 0.3, 0.1)
+          .look("#7f888c", 0.3)
+          .box(27, 6, 3.2, 20, 0.8, 0.05, 0)
+          .box(27, 7.8, 3.2, 14, 0.8, 0.05, 0);
+        paper.look("#8f989c", 0.3);
+        for (let k = 0; k < 15; k++) if (k % 4 !== 2) paper.box(56 + k * 0.95, 5.6, 3.2, k % 3 ? 0.4 : 0.7, 5, 0.05, 0);
+        const away = [0, -8 - i * 6, 62],
           name = (what, a, b) => [what, s.o[0] + a, s.o[1] + b, s.o[2] + 3];
         put("disks", s, away, {
           i,
@@ -1297,7 +1542,17 @@ const Models = (() => {
           pin: [14 + x + 72, top - down - 8, 14],
           tags: [name("brain", 14, 11), name("flash", 34, 6), name("flash", 60, 6), name("contacts", -1.5, 11)],
         });
-        put("disks", paper, away, { i, opens: [0, 27, 4] });
+        put("disks", null, away, {
+          i,
+          make: () => parts(new Solid(...s.o)),
+          bounds: [[s.o[0] + 9, s.o[1] + 3.4, s.o[2] + 1.2, s.o[0] + 71, s.o[1] + 18.8, s.o[2] + 2.8]],
+        });
+        put("disks", paper, away, { i, opens: [0, 0, 30] });
+        put("disks", null, away, {
+          i,
+          opens: [0, 0, 30],
+          label: { text: "SSD NVMe", at: [s.o[0] + 27, s.o[1] + 11.4, s.o[2] + 3.3], w: 32, h: 6 },
+        });
       } else if (kind === "USB") {
         if (sticks === portsOf(pc)) return;
         s.o = [W - 54 - sticks++ * PORT, H + 1.6, 34];
@@ -1516,41 +1771,95 @@ const Models = (() => {
       more = { inner: true, bounds: [], base };
     const make = () => {
       const s = new Solid()
-        .look("#2b3033", 0.6)
-        .box(0, 0, 0, W, 1.6, D, 0.6)
-        .box(0, 1.6, 0, 1.6, 24, D, 0.4)
-        .box(W - 1.6, 1.6, 0, 1.6, 52, D, 0.4)
-        .look("#1b3a30", 0.4)
-        .box(6, 5, 6, W - 14, 1.8, D - 12, 0.3);
+          .look("#2b3033", 0.6)
+          .skin("grain")
+          .box(0, 0, 0, W, 1.6, D, 0.6)
+          .box(0, 1.6, 0, 1.6, 24, D, 0.4)
+          .box(W - 1.6, 1.6, 0, 1.6, 52, D, 0.4)
+          .look("#1a4a38", 0.45)
+          .skin("board")
+          .box(6, 5, 6, W - 14, 1.8, D - 12, 0.3),
+        on = face(s, [0, 6.8, 0], [0, 2, 1]);
       // From the outlet to the PC: the filter, the big capacitor, the transformer between two heatsinks, and what smooths the 12 V.
-      s.look("#c7a13a", 0.5)
-        .box(12, 6.8, 14, 14, 20, 22, 1.4)
-        .look("#b98a62", 0.9)
-        .round([24, 7, 62], 1, 12, 9, 5.5, 32)
-        .round([24, 17, 62], 1, 12, 5, 5.5, 32);
-      s.look("#20242c", 0.6)
-        .round([50, 7, 112], 1, 17, 46, 0, 40)
-        .look("#c9cccb", 0.6)
-        .round([50, 53, 112], 1, 15.6, 0.8, 0, 40);
+      on.look("#c9a13a", 0.45)(12, 12, 14, 24, 0, 19, 1.2).look("#e6c86a", 0.3)(13.4, 14, 11, 20, 19, 0.2, 0);
+      on.look("#2c62a8", 0.4)(12, 39, 5, 11, 0, 11, 1.2)(20, 39, 5, 11, 0, 11, 1.2);
+      toroid(s, [24, 13, 66], 1, 9.6, 3.4, 22);
+      toroid(s, [24, 13, 92], 1, 8, 3, 18, "#a85a2c");
+      on.look("#0c0e10", 0.5)(12, 108, 20, 16, 0, 14, 1).look("#8b9194", 0.3)(14, 111, 16, 0.8, 14, 0.05, 0)(
+        14,
+        114,
+        11,
+        0.8,
+        14,
+        0.05,
+        0,
+      );
+      s.look("#1d2230", 0.55)
+        .round([50, 7, 112], 1, 17, 46, 0, 48)
+        .look("#c9cccb", 0.7)
+        .round([50, 53, 112], 1, 15.6, 0.8, 0, 48)
+        .look("#8f9497", 0.6)
+        .box(37, 53.8, 111.6, 26, 0.12, 0.8, 0)
+        .box(49.6, 53.8, 99, 0.8, 0.12, 26, 0)
+        .look("#9aa3b8", 0.3);
+      for (let k = 0; k < 5; k++) s.box(48.6, 14 + k * 7.6, 128.6, 2.8, 4.6, 0.5, 0);
       for (const x of [46, 104]) {
-        s.look("#9ea3a5", 0.8).box(x, 6.8, 16, 3, 50, 74, 0.4);
-        for (let k = 0; k < 6; k++) s.box(x + 3, 14 + k * 7, 16, 8, 1.4, 74, 0.2);
+        s.look("#9ea3a5", 0.85).skin("brushed").box(x, 6.8, 16, 3, 50, 74, 0.4);
+        for (let k = 0; k < 9; k++) s.box(x + 3, 12 + k * 4.8, 16, 9, 1.1, 74, 0.1);
       }
-      s.look("#0b0d0f", 0.5);
-      for (let k = 0; k < 3; k++) s.box(43, 14, 24 + k * 22, 3, 18, 12, 0.6).box(101, 14, 24 + k * 22, 3, 18, 12, 0.6);
-      s.look("#d6b04a", 0.35).box(64, 7, 34, 30, 34, 36, 1.6).look("#2f3436", 0.4).box(60, 17, 46, 38, 14, 12, 1);
+      for (let k = 0; k < 3; k++)
+        for (const x of [43, 101]) {
+          s.look("#0b0d0f", 0.45)
+            .skin("grain")
+            .box(x, 16, 24 + k * 22, 3, 18, 13, 0.5)
+            .look("#c3c7c8", 0.8);
+          for (const z of [1.6, 5.8, 10]) s.box(x + 1.2, 6.8, 24 + k * 22 + z, 0.7, 9.4, 1.2, 0);
+          s.look("#a4a8aa", 0.85).round([x - 0.5, 29.6, 30.5 + k * 22], 0, 2.4, 0.6, 0, 14);
+        }
+      // The transformer: its winding, wrapped in tape, between two halves of iron.
+      s.look("#33383b", 0.45)
+        .skin("grain")
+        .box(62, 7, 36, 34, 6, 32, 1)
+        .box(62, 34, 36, 34, 7, 32, 1)
+        .box(62, 13, 36, 6, 21, 32, 0.6)
+        .box(90, 13, 36, 6, 21, 32, 0.6);
+      s.look("#d9b64c", 0.35);
+      for (let k = 0; k < 7; k++)
+        s.box(67.4 - (k % 2) * 0.3, 13 + k * 3, 33 - (k % 2) * 0.4, 23.2, 2.9, 38 + (k % 2) * 0.8, 1.2);
       for (let k = 0; k < 4; k++)
-        for (const x of [126, 141])
-          s.look("#1f2a44", 0.5)
-            .round([x, 7, 24 + k * 17], 1, 6.4, 22, 0, 24)
-            .look("#c9cccb", 0.6)
-            .round([x, 29, 24 + k * 17], 1, 5.6, 0.5, 0, 24);
-      s.look("#b98a62", 0.95)
-        .round([92, 7, 116], 1, 16, 14, 7, 40)
-        .look("#17302a", 0.4)
-        .box(150, 7, 14, 1.6, 44, 122, 0.3)
-        .look("#0c0e10", 0.4);
+        for (const x of [126, 141]) {
+          s.look("#22304f", 0.55)
+            .round([x, 7, 24 + k * 17], 1, 6.4, 22, 0, 26)
+            .look("#c9cccb", 0.75)
+            .round([x, 29, 24 + k * 17], 1, 5.6, 0.5, 0, 26)
+            .look("#cfd6e6", 0.3)
+            .box(x - 1.3, 9, 30.2 + k * 17, 2.6, 17, 0.4, 0);
+        }
+      toroid(s, [94, 14, 116], 1, 12, 4.4, 24);
+      crumbs(on, 46, 60, 74, 60, 26);
+      // The board of its sockets, and the wires that take the outlet to the filter.
+      s.look("#1a4a38", 0.45).skin("board").box(150, 7, 14, 1.6, 44, 122, 0.3).look("#0c0e10", 0.4).skin("grain");
       for (let k = 0; k < 6; k++) s.box(151.6, 12 + (k % 2) * 18, 20 + (k >> 1) * 40, 7, 12, 30, 0.6);
+      for (const [k, color] of ["#6b3f26", "#2c62a8", "#5f8a2e"].entries())
+        s.look(color, 0.35).hose(
+          [3, 16 + k * 3, 24],
+          [6, 34, 30 + k * 5],
+          [10, 38, 22 + k * 4],
+          [17, 24, 20 + k * 3],
+          1.5,
+          7,
+          14,
+        );
+      for (let k = 0; k < 6; k++)
+        s.look(k % 2 ? "#c9a13a" : "#17191b", 0.35).hose(
+          [138 + (k % 3) * 3, 10, 98 + k * 3],
+          [140, 26, 108 + k * 3],
+          [146, 30, 110 + k * 3],
+          [150, 24, 112 + k * 3],
+          1.4,
+          6,
+          12,
+        );
       return s;
     };
     put("psu", null, away, {

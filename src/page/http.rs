@@ -25,6 +25,7 @@ use crate::record::trend::DAY;
 /// define, and nothing can happen on the page while only some of them have arrived.
 const APP_JS: &str = concat!(
     include_str!("../../web/drawing/solid.js"),
+    include_str!("../../web/drawing/details.js"),
     include_str!("../../web/drawing/models.js"),
     include_str!("../../web/drawing/light.js"),
     include_str!("../../web/drawing/render.js"),

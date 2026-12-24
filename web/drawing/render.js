@@ -33,17 +33,19 @@ void main() { vec4 w = model * vec4(p, 1); at = w.xyz; own = p; normal = mat3(mo
 precision highp float; precision highp sampler2DShadow; precision highp sampler3D;
 in vec3 at, normal, own; in vec4 tone, shade; in float led; out vec4 color;
 const int GLASS = 1, HALO = 2, LABEL = 3, FLOOR = 4, GLOW = 5; const vec3 SUN = vec3(.3796, .6749, .6327);
-uniform vec3 eye, dye; uniform float time, alpha, hue0, dim, level, power, there; uniform int mode, lights, lampCount;
+uniform vec3 eye, dye; uniform float ink, time, alpha, hue0, dim, level, power, there; uniform int mode, lights, lampCount;
 uniform vec4 heat, pick; uniform sampler2DShadow map; uniform sampler2D text; uniform vec4 lamps[8]; uniform vec3 dyes[8]; uniform vec2 ground;
 float shadow(vec3 n) { vec3 s = shade.xyz / shade.w * .5 + .5; s.z -= .0016 + .003 * (1. - max(dot(n, SUN), 0.)); float v = 0.; for (int i = 0; i < 9; i++) v += texture(map, s + vec3(vec2(i % 3 - 1, i / 3 - 1) / 1400., 0)); return v / 9.; }
+/* The two coordinates of a point along the face that it is on, in millimetres. */
+vec2 onFace() { vec3 m = abs(normal); return m.x > max(m.y, m.z) ? own.zy : m.y > m.z ? own.xz : own.xy; }
 /* How much of a plate with holes is there: 0 in a hole. Far away, the same grey all over. */
 float plate() {
   if (led > -.5) return 1.;
-  vec3 m = abs(normal); vec2 p = m.x > max(m.y, m.z) ? own.yz : m.y > m.z ? own.xz : own.xy, s = vec2(1, 1.7320508) * -led;
+  vec2 p = onFace(), s = vec2(1, 1.7320508) * -led;
   vec2 a = mod(p, s) - s * .5, b = mod(p - s * .5, s) - s * .5; float w = length(fwidth(p)) * .6, r = -led * .39, d = min(length(a), length(b));
   return mix(smoothstep(r - w, r + w, d), .45, smoothstep(.25, .8, w / -led));
 }
-void label() { float t = texture(text, tone.xy).a * .92 * (1. - dim) * there; color = vec4(vec3(.9) * t, t); }
+void label() { float t = texture(text, tone.xy).a * .92 * (1. - dim) * there; color = vec4(vec3(ink) * t, t); }
 /* What goes away does it grain by grain, so that nothing has to be drawn from the back to the front. */
 void crumble() { if (there < 1. && fract(sin(dot(floor(own / 2.6), vec3(12.9898, 78.233, 37.719))) * 43758.5453) >= there) discard; }
 `;
@@ -99,7 +101,7 @@ vec3 develop(vec3 x) { x *= .82; return pow(clamp(x * (2.51 * x + .03) / (x * (2
 `;
   // As in a photo studio in the dark: the parts reflect its lamps, and the LEDs light the rest.
   const STUDIO = `
-uniform sampler3D cells, beamsA, beamsB; uniform vec3 low, span; uniform float whole, day; uniform bool raw;
+uniform sampler3D cells, beamsA, beamsB; uniform vec3 low, span; uniform float whole, day, bare; uniform bool raw;
 vec3 hue(float h) { return pow(.5 + .5 * cos((h + vec3(0, 2. / 3., 1. / 3.)) * 6.28318), vec3(1.6)); }
 vec3 lamp(float h) { return power * (lights == 2 ? hue(h - time * .07) : lights == 1 ? dye : vec3(0)); }
 float full(vec3 p, float far) { vec3 q = (p - low) / span, e = abs(q - .5); return textureLod(cells, q, far).r * smoothstep(.6, .5, max(e.x, max(e.y, e.z))) * whole; }
@@ -110,7 +112,7 @@ float panel(vec2 p, vec2 size, float soft) { vec2 q = smoothstep(size + soft, si
    dim one in front. The rougher the surface, the more they blur. */
 vec3 studio(vec3 d, float rough) {
   vec3 p = at - vec3(ground.x, 0, ground.y); float soft = mix(20., 900., rough * rough);
-  vec3 c = mix(vec3(.02, .021, .024), vec3(.09, .094, .104), d.y * .5 + .5);
+  vec3 c = mix(vec3(.02, .021, .024), vec3(.09, .094, .104), d.y * .5 + .5) * (1. + bare * 3.6);
   if (d.y > .01) c += vec3(3.1, 3., 2.85) * panel(p.xz + d.xz * (1250. - p.y) / d.y - vec2(-60., 210.), vec2(520., 200.), soft);
   if (abs(d.x) > .01) { float side = sign(d.x); c += (side > 0. ? vec3(1.1, 1.15, 1.25) : vec3(.9, .85, .8)) * panel(p.zy + d.zy * (side * 1300. - p.x) / d.x - vec2(260., 420.), vec2(110., 520.), soft); }
   if (d.z > .01) c += vec3(.34, .35, .37) * panel(p.xy + d.xy * (1900. - p.z) / d.z - vec2(-500., 700.), vec2(900., 420.), soft + 120.);
@@ -120,6 +122,39 @@ vec3 studio(vec3 d, float rough) {
 vec3 shine(vec3 n, vec3 v, vec3 l, float rough, vec3 f0) {
   vec3 h = normalize(l + v); float a = rough * rough, a2 = a * a, nh = max(dot(n, h), 0.), lh = max(dot(l, h), 0.), d = nh * nh * (a2 - 1.) + 1.;
   return f0 * a2 / (4. * d * d * max(lh * lh, .1) * (rough + .5));
+}
+float some(vec2 p) { p = fract(p * vec2(.1031, .1147)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
+float waves(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(some(i), some(i + vec2(1, 0)), f.x), mix(some(i + vec2(0, 1)), some(i + 1.), f.x), f.y); }
+/* What a surface is made of, seen from close by: brushed metal, a printed board with its copper under the
+   varnish, the grain of a plastic, the blocks of a chip or what is printed on it. Its lines are thinner than a dot from afar, and
+   there it is plain. */
+void dressed(inout vec3 base, inout float gloss, inout vec3 n, vec3 v) {
+  vec2 q = onFace(), w2 = fwidth(q); float w = max(w2.x, w2.y);
+  if (led < .1) {
+    float near = smoothstep(.7, .12, w), s = waves(vec2(q.x * .09, q.y * 5.)) * .6 + waves(vec2(q.x * .4 + 9., q.y * 14.)) * .4 - .5;
+    gloss = clamp(gloss + s * .1 * near, 0., 1.); base *= 1. + s * .34 * near; n = normalize(n + vec3(0, 1, .4) * s * .02 * near);
+  } else if (led < .18) {
+    float near = smoothstep(.55, .1, w); vec2 id = floor(q / 9.), f = fract(q / 9.) - .5; float h = some(id + 3.);
+    // Bundles of tracks: along one way, along the other or going across, and a contact here and there.
+    float u = h < .32 ? f.x : h < .6 ? f.y : h < .8 ? (f.x + f.y) * .7071 : (f.x - f.y) * .7071, k = abs(fract(u * 8.) - .5);
+    float track = smoothstep(.2 + w * .9, .1, k) * step(.14, some(id * 1.7 + floor(u * 8.)));
+    vec2 c = floor(q / 2.25), o = (fract(q / 2.25) - .5) * 2.25; float r = length(o), there = step(.8, some(c + 7.)) * smoothstep(.62 + w, .5, r), hole = smoothstep(.2, .28 + w, r);
+    base = mix(base, base * 1.75 + .006, track * near * .8); base = mix(base, mix(vec3(.02), vec3(.5, .42, .24), hole), there * near * .85);
+    gloss = mix(gloss, .8, there * near * hole); n = normalize(n + vec3(dFdx(track), dFdy(track), 0) * .12 * near);
+  } else if (led < .26) {
+    float near = smoothstep(.5, .08, w), s = some(floor(q / .32)) - .5;
+    gloss = clamp(gloss + s * .16 * near, 0., 1.); base *= 1. + s * .22 * near;
+  } else if (led > .34) {
+    // Letters of three dots by five, that say nothing.
+    vec2 s = q / vec2(.72, 1.9), c = floor(s), f = fract(s) * vec2(1.25, 1.7), d = floor(f * vec2(3, 5));
+    float said = step(.42, some(c * 3.7 + d + 5.)) * step(max(f.x, f.y), 1.) * step(.16, some(c + 21.));
+    base *= mix(.32, said, smoothstep(.5, .12, w)) + .03;
+  } else {
+    // Each block of a chip scatters the light in its own way, like the back of a disc.
+    float near = smoothstep(.6, .08, w); vec2 c = floor(q / vec2(1.7, 1.1)), f = fract(q / vec2(1.7, 1.1)); float s = some(c + 11.), edge = step(.06, f.x) * step(.08, f.y), fine = step(.4, fract(q.x * mix(3., 7., s)));
+    vec3 film = .5 + .5 * cos(6.28318 * (dot(n, v) * 1.6 + s * .5 + vec3(0, .33, .67)));
+    base = mix(base, base * (.55 + film * 1.3) * mix(.5, 1. + fine * .25, edge), near);
+  }
 }
 void main() {
   if (mode == LABEL) { label(); return; }
@@ -144,7 +179,9 @@ void main() {
     color = vec4((raw ? c : develop(c)) * alpha * (1. - dim), (.09 + .4 * graze) * alpha); return;
   }
   vec3 base = tone.rgb / (1. + tone.rgb * 2.6); // white paint next to black parts, both within what a picture can hold
-  float gloss = tone.a, metal = smoothstep(.55, .9, gloss), rough = mix(.78, .22, gloss);
+  float gloss = tone.a;
+  if (led > .05 && led < .45) dressed(base, gloss, n, v);
+  float metal = smoothstep(.55, .9, gloss), rough = mix(.78, .22, gloss);
   vec3 body = base * (1. - metal), f0 = mix(vec3(.04), min(base * 1.6 + .05, 1.), metal);
   float free = open(n), lit = shadow(n) * max(dot(n, SUN), 0.);
   vec3 sun = vec3(1.9, 1.84, 1.74) * lit * day, c = body * (sun + (mix(vec3(.12, .122, .13), vec3(.55, .56, .58), n.y * .5 + .5) + vec3(1.9, 1.93, 2.) * max(dot(n, normalize(v + vec3(-.25, .35, 0))), 0.)) * free * day);
@@ -177,10 +214,28 @@ void main() {
   if (first) { float top = max(c.r, max(c.g, c.b)); c *= smoothstep(.8, 1.6, top); }
   color = vec4(c, back);
 }`;
+  // How shut in each point is by what it has around, by how far each point of the picture is: the corners get darker.
+  const NOOKS = `#version 300 es
+precision highp float; in vec2 uv; uniform highp sampler2D deep; uniform vec4 lens; uniform vec2 ends, dot1; uniform float reach; out vec4 color;
+float away(vec2 p) { float d = textureLod(deep, p, 0.).r * 2. - 1.; return 2. * ends.x * ends.y / (ends.y + ends.x - d * (ends.y - ends.x)); }
+vec3 spot(vec2 p) { float z = away(p); return vec3((p * 2. - 1. + lens.zw) * z / lens.xy, -z); }
+void main() {
+  color = vec4(1); if (textureLod(deep, uv, 0.).r >= 1.) return;
+  vec3 c = spot(uv), r = spot(uv + vec2(dot1.x, 0)) - c, l = c - spot(uv - vec2(dot1.x, 0)), t = spot(uv + vec2(0, dot1.y)) - c, b = c - spot(uv - vec2(0, dot1.y));
+  vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b));
+  float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.28318, much = 0.; vec2 size = lens.xy * reach / -c.z * .5;
+  for (int i = 0; i < 14; i++) {
+    float k = (float(i) + .5) / 14., a = turn + k * 18.85; vec3 v = spot(uv + vec2(cos(a), sin(a)) * k * size) - c; float q = dot(v, v);
+    much += max(dot(v, n) + c.z * .0012, 0.) / (q + reach * reach * .012) * smoothstep(1.6, .6, q / (reach * reach));
+  }
+  color = vec4(pow(max(1. - much * reach / 14. * .62, 0.), 1.4));
+}`;
   const FINISH = `#version 300 es
-precision highp float; in vec2 uv; uniform sampler2D from, glow; uniform bool raw; uniform float table; out vec4 color;${DEVELOP}
+precision highp float; in vec2 uv; uniform sampler2D from, glow, nooks; uniform bool raw, deep; uniform float table; uniform vec2 dot1; out vec4 color;${DEVELOP}
 void main() {
   vec4 c = texture(from, uv); color = c; if (!raw) return;
+  float shut = deep ? 0. : 4.; if (deep) for (int i = 0; i < 4; i++) shut += texture(nooks, uv + (vec2(i & 1, i >> 1) * 2. - 1.) * dot1).r;
+  c.rgb *= mix(shut * .25, 1., smoothstep(.9, 1.8, max(c.r, max(c.g, c.b)))); // the lights have no shade
   // A grain that the eye does not see hides the steps between two almost equal dark tones.
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5;
   color = vec4(develop(c.rgb + texture(glow, uv).rgb * .46 * mix(table, 1., c.a)) + grain / 255. * step(.001, c.a), c.a);
@@ -230,6 +285,7 @@ void main() {
       flat,
       airy,
       soften,
+      nook,
       finish,
       air = null,
       meshes,
@@ -287,6 +343,7 @@ void main() {
       flat = program(VERTEX, SHADOWS);
       airy = program(AIR_VERTEX, AIR_FRAGMENT);
       soften = program(CORNERS, SOFTEN);
+      nook = program(CORNERS, NOOKS);
       finish = program(CORNERS, FINISH);
       shines = !!(gl.getExtension("EXT_color_buffer_float") ?? gl.getExtension("EXT_color_buffer_half_float")); // to keep how bright a light is, beyond white
       air = stage = null;
@@ -345,9 +402,10 @@ void main() {
       const key = [W, H, bright].join(),
         format = bright ? gl.RGBA16F : gl.RGBA8;
       if (stage?.key === key) return stage;
-      for (const { target, texture, buffers = [] } of stage?.all ?? []) {
+      for (const { target, texture, deep, buffers = [] } of stage?.all ?? []) {
         gl.deleteFramebuffer(target);
         gl.deleteTexture(texture ?? null);
+        gl.deleteTexture(deep ?? null);
         buffers.forEach((b) => gl.deleteRenderbuffer(b));
       }
       const all = [],
@@ -373,7 +431,18 @@ void main() {
         return own({ w, h, texture, target });
       };
       const whole = picture(W, H),
-        small = bright ? times(5, (k) => picture(Math.max(W >> (k + 1), 1), Math.max(H >> (k + 1), 1))) : [];
+        small = bright ? times(5, (k) => picture(Math.max(W >> (k + 1), 1), Math.max(H >> (k + 1), 1))) : [],
+        shut = bright ? picture(W >> 1, H >> 1) : null;
+      if (bright) {
+        // How far each point is goes beside the picture, to know which corners are shut in.
+        whole.deep = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, whole.deep);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, W, H);
+        for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+        for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, whole.target);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, whole.deep, 0);
+      }
       const samples = Math.min(
           gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)?.[0] ?? 0,
           W * H > 4e6 ? 2 : 4,
@@ -392,16 +461,27 @@ void main() {
       });
       const many = own({ target, buffers }),
         ready = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-      stage = { key, whole, small, many, all };
+      stage = { key, whole, small, shut, many, all };
       if (ready || !bright) return stage;
       shines = false; // this card said that it could, and it cannot
       return stageOf(W, H, false);
     }
-    /** The picture that was drawn, with the glow of its lights, on the page. */
-    function show({ whole, small, many }, W, H, table) {
+    /** The picture that was drawn, with the shade of its corners and the glow of its lights, on the page. `lens`, `ends` and `reach`: what the camera saw, where that began and ended, and how far to look around for what shuts a point in, or 0 not to. */
+    function show({ whole, small, shut, many }, W, H, { table, lens, ends, reach }) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, many.target);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, whole.target);
-      gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.blitFramebuffer(
+        0,
+        0,
+        W,
+        H,
+        0,
+        0,
+        W,
+        H,
+        gl.COLOR_BUFFER_BIT | (whole.deep ? gl.DEPTH_BUFFER_BIT : 0),
+        gl.NEAREST,
+      );
       gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); // a phone would keep it for nothing
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
@@ -427,6 +507,17 @@ void main() {
         gl.blendFunc(gl.ONE, gl.ONE);
         small.toReversed().reduce((from, to) => (step(from, to, 0.8), to));
         gl.disable(gl.BLEND);
+        if (reach) {
+          nook.use();
+          gl.uniform1i(nook.at("deep"), 1);
+          gl.uniform4f(nook.at("lens"), lens[0], lens[5], lens[8], lens[9]);
+          gl.uniform2f(nook.at("ends"), ...ends);
+          gl.uniform2f(nook.at("dot1"), 1 / W, 1 / H);
+          gl.uniform1f(nook.at("reach"), reach);
+          pass({ texture: whole.deep }, shut);
+          gl.activeTexture(gl.TEXTURE6);
+          gl.bindTexture(gl.TEXTURE_2D, shut.texture);
+        }
         gl.activeTexture(gl.TEXTURE5);
         gl.bindTexture(gl.TEXTURE_2D, small[0].texture);
         gl.activeTexture(gl.TEXTURE1);
@@ -434,6 +525,9 @@ void main() {
       finish.use();
       gl.uniform1i(finish.at("from"), 1);
       gl.uniform1i(finish.at("glow"), 5);
+      gl.uniform1i(finish.at("nooks"), 6);
+      gl.uniform1i(finish.at("deep"), reach > 0);
+      gl.uniform2f(finish.at("dot1"), 2 / W, 2 / H);
       gl.uniform1i(finish.at("raw"), small.length > 0);
       gl.uniform1f(finish.at("table"), table);
       pass(whole, null);
@@ -631,9 +725,12 @@ void main() {
       );
       moved = true;
     }
+    /** How much of its way a piece has gone when its part is opened so much: they go one after the other. `when`: from which moment to which one, from 0 to 1. */
+    const goneOf = ({ when: [from, to] = [0, 1] }, opened) =>
+      eased(Math.min(Math.max((opened - from) / (to - from), 0), 1));
     /** How far a piece is from its place, with the PC taken apart and its own part opened so much. */
     const movedBy = (p, apart, opened = 0) =>
-      p.away.map((v, i) => v * eased(apart) + (p.opens?.[i] ?? 0) * eased(opened));
+      p.away.map((v, i) => v * eased(apart) + (p.opens?.[i] ?? 0) * goneOf(p, opened));
     /** Where a piece is now: its own turn, and how far it went from its place. */
     function place(p, apart, turned = true, opened = 0) {
       let m = turned && p.turn ? mul(p.base, spun(p.turn)) : p.base;
@@ -736,7 +833,7 @@ void main() {
      * `look`: `{ yaw, pitch, zoom, apart, area: [left, top, right, bottom], lights, dye, time, hot, tint, open, air, focus }`, with the area in fractions of the canvas.
      * `lights`: 0 none, 1 the colour `dye`, 2 all of them, 3 each part shines with the colour of its figure, `heat`: `[r, g, b, how much, height]`.
      * `power`: how much a piece is on, from 0 to 1, without which all of them are.
-     * `air`: `{ alpha, gone, heats, tones }`. `focus`: `{ box, near, keep, lone, fill }`: what the camera is going to, as `boxOf` tells it, how much of the way it has gone, how much each piece keeps its light, how much the others have gone away, and the share of its room that it takes.
+     * `air`: `{ alpha, gone, heats, tones }`. `focus`: `{ box, near, keep, lone, seen }`: what the camera is going to, as `boxOf` tells it, how much of the way it has gone, how much each piece keeps its light, how much the others have gone away, and its best side, `[yaw, pitch]`, from which it fills its room.
      * `opened`: how much of the way the pieces of the part in sight have gone when it is opened.
      * `table`: how much of the lights shows around the PC, 0 where it is on something as light as paper.
      * Without `quality`, 1, it draws with all the detail of the screen. Without `glow` the lights are flat, which is less work.
@@ -744,7 +841,8 @@ void main() {
     function draw(look, quality = 1, glow = true) {
       if (!scene || gl.isContextLost()) return;
       const { clientWidth, clientHeight } = canvas,
-        dpr = Math.min(devicePixelRatio, 1.5) * quality,
+        alone = look.focus?.lone === 1 && quality === 1,
+        dpr = Math.min(devicePixelRatio, 1.5) * (alone ? 1.35 : quality), // a part alone is less to draw, and there its texture shows
         W = Math.round(clientWidth * dpr),
         H = Math.round(clientHeight * dpr);
       if (!W || !H) return;
@@ -756,7 +854,7 @@ void main() {
         [l, t, r, b] = look.area,
         aspect = W / H,
         open = eased(apart);
-      const { box: all = null, near: approach = 0, keep = () => 1, lone = 0, fill = 0.7 } = look.focus ?? {},
+      const { box: all = null, near: approach = 0, keep = () => 1, lone = 0, seen = null } = look.focus ?? {},
         dimOf = (p) => approach * 0.72 * (1 - keep(p));
       /** How much of a piece is there: the ones around a part that is alone go away, and what is inside only shows when it is opened. */
       const thereOf = (p) => {
@@ -792,8 +890,26 @@ void main() {
         // a good part of its room for the chosen one, in the middle
         const size = [0, 1, 2].map((k) => all[k + 3] - all[k]),
           reach = Math.hypot(...size) / 2,
-          k = eased(approach),
-          close = Math.min(Math.max((reach * FOCUS) / (fill * Math.min(wide, high)), 560 - 380 * lone), near);
+          k = eased(approach);
+        // As big as it goes seen from its best side, and it stays like that when it turns.
+        const best = seen && seenFrom(...seen),
+          fits = best
+            ? Math.max(
+                ...times(8, (i) => {
+                  const q = size.map((v, axis) => (i & (1 << axis) ? v : -v) / 2),
+                    out = dot(q, best.out);
+                  return (
+                    Math.max(
+                      (Math.abs(dot(q, best.right)) * FOCUS) / wide,
+                      (Math.abs(dot(q, best.up)) * FOCUS) / high,
+                    ) /
+                      0.94 +
+                    out
+                  );
+                }),
+              )
+            : (reach * FOCUS) / (0.7 * Math.min(wide, high));
+        const close = Math.min(Math.max(fits, lone ? reach * 1.7 : 560), near);
         near *= (close / near) ** k;
         front = Math.min(NEAR, Math.max(near / look.zoom - reach * 2, 30));
         [aside, above] = [aside * (1 - k), above * (1 - k)];
@@ -923,6 +1039,7 @@ void main() {
         gl.uniform3fv(u("low"), low);
         gl.uniform3fv(u("span"), span);
         gl.uniform1f(u("whole"), Math.max(1 - open * 4, 0) * (1 - lone)); // what was in the way moves
+        gl.uniform1f(u("bare"), lone); // a part by itself has a brighter room around, or its metals would be black
         gl.uniform1f(u("day"), scene.lamps.length ? 1 + 0.7 * lone : 1.7); // without lights of its own it needs more of the ones of the room
         gl.uniform1i(u("raw"), bright);
       }
@@ -1005,6 +1122,7 @@ void main() {
         if (p.label) {
           gl.uniform1f(u("dim"), dimOf(p));
           gl.uniform1f(u("there"), thereOf(p));
+          gl.uniform1f(u("ink"), p.label.dark ? 0.06 : 0.9);
           gl.bindTexture(gl.TEXTURE_2D, p.drawn.texture);
           send(main, p.drawn, place(p, apart, true, opened));
         }
@@ -1070,7 +1188,8 @@ void main() {
         gl.drawArrays(gl.TRIANGLES, 0, air.count);
       }
       gl.depthMask(true);
-      show(stage, W, H, look.table ?? 1);
+      const reach = quality < 1 ? 0 : 34 - 20 * lone; // the corners of a part alone are smaller than the ones of a case
+      show(stage, W, H, { table: look.table ?? 1, lens, ends: [front, FAR], reach });
     }
     /** Where a point shows, in fractions of the canvas. */
     function project(p) {

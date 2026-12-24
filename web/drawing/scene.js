@@ -142,6 +142,8 @@ function describePc(s) {
     disks: meta.disks.map((d) => (d.kind === "SD" ? "USB" : d.kind)),
     psu: meta.psu ? `${nf0.format(meta.psu.watts)} W` : "",
     cores: meta.cores.slice(0, 64).map(([kind]) => (kinds.get(kind) ?? "P") !== "P"),
+    cpu: (meta.cpu ?? "").match(/Ryzen \w+(?: PRO)? \w+|Ultra \d \w+|i[3579]-\w+/)?.[0] ?? "",
+    chip: chipShape(meta.cpu ?? ""),
     fans: fans.length || !meta.desktop ? fans : sample,
     cards: meta.gpus.map((_, i) => cardShape(i)),
     glow: config.card_lights,
@@ -149,6 +151,11 @@ function describePc(s) {
     strips: config.strips === "on",
     desk: scene.desk && !scene.building ? meta.monitors : null, // building it, the PC needs all the room
   };
+}
+/** How the processor looks under its cooler, by its name: the desktop Ryzen since the 7000 have a lid with notches and their cores in a chip apart. */
+function chipShape(name) {
+  if (/Intel/i.test(name)) return "intel";
+  return /Ryzen \d (?:PRO )?[79]\d{3}(?:X3D|X)?\b(?!\w)/.test(name) ? "am5" : "square";
 }
 /** Lays the PC out again when something in it changed. */
 function buildScene(s) {
@@ -179,12 +186,13 @@ function areaOf({ w: W, h: H }) {
   const side = 56 + 188 * TEXT,
     k = Pc3d.eased(scene.lone),
     mix = (a, b) => a + (b - a) * k,
-    names = 0.1 * Pc3d.eased(scene.opened); // and, opened, the names at both sides
+    room = Pc3d.eased(scene.opened), // and, opened, the names around it
+    [beside, over] = !scene.part ? [0, 0] : isWide() ? [0, 0.1] : [0.15, 0];
   return [
-    mix(side / W, 0.02 + names),
-    mix(34 / H, 0.08),
-    mix(1 - side / W, besideLesson(W) - names),
-    mix(1 - 34 / H, 0.9),
+    mix(side / W, 0.02 + beside * room),
+    mix(34 / H, 0.08 + over * room),
+    mix(1 - side / W, besideLesson(W) - beside * room),
+    mix(1 - 34 / H, 0.9 - over * room),
   ];
 }
 /** Where the drawing of a part alone ends, in fractions. */
@@ -250,7 +258,7 @@ function drawScene(seconds = 0, detail = sharpness()) {
         near: scene.near,
         keep: (p) => (isMine(p) ? 1 : 0),
         lone: Pc3d.eased(scene.lone),
-        fill: 0.7 + 0.3 * scene.lone,
+        seen: scene.part && bestSide(),
       },
       opened: scene.opened,
       power: poweredOn,
@@ -916,6 +924,32 @@ function lookOf(key) {
     ? [-0.5, Math.sign(y) * 0.75]
     : [Math.atan2(x, z) + (key === "board" || key === "cpu" ? -0.25 : key === "ram" ? -0.3 : -0.45), 0.26];
 }
+/** The same once it is opened: its pieces go away along the way that it looks, so they are seen from more to one side. */
+function lookOpen(key) {
+  const [yaw, pitch] = lookOf(key),
+    [x, y, z] = scene.layout.pieces.find((p) => p.key === key && isMine(p) && p.face)?.face ?? [0, 0, 1];
+  const spread = scene.layout.pieces.some((p) => isMine(p) && p.opens?.some((v, i) => Math.abs(v * [x, y, z][i]) > 20));
+  if (!spread || key === "fans" || key === "psu") return [yaw, pitch];
+  return Math.abs(y) > 0.9 ? [yaw - 0.12, Math.sign(y) * 0.52] : [yaw - (key === "ram" ? 0.5 : 0.6), 0.34];
+}
+/** Whether the part that is alone, once it is opened, is wider than tall. */
+function isWide() {
+  const box = pc3d.boxOf(isMine, scene.apart, 1),
+    [yaw, pitch] = lookOpen(scene.part);
+  if (!box) return false;
+  const [x, y, z] = [0, 1, 2].map((k) => box[k + 3] - box[k]),
+    flat = x * Math.abs(Math.sin(yaw)) + z * Math.abs(Math.cos(yaw));
+  return (
+    x * Math.abs(Math.cos(yaw)) + z * Math.abs(Math.sin(yaw)) >
+    y * Math.abs(Math.cos(pitch)) + flat * Math.abs(Math.sin(pitch))
+  );
+}
+/** From where the part that is alone fills its room, on the way from closed to opened. */
+function bestSide() {
+  const [from, to] = [lookOf(scene.part), lookOpen(scene.part)],
+    k = Pc3d.eased(scene.opened);
+  return from.map((v, i) => v + (to[i] - v) * k);
+}
 /** Chooses which one of the ones that repeat is seen. */
 function pickUnit(unit) {
   const units = unitsOf(scene.focus);
@@ -965,10 +999,13 @@ function showOpen(open) {
 $("part-open").addEventListener("click", (e) => {
   const open = e.currentTarget.getAttribute("aria-pressed") !== "true";
   showOpen(open);
-  settle({ opened: open ? 1 : 0 }, 1100);
+  // The camera goes with it, unless the user had already chosen from where to look.
+  const [from, to] = open ? [lookOf(scene.part), lookOpen(scene.part)] : [lookOpen(scene.part), lookOf(scene.part)],
+    own = Math.abs(scene.yaw - from[0]) > 0.02 || Math.abs(scene.pitch - from[1]) > 0.02;
+  settle({ opened: open ? 1 : 0, ...(own ? {} : { yaw: to[0], pitch: to[1] }) }, open ? 1700 : 1200);
 });
 
-/* The names of what an opened part has inside, at both sides of the drawing, each one with its line. */
+/* The names of what an opened part has inside, each one with its line: at both sides of the drawing, or over and under it if it is wider than tall. */
 let tagsFor = "";
 const tagNodes = [];
 function drawTags({ w: W, h: H }) {
@@ -1004,33 +1041,70 @@ function drawTags({ w: W, h: H }) {
     box.replaceChildren(lines, ...tagNodes.map(({ name }) => name));
   }
   box.firstChild.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  const ends = [18, besideLesson(W) * W + 6],
-    GAP = 30 * TEXT;
   const spots = all
     .map(({ at }, i) => {
       const [x, y] = pc3d.project(at);
       return { ...tagNodes[i], x: x * W, y: y * H };
     })
     .sort((a, b) => a.x - b.x);
-  for (const { end, x, y } of spots) end.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+  spots.forEach(({ name, line, end, x, y }, i) => {
+    end.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    const there = Math.min(Math.max(k * (spots.length + 2) - i, 0), 1); // one after the other
+    for (const node of [name, line, end]) node.style.opacity = there;
+  });
   if (narrow.matches) return; // there each one has a number, and its name goes below the drawing
-  // Half of them at each side, in the order of their height, so that no line crosses another one.
-  const half = Math.ceil(spots.length / 2);
-  [spots.slice(0, half), spots.slice(half)].forEach((list, side) => {
-    list.sort((a, b) => a.y - b.y);
-    const places = list.map(({ y }) => Math.min(Math.max(y, 0.1 * H), 0.9 * H));
-    for (let i = 1; i < places.length; i++) places[i] = Math.max(places[i], places[i - 1] + GAP);
-    for (let i = places.length - 1, most = 0.92 * H; i >= 0; most = places[i--] - GAP)
-      places[i] = Math.min(places[i], most);
-    list.forEach(({ name, line, x, y }, i) => {
-      Object.assign(name.style, {
-        top: `${places[i] * U}px`,
-        ...(side ? { left: "auto", right: `${(W - ends[1]) * U}px` } : { left: `${ends[0] * U}px`, right: "auto" }),
-      });
-      const wide = name.offsetWidth / U + 6,
-        from = side ? ends[1] - wide : ends[0] + wide;
-      line.setAttribute("d", `M${from.toFixed(1)} ${places[i].toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`);
+  const half = Math.ceil(spots.length / 2),
+    wide = isWide();
+  box.classList.toggle("rows", wide);
+  // Half of them at each side, in order, so that no line crosses another one.
+  if (wide) spots.sort((a, b) => a.y - b.y);
+  [spots.slice(0, half), spots.slice(half)].forEach((list, second) =>
+    wide ? tagRow(list, second, W, H) : tagColumn(list, second, W, H),
+  );
+}
+/** Where each one goes along its side: as near its spot as the ones beside it let. `sizes`: how much each one takes up. */
+function inLine(spots, sizes, from, to) {
+  const places = spots.map((at) => Math.min(Math.max(at, from), to));
+  for (let i = 1; i < places.length; i++)
+    places[i] = Math.max(places[i], places[i - 1] + (sizes[i - 1] + sizes[i]) / 2);
+  for (let i = places.length - 1, most = to - (sizes[i] ?? 0) / 2; i >= 0; i--) {
+    places[i] = Math.min(places[i], most);
+    most = places[i] - (sizes[i] + (sizes[i - 1] ?? 0)) / 2;
+  }
+  return places;
+}
+function tagColumn(list, second, W, H) {
+  const edge = second ? besideLesson(W) * W + 6 : 18;
+  list.sort((a, b) => a.y - b.y);
+  const places = inLine(
+    list.map(({ y }) => y),
+    list.map(({ name }) => name.offsetHeight / U + 8),
+    0.1 * H,
+    0.92 * H,
+  );
+  list.forEach(({ name, line, x, y }, i) => {
+    Object.assign(name.style, {
+      top: `${places[i] * U}px`,
+      ...(second ? { left: "auto", right: `${(W - edge) * U}px` } : { left: `${edge * U}px`, right: "auto" }),
     });
+    const wide = name.offsetWidth / U + 6,
+      from = second ? edge - wide : edge + wide;
+    line.setAttribute("d", `M${from.toFixed(1)} ${places[i].toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`);
+  });
+}
+function tagRow(list, second, W, H) {
+  const top = (second ? 0.885 : 0.095) * H,
+    sizes = list.sort((a, b) => a.x - b.x).map(({ name }) => name.offsetWidth / U + 10);
+  const places = inLine(
+    list.map(({ x }) => x),
+    sizes,
+    18 + (sizes[0] ?? 0) / 2,
+    besideLesson(W) * W + 6,
+  );
+  list.forEach(({ name, line, x, y }, i) => {
+    Object.assign(name.style, { top: `${top * U}px`, left: `${places[i] * U}px`, right: "auto" });
+    const from = top + ((second ? -1 : 1) * name.offsetHeight) / U / 2;
+    line.setAttribute("d", `M${places[i].toFixed(1)} ${from.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`);
   });
 }
 
