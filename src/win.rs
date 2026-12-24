@@ -9,7 +9,9 @@ use windows_sys::Win32::Globalization::{
     GetLocaleInfoEx, GetUserDefaultGeoName, LOCALE_SCURRENCY, LOCALE_SINTLSYMBOL,
 };
 use windows_sys::Win32::Security::Cryptography::{
-    BCRYPT_SHA256_ALG_HANDLE, BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom, BCryptHash,
+    BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_P256_ALG_HANDLE, BCRYPT_ECDSA_PUBLIC_P256_MAGIC,
+    BCRYPT_SHA256_ALG_HANDLE, BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptDestroyKey, BCryptGenRandom,
+    BCryptHash, BCryptImportKeyPair, BCryptVerifySignature,
 };
 use windows_sys::Win32::Security::{
     AdjustTokenPrivileges, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES,
@@ -69,8 +71,7 @@ pub fn random<const N: usize>() -> [u8; N] {
     bytes
 }
 
-/// In hexadecimal.
-pub fn sha256(bytes: &[u8]) -> String {
+fn digest(bytes: &[u8]) -> [u8; 32] {
     let mut print = [0u8; 32];
     let status = unsafe {
         BCryptHash(
@@ -84,7 +85,52 @@ pub fn sha256(bytes: &[u8]) -> String {
         )
     };
     assert_eq!(status, 0, "Windows could not work out a SHA-256");
+    print
+}
+
+/// In hexadecimal.
+pub fn sha256(bytes: &[u8]) -> String {
+    let print = digest(bytes);
     print.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Whether the owner of a key signed that text: ECDSA with the curve P-256 and SHA-256. The public key and the
+/// signature are two numbers of 32 bytes each, in hexadecimal.
+pub fn is_signed(text: &str, signature: &str, public: &str) -> bool {
+    let bytes_of = |hex: &str| -> Option<Vec<u8>> {
+        let whole = hex.len() == 128 && hex.bytes().all(|b| b.is_ascii_hexdigit());
+        let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).ok();
+        whole.then(|| (0..128).step_by(2).filter_map(byte).collect())
+    };
+    let (Some(signature), Some(point)) = (bytes_of(signature), bytes_of(public)) else {
+        return false;
+    };
+    // What it is, how long each number is, and the numbers.
+    let head = [BCRYPT_ECDSA_PUBLIC_P256_MAGIC, 32].map(u32::to_le_bytes);
+    let (blob, print) = (
+        [head.as_flattened(), &point].concat(),
+        digest(text.as_bytes()),
+    );
+    let (size, mut key) = (blob.len() as u32, std::ptr::null_mut());
+    unsafe {
+        let ready = BCryptImportKeyPair(
+            BCRYPT_ECDSA_P256_ALG_HANDLE,
+            std::ptr::null_mut(),
+            BCRYPT_ECCPUBLIC_BLOB,
+            &mut key,
+            blob.as_ptr(),
+            size,
+            0,
+        );
+        if ready != 0 {
+            return false;
+        }
+        let nothing = std::ptr::null();
+        let status =
+            BCryptVerifySignature(key, nothing, print.as_ptr(), 32, signature.as_ptr(), 64, 0);
+        BCryptDestroyKey(key);
+        status == 0
+    }
 }
 
 /// How far the clocks of this time zone are from a whole hour of Greenwich, in seconds: 0 almost
@@ -559,6 +605,35 @@ mod tests {
     fn the_print_of_some_bytes_is_the_one_of_the_standard() {
         let print = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
         assert_eq!(sha256(b"abc"), print); // the example of FIPS 180
+    }
+
+    #[test]
+    fn only_who_has_the_key_signs() {
+        // The example of RFC 6979, A.2.5.
+        let key = "60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6\
+                   7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299";
+        let signature = "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716\
+                         f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8";
+        assert!(is_signed("sample", signature, key));
+        assert!(!is_signed("Sample", signature, key));
+        assert!(!is_signed(
+            "sample",
+            &signature.replace("efd4", "efd5"),
+            key
+        ));
+        assert!(
+            !is_signed("sample", signature, &"11".repeat(64)),
+            "not a key"
+        );
+        for wrong in [
+            "",
+            "ab",
+            &"zz".repeat(64),
+            &"00".repeat(64),
+            &"é".repeat(64),
+        ] {
+            assert!(!is_signed("sample", wrong, key), "{wrong}");
+        }
     }
 
     #[test]

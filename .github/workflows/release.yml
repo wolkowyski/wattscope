@@ -26,7 +26,8 @@ jobs:
       - name: Publish
         run: |
           $hash = (Get-FileHash target/release/wattscope.exe).Hash.ToLower()
-          # wattscope looks at this file when it updates itself.
+          # The versions from 0.15 to 0.16 look at this file when they update themselves. The ones after look at the
+          # signature, which GitHub cannot make: this is a draft until packaging/sign.ps1 signs it and publishes it.
           "$hash  wattscope.exe" | Set-Content target/release/wattscope.exe.sha256
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
           # What is new is the part of each changelog under the title of this version.
@@ -49,10 +50,10 @@ jobs:
 
           Descargá ``wattscope.exe`` y abrilo. Hace falta Windows 11 de 64 bits; no pide permisos de administrador ni instala nada.
 
-          El archivo no está firmado, así que Windows puede mostrar un aviso de SmartScreen la primera vez. Lo compiló GitHub a partir del código de esta etiqueta.
+          Windows no conoce a quien lo hace, así que puede mostrar un aviso de SmartScreen la primera vez. Lo compiló GitHub a partir del código de esta etiqueta.
 
-          Download ``wattscope.exe`` and open it. It takes 64-bit Windows 11; it does not ask for administrator rights nor install anything. It is not signed, so SmartScreen may show a warning the first time. GitHub built it from the code of this tag.
+          Download ``wattscope.exe`` and open it. It takes 64-bit Windows 11; it does not ask for administrator rights nor install anything. Windows does not know who makes it, so SmartScreen may show a warning the first time. GitHub built it from the code of this tag.
 
           SHA-256: ``$hash``
           "@ | Set-Content notes.md
-          gh release create $env:GITHUB_REF_NAME target/release/wattscope.exe target/release/wattscope.exe.sha256 --verify-tag --title "wattscope $version" --notes-file notes.md
+          gh release create $env:GITHUB_REF_NAME target/release/wattscope.exe target/release/wattscope.exe.sha256 --draft --verify-tag --title "wattscope $version" --notes-file notes.md

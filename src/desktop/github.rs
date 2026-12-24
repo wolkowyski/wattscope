@@ -13,14 +13,17 @@ use windows_sys::Win32::Networking::WinHttp::{
 };
 
 use crate::say;
-use crate::win::{sha256, wide};
+use crate::win::{is_signed, sha256, wide};
 
 const HOST: &str = "github.com";
 const PROJECT: &str = "/wolkowyski/wattscope/releases";
 const PROGRAM: &str = "wattscope.exe";
-/// It goes beside each program, with its SHA-256. The API of GitHub has it too, but it only answers 60
-/// times an hour to each connection, and many houses can share one.
-const PRINT: &str = "wattscope.exe.sha256";
+/// It goes beside each program. `packaging/sign.ps1` makes it, with a key that never leaves the PC of whoever
+/// publishes: GitHub does not have it, so what comes from there is not enough to get in here.
+const SIGNATURE: &str = "wattscope.exe.sig";
+/// The public half of that key.
+const KEY: &str = "036814728f920afcf1dcf8b9222770e132c51e4b12c5b341f623219dc4a19134\
+                   c906e0d36f7d0c3700aeeaf61eae163e4adddff98ee5447a2c46259ab25f0aa7";
 const HTTPS: u16 = 443;
 const TIMEOUT_MS: i32 = 8000;
 /// Bytes. The program takes 3 MB: more than this is something else.
@@ -160,14 +163,7 @@ pub fn latest() -> Result<String, String> {
     version.ok_or_else(something_else)
 }
 
-/// The SHA-256 of a file like the ones of `sha256sum`: the print and then the name.
-fn print_in(text: &str) -> Option<String> {
-    let print = text.split_whitespace().next()?;
-    let whole = print.len() == 64 && print.bytes().all(|b| b.is_ascii_hexdigit());
-    whole.then(|| print.to_ascii_lowercase())
-}
-
-/// The program of a version, once it is the same that was published.
+/// The program of a version, once it is the one that was signed for that version.
 pub fn download(version: &str) -> Result<Vec<u8>, String> {
     let read = |file: &str| {
         let page = format!("{PROJECT}/download/v{version}/{file}");
@@ -182,13 +178,15 @@ pub fn download(version: &str) -> Result<Vec<u8>, String> {
             )
         })
     };
-    let print = print_in(&String::from_utf8_lossy(&read(PRINT)?)).ok_or_else(something_else)?;
+    let signature = read(SIGNATURE)?;
     let program = read(PROGRAM)?;
-    let same = sha256(&program) == print;
-    same.then_some(program).ok_or_else(|| {
+    // With its number, so that nobody can pass an old one off as this one.
+    let text = format!("wattscope {version} {}", sha256(&program));
+    let signed = is_signed(&text, String::from_utf8_lossy(&signature).trim(), KEY);
+    signed.then_some(program).ok_or_else(|| {
         say!(
-            "Lo que se descargó no es lo que se publicó, así que no se instaló.",
-            "What was downloaded is not what was published, so it was not installed."
+            "Lo que llegó no tiene la firma de wattscope y no se instaló. Si se cortó, probá de nuevo.",
+            "What arrived does not have the signature of wattscope and was not installed. If it was cut short, try again."
         )
     })
 }
@@ -206,21 +204,11 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_print_is_read_only_if_it_is_whole() {
-        let print = "AB".repeat(32);
-        let text = format!("{print}  wattscope.exe\n");
-        assert_eq!(print_in(&text), Some("ab".repeat(32)));
-        for wrong in ["", "ab", &"zz".repeat(32), &format!("{print}00")] {
-            assert_eq!(print_in(wrong), None, "{wrong}");
-        }
-    }
-
     /// `cargo test -- --ignored`, with internet.
     #[test]
     #[ignore = "it asks GitHub"]
     fn the_latest_version_arrives_whole() {
-        let program = download(&latest().unwrap()).unwrap(); // from 0.15.0 on
+        let program = download(&latest().unwrap()).unwrap(); // from 1.0.0 on
         assert!(program.starts_with(b"MZ") && program.len() > 1_000_000);
         assert!(download("0.0.0").is_err());
     }
