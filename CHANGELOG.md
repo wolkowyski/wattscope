@@ -4,7 +4,7 @@ Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wo
 
 ## 1.0.0
 
-Un programa con su propia ventana, y todo lo que sale de tu PC, cifrado o firmado.
+Un programa con su propia ventana, y todo lo que sale de tu PC, cifrado o firmado. Trae también lo de la 0.16.0, que no se publicó por separado.
 
 - **Su propia ventana.** wattscope abre como cualquier programa, sin navegador ni direcciones a la vista. Recuerda dónde la dejaste, su barra toma el color de la página y, si la cerrás, sigue midiendo al lado del reloj. El que prefiera el navegador tiene la misma página en `http://127.0.0.1:8787`.
 - **Lo que ve tu celular viaja cifrado,** también en el wifi de tu casa. La clave sale del código de la pantalla y nunca pasa por la red. Por eso **hay que escanearlo otra vez**, una sola, en cada teléfono y en las otras PC. Home Assistant y otros programas siguen leyendo `now.json`, y nada más que eso.

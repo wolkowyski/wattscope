@@ -4,7 +4,7 @@ The latest one goes first. Every version can be downloaded from [Releases](https
 
 ## 1.0.0
 
-A program with a window of its own, and everything that leaves your PC, encrypted or signed.
+A program with a window of its own, and everything that leaves your PC, encrypted or signed. It also brings what is in 0.16.0, which was not published on its own.
 
 - **A window of its own.** wattscope opens like any program, with no browser and no addresses in sight. It remembers where you left it, its bar takes the colour of the page and, if you close it, it goes on measuring next to the clock. Whoever prefers the browser has the same page at `http://127.0.0.1:8787`.
 - **What your phone sees travels encrypted,** in the wifi of your house too. The key comes from the code on the screen and never goes over the network. That is why **it has to be scanned again**, only once, on each phone and on the other PCs. Home Assistant and other programs go on reading `now.json`, and nothing but that.
