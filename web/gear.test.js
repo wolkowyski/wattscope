@@ -15,9 +15,9 @@ test("a part is found inside the name that Windows gives it, and not a shorter o
   assert.equal(Gear.named(Gear.CARDS, null), null);
 });
 
-test("AMD lets its processors use 1.35 times their TDP", () => {
+test("AMD lets its processors use 1.35 times their TDP, but for the 5600X", () => {
   const all = Object.assign({}, ...Object.values(Gear.CHIPS));
-  assert.deepEqual([all["Ryzen 9 9950X"], all["Ryzen 7 9800X3D"], all["Ryzen 5 5600X"], all["Core i9-14900K"]], [230, 162, 88, 253]);
+  assert.deepEqual([all["Ryzen 9 9950X"], all["Ryzen 7 9800X3D"], all["Ryzen 5 5600X"], all["Core i9-14900K"]], [230, 162, 76, 253]);
 });
 
 test("a supply stands what fits in it, and the maker of the card has a word too", () => {

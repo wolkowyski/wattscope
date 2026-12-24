@@ -46,7 +46,7 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
   });
 
   test("it fits from a phone to a big monitor", async () => {
-    await Promise.all(["ahora", "historial", "tu-pc", "bienvenida", "sources"].map(async (slug) => {
+    await Promise.all(["ahora", "historial", "tu-pc", "bienvenida", "sources", "whatif", "parte-gpu0"].map(async (slug) => {
       const tab = await open();
       await tab.go(slug);
       for (const width of [2400, 1366, 1100, 1024, 860, 640, 390, 340]) {
@@ -139,7 +139,7 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
     return [...found];
   }
   test("everything can be read, with every ink and by day and by night", async () => {
-    await Promise.all(["ahora", "historial", "tu-pc", "sources"].map(async (slug) => {
+    await Promise.all(["ahora", "historial", "tu-pc", "sources", "bienvenida", "whatif", "parte-cpu"].map(async (slug) => {
       const tab = await open({ height: 1400 });
       await tab.go(slug);
       for (const theme of ["light", "dark"]) for (const palette of ["ink", "blueprint", "sepia", "contrast"]) {

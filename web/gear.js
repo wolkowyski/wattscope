@@ -30,6 +30,7 @@ const Gear = (() => {
   };
   const most = (all, by) => Object.fromEntries(Object.entries(all).map(([series, own]) => [series, Object.fromEntries(Object.entries(own).map(([name, watts]) => [name, Math.round(watts * by)]))]));
   const CHIPS = { ...most(AMD, 1.35), ...most(INTEL, 1) };
+  CHIPS["Ryzen 5000"]["Ryzen 5 5600X"] = 76; // the exception that is known: 1.17 times
   /** The one of a list whose name is inside another one, the longest if there are several: "NVIDIA GeForce RTX 4070 Ti" is not an RTX 4070. */
   function named(list, text) {
     const plain = (name) => name.toLowerCase().replace(/\((r|tm)\)|[^a-z0-9]/g, ""), whole = plain(text ?? "");

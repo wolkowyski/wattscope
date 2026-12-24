@@ -28,11 +28,8 @@ pub struct Marks {
 
 fn known(kind: &str) -> String {
     let kind = kind.trim();
-    KINDS
-        .contains(&kind)
-        .then_some(kind)
-        .unwrap_or_default()
-        .into()
+    let kind = if KINDS.contains(&kind) { kind } else { "" };
+    kind.into()
 }
 
 fn parse(line: &str) -> Option<Mark> {

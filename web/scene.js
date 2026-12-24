@@ -137,8 +137,8 @@ function drawScene(seconds = 0, detail = sharpness()) {
     drawLeaders(size);
   } else if (from !== scene.plannedFrom) { // nothing moved since the last picture
     scene.plannedFrom = from;
-    if (planLeaders(size)) scene.seenFrom = ""; // the names changed places: the lines have to follow them
-    else drawLeaders(size);
+    if (planLeaders(size)) scene.seenFrom = ""; // the names changed places: the lines follow them, and once more when they are there
+    drawLeaders(size);
   }
 }
 /* Turning on: not everything at once, but as a PC does. First the motherboard, then what hangs from

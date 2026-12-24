@@ -188,8 +188,8 @@ const LESSONS = {
       let rpm = base, turned = 0;
       const slide = slideOne(L("Velocidad", "Speed"), { min: 300, max: 2500, step: 10, value: base, say: (v) => `${nf0.format(v)} RPM` }, (v) => {
         rpm = v;
-        const k = v / base, noise = 50 * Math.log10(k), times_ = (x) => `× ${(x < 10 ? nf1 : nf0).format(x)}`;
-        [[k / 5, times_(k)], [Math.max(noise + 30, 1) / 60, `${noise >= 0 ? "+" : "−"}${nf0.format(Math.abs(noise))} dB`], [k ** 3 / 15.6, times_(k ** 3)]].forEach(([share, text], i) => { bars[i].bar.setAttribute("width", (Math.min(share, 1) * 266).toFixed(1)); setText(bars[i].told, text); });
+        const k = v / base, noise = Math.round(50 * Math.log10(k)), by = (x) => `× ${(x < 10 ? nf1 : nf0).format(x)}`;
+        [[k / 5, by(k)], [Math.max(noise + 30, 1) / 60, noise ? `${noise > 0 ? "+" : "−"}${Math.abs(noise)} dB` : L("el de ahora", "the one of now")], [k ** 3 / 15.6, by(k ** 3)]].forEach(([share, text], i) => { bars[i].bar.setAttribute("width", (Math.min(share, 1) * 266).toFixed(1)); setText(bars[i].told, text); });
         say(Math.abs(k - 1) < 0.01 ? L(`Así gira ahora: ${nf0.format(base)} RPM. Movelo y mirá qué crece más.`, `This is how it spins now: ${nf0.format(base)} RPM. Move it and see what grows the most.`)
           : L(`El aire va con la velocidad, pero el consumo con su cubo${k > 1 ? `: ${nf1.format(k)} veces más aire cuesta ${nf1.format(k ** 3)} veces más.` : ": bajarlo un poco casi no se nota en el aire y sí en el ruido."}${k > 1 ? " Dos lentos enfrían igual que uno rápido, con menos ruido." : ""}`, `The air goes with the speed, but the power with its cube${k > 1 ? `: ${nf1.format(k)} times more air costs ${nf1.format(k ** 3)} times more.` : ": slowing it down a little hardly shows in the air, and it does in the noise."}${k > 1 ? " Two slow ones cool as much as a fast one, with less noise." : ""}`));
       });
