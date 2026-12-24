@@ -242,7 +242,8 @@ impl History {
         self.pending += hour;
         self.slice.add(seconds, watts, heat);
         self.trend.add(now, seconds, watts, heat);
-        let due = now.saturating_sub(self.last_flush) >= FLUSH_SECONDS;
+        // Either way: when the clock is put back, it would wait until then.
+        let due = now.abs_diff(self.last_flush) >= FLUSH_SECONDS;
         if due {
             self.flush(now);
         }

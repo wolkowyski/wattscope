@@ -6,12 +6,16 @@ Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wo
 
 Arreglos de lo que apareció al revisar el programa entero.
 
+- **Si algo falla adentro, se abre de nuevo solo.** Antes se cerraba sin avisar y no quedaba rastro. Ahora te lo dice, a lo sumo pierde los últimos 5 minutos del historial, y el motivo queda anotado para el informe técnico.
+- **La placa de video vuelve sola** si dejó de responder, como puede pasar al actualizar el driver de NVIDIA con wattscope abierto. Antes había que cerrarlo y abrirlo.
 - **Un código que nadie usó ya no queda como clave.** Si activabas el celular y cerrabas wattscope antes de escanear, al abrirlo de nuevo ese código seguía sirviendo, y en la lista figuraba «Entraron con la clave anterior» aunque no hubiera entrado nadie. Si lo ves y nunca usaste una versión anterior a la 0.14, sacalo.
 - **La última vez de cada equipo es la de verdad.** Otra PC, Home Assistant o una tablet que deja la página abierta figuraban con la fecha en que entraron, y eran los primeros en salir de la lista si se llenaba.
 - **La configuración aguanta más.** Un dato que wattscope no entiende, por ejemplo el de una versión más nueva, ya no borra el resto. Y un corte de luz mientras guarda deja el archivo anterior entero: vale para la configuración, las sesiones, las marcas, las pruebas y los celulares.
 - **Lo que llega cortado se rechaza** en lugar de guardarse por la mitad.
+- **El dibujo ya no se traba** si wattscope toma la PC como notebook, mini o todo en uno mientras estabas en «Armar» o con «Aire» prendido.
+- **Los procesadores nuevos para notebook** que nada mide se estiman con sus watts y no con los de uno de escritorio: Ryzen AI, Ryzen 200 y Core Ultra 300.
 - **En el celular,** el nombre, los watts, el idioma y el tema van en un solo renglón, y las casillas y los botones de las sesiones son más altos para el dedo.
-- **Lo estimado lleva su ≈ también debajo del gráfico,** que era el único lugar donde faltaba.
+- **Lo estimado lleva su ≈ también debajo del gráfico,** que era el único lugar donde faltaba. Y una notebook a batería ya no lo muestra en el promedio, porque ahí está medido.
 - **Si el reloj de Windows se atrasa,** ya no puede saltar un aviso de temperatura o de PC sola que no corresponde.
 
 ## 0.14.0

@@ -365,9 +365,9 @@ function renderStats(s) {
   peakItem.hidden = span === LIVE_S;
   const { points } = charted();
   if (points.length < 2 || !points.some((p) => p.stack)) return setText($("stats"), "");
-  const about = s?.plug == null && s?.total ? "≈ " : "";
+  const about = s?.whole == null && s?.total ? "≈ " : ""; // a plug or the battery of a laptop see all of it
   const average = fmtW(points.reduce((sum, p) => sum + p.stack, 0) / points.length), lo = fmtW(Math.min(...points.map((p) => p.lo))), hi = fmtW(Math.max(...points.map((p) => p.hi)));
-  const text = L(`Promedio de ${about}${average}, mínimo de ${lo} y máximo de ${hi}.`, `Average of ${about}${average}, lowest ${lo} and highest ${hi}.`);
+  const text = L(`Promedio de ${about}${average}, mínimo de ${about}${lo} y máximo de ${about}${hi}.`, `Average of ${about}${average}, lowest ${about}${lo} and highest ${about}${hi}.`);
   setText($("stats"), text);
   canvas.setAttribute("aria-label", `${L("Potencia de cada componente en el tiempo.", "Power of each part over time.")} ${text}`);
 }

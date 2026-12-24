@@ -5,11 +5,11 @@ use std::ffi::c_void;
 
 use windows_sys::Wdk::Graphics::Direct3D::{
     D3DKMT_ADAPTER_PERFDATA, D3DKMT_ADAPTERADDRESS, D3DKMT_ADAPTERINFO, D3DKMT_ADAPTERREGISTRYINFO,
-    D3DKMT_DEVICE_IDS, D3DKMT_ENUMADAPTERS2, D3DKMT_NODE_PERFDATA, D3DKMT_QUERY_DEVICE_IDS,
-    D3DKMT_QUERYADAPTERINFO, D3DKMT_SEGMENTSIZEINFO, D3DKMTEnumAdapters2, D3DKMTQueryAdapterInfo,
-    KMTQAITYPE_ADAPTERADDRESS, KMTQAITYPE_ADAPTERPERFDATA, KMTQAITYPE_ADAPTERREGISTRYINFO,
-    KMTQAITYPE_GETSEGMENTSIZE, KMTQAITYPE_NODEPERFDATA, KMTQAITYPE_PHYSICALADAPTERDEVICEIDS,
-    KMTQUERYADAPTERINFOTYPE,
+    D3DKMT_CLOSEADAPTER, D3DKMT_DEVICE_IDS, D3DKMT_ENUMADAPTERS2, D3DKMT_NODE_PERFDATA,
+    D3DKMT_QUERY_DEVICE_IDS, D3DKMT_QUERYADAPTERINFO, D3DKMT_SEGMENTSIZEINFO, D3DKMTCloseAdapter,
+    D3DKMTEnumAdapters2, D3DKMTQueryAdapterInfo, KMTQAITYPE_ADAPTERADDRESS,
+    KMTQAITYPE_ADAPTERPERFDATA, KMTQAITYPE_ADAPTERREGISTRYINFO, KMTQAITYPE_GETSEGMENTSIZE,
+    KMTQAITYPE_NODEPERFDATA, KMTQAITYPE_PHYSICALADAPTERDEVICEIDS, KMTQUERYADAPTERINFOTYPE,
 };
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     CM_GETIDLIST_FILTER_CLASS, CM_GETIDLIST_FILTER_PRESENT, CM_Get_DevNode_PropertyW,
@@ -492,6 +492,15 @@ pub struct Adapter {
     luid: String,
 }
 
+impl Drop for Adapter {
+    fn drop(&mut self) {
+        let close = D3DKMT_CLOSEADAPTER {
+            hAdapter: self.handle,
+        };
+        unsafe { D3DKMTCloseAdapter(&close) };
+    }
+}
+
 /// What drivers of any brand report to Windows itself, so it needs no vendor library.
 #[derive(Default)]
 pub struct AdapterState {
@@ -699,7 +708,6 @@ pub fn adapters() -> Vec<Adapter> {
         return Vec::new();
     }
     let devices = display_devices();
-    // Adapter handles stay open on purpose: they are sampled until the process ends.
     infos[..list.NumAdapters as usize]
         .iter()
         .filter_map(|info| {

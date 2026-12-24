@@ -7,6 +7,7 @@ use std::time::Duration;
 use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 
 use crate::estimate::usual_tdp;
+use crate::fault;
 use crate::inventory::{
     Adapter, adapters, cores, cpu_name, dedicated_gpus, disks, has_own_screen, monitors,
     reserved_memory, smbios,
@@ -185,6 +186,10 @@ pub fn report() -> String {
         })),
         extras.fans
     );
+    let failures = fault::latest(&crate::data_dir());
+    if !failures.is_empty() {
+        let _ = writeln!(out, "\n## Failures\n\n- {}", failures.join("\n- "));
+    }
     for sensor in shared.power.chunk_by(|a, b| a.sensor == b.sensor) {
         let each = sensor
             .iter()

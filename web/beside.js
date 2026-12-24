@@ -126,6 +126,7 @@ function renderBeside(now = false) {
   $("by-flag").hidden = by !== "flag";
   $("by-dates").hidden = by !== "dates";
   $("pair-dates").hidden = pairReady.value !== "dates";
+  for (const input of pairInputs) input.max = today(); // the page can stay open for days
   const list = $("flags"), rows = JSON.stringify([flags, pickedFlag, remote]);
   if (rows !== flagsDrawn && (now || !list.contains(document.activeElement))) {
     flagsDrawn = rows;
@@ -162,4 +163,4 @@ pairReady.addEventListener("change", () => {
   if (pairReady.value === "dates" && pairInputs.every((input) => !input.value)) [13, 7, 6, 0].forEach((ago, i) => { pairInputs[i].value = Ledger.dayOf(new Date(dayStart(ago) * 1000)); });
   renderBeside(true);
 });
-for (const input of pairInputs) { input.max = today(); input.addEventListener("change", () => renderBeside(true)); }
+for (const input of pairInputs) { input.addEventListener("change", () => renderBeside(true)); }

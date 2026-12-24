@@ -65,12 +65,14 @@ function describePc(s) {
 }
 /** Lays the PC out again when something in it changed. */
 function buildScene(s) {
+  if (scene.building && !meta.desktop) openBuilder(false); // it was said meanwhile that it is a laptop
   const pc = { ...describePc(s), open: scene.building }, made = JSON.stringify(pc);
   if (made === scene.made) return;
   const before = scene.layout?.home, layout = Pc3d.layout(pc);
   if (!before || (scene.yaw === before[0] && scene.pitch === before[1])) [scene.yaw, scene.pitch] = layout.home; // unless the user turned it
   Object.assign(scene, { layout, made, hover: null, seenFrom: "", plannedFrom: "", fresh: true, spots: new Map() });
   pc3d?.build(layout);
+  $("plan-air").hidden = !layout.grilles; // only through a case that has them
 }
 
 /** The part of the drawing where the PC goes, free of names and choices, in fractions. */
@@ -106,7 +108,7 @@ function drawScene(seconds = 0, detail = sharpness()) {
   const groups = scene.groups ?? [], tone = scene.building ? "--ink" : COLORS[signOf(scene.hot ?? "")] ?? "--ink";
   pc3d.draw({
     yaw: scene.yaw, pitch: scene.pitch, zoom: scene.zoom, apart: scene.apart, area: areaOf(size), time: scene.time, open: scene.building,
-    focus: { key: scene.focus, near: scene.near }, power: poweredOn, air: scene.air * scene.power > 0 && { alpha: scene.air * scene.power, gone: scene.gone, heats: scene.warmth ?? [0, 0], tones: scaleTones().flat() },
+    focus: { key: scene.focus, near: scene.near }, power: poweredOn, air: layout.grilles && scene.air * scene.power > 0 && { alpha: scene.air * scene.power, gone: scene.gone, heats: scene.warmth ?? [0, 0], tones: scaleTones().flat() },
     ...(isReal() ? lightsNow() : { lights: 3, dye: "#ffffff" }), tint: toneOf(tone),
     hot: (p) => scene.building ? p.key === "fans" && groups[p.i]?.header === scene.header : scene.photo ? 0 : Math.max(scene.hot && p.key === scene.hot ? 1 : 0, flareOf(p.key)),
   }, detail, detail > 1 || glows());
@@ -420,7 +422,7 @@ function renderScene(s) {
   if (pc3d) writeScreens(pc3d, scene.layout, s);
   renderScale(marks);
   const build = L("«Armar»", "“Build”");
-  setText($("plan-note"), scene.air && pc3d ? airNote() : !pc3d ? L("Este navegador no puede dibujar la PC en tres dimensiones. Los datos de cada parte están igual.", "This browser cannot draw the PC in three dimensions. The figures of each part are here all the same.")
+  setText($("plan-note"), scene.air && pc3d && scene.layout.grilles ? airNote() : !pc3d ? L("Este navegador no puede dibujar la PC en tres dimensiones. Los datos de cada parte están igual.", "This browser cannot draw the PC in three dimensions. The figures of each part are here all the same.")
     : `${L("Arrastrá para girarla y elegí una parte para ver su detalle.", "Drag to turn it and choose a part to see its details.")} ${!meta.desktop
     ? L("Las partes son las tuyas; dónde está cada una, de ejemplo.", "The parts are yours; where each one is, an example.")
     : remote ? L("El gabinete y los ventiladores se eligen en la PC.", "The case and the fans are chosen on the PC.")

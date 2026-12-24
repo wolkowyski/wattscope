@@ -198,6 +198,7 @@ Los de PowerShell están probados; los de Rainmeter y Home Assistant siguen su d
 - La página solo se puede abrir desde la misma PC, salvo que actives el acceso desde el celular; en ese caso cada equipo tiene su clave, y se le puede sacar en cualquier momento. Otro programa de tu misma PC podría leer esas claves, que están en `phones.txt`: no van en los respaldos.
 - Los nombres de los programas se guardan solo si lo activás, y el celular no los ve, salvo el de las sesiones que empiezan solas.
 - La configuración, el historial, las sesiones, los programas y las pruebas son archivos de texto en `%LOCALAPPDATA%\wattscope`. En **Tu PC**, *Tus datos* se pueden respaldar, restaurar o borrar. La variable `WATTSCOPE_DATA` permite usar otra carpeta.
+- Si wattscope falla, anota ahí el motivo, en `errors.txt`: la fecha, la versión y en qué parte del código. No sale de tu PC, salvo que copies el informe técnico.
 - Para borrar todo: destildá *Iniciar con Windows*, cerralo y eliminá esa carpeta y el ejecutable. Si le diste permiso en el firewall, la regla se llama `wattscope`.
 
 ## En qué equipos anda

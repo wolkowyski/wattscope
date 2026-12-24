@@ -13,8 +13,10 @@ const FILE: &str = "phones.txt";
 /// When one more comes in, the one that has been away for the longest leaves.
 const MANY: usize = 24;
 const MAX_NAME: usize = 40;
-/// Unix seconds. The file only says which day somebody was here, so that looking writes nothing.
-const DAY: u64 = 24 * 3600;
+/// Unix seconds. That somebody is here is only noted from one hour to the next, so that the list
+/// stays still while they look, and the file only says which day it was.
+const HOUR: u64 = 3600;
+const DAY: u64 = 24 * HOUR;
 /// The place of the ones that came in when all of them shared a key, up to version 0.13.
 pub const SHARED: u64 = 0;
 
@@ -135,9 +137,11 @@ impl Phones {
     /// It is here at this Unix time.
     pub fn see(&mut self, id: u64, now: u64) {
         if let Some(phone) = self.all.iter_mut().find(|p| p.id == id) {
-            let news = phone.seen / DAY != now / DAY;
-            phone.seen = now;
-            if news {
+            let before = phone.seen;
+            if before / HOUR != now / HOUR {
+                phone.seen = now;
+            }
+            if before / DAY != now / DAY {
                 self.save();
             }
         }

@@ -301,6 +301,7 @@ const PANELS = {
     chart.addEventListener("pointerleave", () => { pointed = null; update(samples.at(-1)); });
     return update;
     function update(s) {
+      if (!s) return null; // the pointer is over it while the connection comes back
       const psu = meta.psu, load = psu && s.total, W = stage.clientWidth / U, H = 220;
       chart.setAttribute("viewBox", `0 0 ${W} ${H}`);
       invite.hidden = !!psu || !meta.desktop;

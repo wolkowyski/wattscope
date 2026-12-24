@@ -109,6 +109,18 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
     }
   });
 
+  test("a laptop is drawn too, whatever was chosen before for a case", async () => {
+    const tab = await open({ drawn: true, width: 1200, keep: { "wattscope.air": "on" } });
+    await tab.go("inside");
+    await tab.run(() => openBuilder(true));
+    await tab.run(become, KINDS["a laptop on its battery"]);
+    await tab.until(() => !scene.building);
+    assert.deepEqual(await tab.run(() => [!!pc3d, $("plan-air").hidden]), [true, true]);
+    await tab.run(() => { for (const button of document.querySelectorAll(".moves button")) if (button.checkVisibility() && !button.disabled) button.click(); drawScene(0, 0.5); });
+    assert.deepEqual(tab.wrong, []);
+    await tab.close();
+  });
+
   /** Texts that are hard to read on what they have behind, by the rule AA of WCAG. */
   function faint() {
     const pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true });

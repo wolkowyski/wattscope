@@ -198,6 +198,7 @@ The ones of PowerShell have been tried; the ones of Rainmeter and Home Assistant
 - The page can only be opened from the same PC, unless you turn on the access from a phone. Then each device has its key, and you can take it back at any time. Another program on your own PC could read those keys, which are in `phones.txt`: they do not go in the backups.
 - The names of the programs are only kept if you turn it on, and phones do not see them, except for the one of a session that began by itself.
 - The settings, the history, the sessions, the programs and the tests are text files in `%LOCALAPPDATA%\wattscope`. In **Your PC**, *Your data* backs them up, restores them or deletes them. The variable `WATTSCOPE_DATA` lets it use another folder.
+- If wattscope fails, it writes down why there, in `errors.txt`: the date, the version and where in the code. It does not leave your PC, unless you copy the technical report.
 - To remove everything: untick *Start with Windows*, close it, and delete that folder and the program. If you gave it permission in the firewall, the rule is called `wattscope`.
 
 ## Where it works

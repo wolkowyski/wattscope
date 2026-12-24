@@ -15,6 +15,7 @@ use crate::browser;
 use crate::config::{self, Config, PlugKind};
 use crate::detail::{Cards, Detail};
 use crate::estimate::{self, Range};
+use crate::fault;
 use crate::finish::Finish;
 use crate::history::{Energy, History};
 use crate::inventory::{
@@ -289,6 +290,7 @@ struct Sensors {
     adapters: Vec<Option<Adapter>>,
     /// In a laptop, how each card is doing and what it used when it was last asked.
     naps: Vec<(Nap, f64)>,
+    lost: Lost,
     engines: Option<CounterArray>,
     disk_activity: Option<DiskActivity>,
     hwinfo: Hwinfo,
@@ -300,37 +302,58 @@ struct Sensors {
     monitors_at: Option<Instant>,
 }
 
+/// Whether a card that used to answer no longer does.
+#[derive(Default)]
+struct Lost {
+    /// The most cards of NVIDIA that there have been.
+    most: usize,
+    /// In the last reading, one that was awake said nothing.
+    silent: bool,
+    /// Since when, or since they were last looked for, and how many times they were.
+    since: Option<Instant>,
+    times: u32,
+}
+
+impl Lost {
+    /// What an update of the driver takes away is back in a minute or two.
+    const EVERY: Duration = Duration::from_secs(20);
+    const TIMES: u32 = 30;
+
+    /// `there`: how many there are now. Tells whether it is time to look for the ones that are not.
+    fn look(&mut self, there: usize, now: Instant) -> bool {
+        self.most = self.most.max(there);
+        if there == self.most && !self.silent {
+            (self.since, self.times) = (None, 0);
+            return false;
+        }
+        let since = *self.since.get_or_insert(now);
+        // One that was taken out for good is not looked for forever.
+        let due = now.duration_since(since) >= Self::EVERY && self.times < Self::TIMES;
+        if due {
+            (self.since, self.times) = (Some(now), self.times + 1);
+        }
+        due
+    }
+}
+
 impl Sensors {
     fn open() -> Self {
-        let nvml = Nvml::open().ok();
-        let covered = nvml.as_ref().map_or(&[][..], |n| &n.names);
-        let other_gpus = not_covered(dedicated_gpus(), covered, |a| &a.name);
-        let mut left = dedicated_gpus();
-        let names = covered.iter().chain(other_gpus.iter().map(|a| &a.name));
-        let adapters = names.map(|name| {
-            let same = |a: &Adapter| a.name.contains(name.as_str()) || name.contains(&a.name);
-            left.iter().position(same).map(|i| left.remove(i))
-        });
-        let adapters: Vec<_> = adapters.collect();
         let smbios = smbios();
         let mut work = Work::default();
         work.read(); // it needs somewhere to begin
-        Self {
+        let mut this = Self {
             cpu: CpuEnergyMeter::open().ok(),
             work,
             usual_tdp: cpu_name().as_deref().and_then(estimate::usual_tdp),
             cores: cores(),
-            integrated: integrated_gpu(),
-            naps: adapters.iter().map(|_| (Nap::default(), 0.0)).collect(),
-            engines: (!adapters.is_empty())
-                .then(|| CounterArray::open(r"\GPU Engine(*)\Utilization Percentage").ok())
-                .flatten(),
-            adapters,
-            radeon: (!other_gpus.is_empty())
-                .then(|| Radeon::open().ok())
-                .flatten(),
-            other_gpus,
-            nvml,
+            integrated: None,
+            naps: Vec::new(),
+            lost: Lost::default(),
+            engines: None,
+            adapters: Vec::new(),
+            radeon: None,
+            other_gpus: Vec::new(),
+            nvml: None,
             disk_activity: DiskActivity::open().ok(),
             hwinfo: Hwinfo::new(),
             smbios,
@@ -338,7 +361,32 @@ impl Sensors {
             disk_numbers: Vec::new(),
             monitors: Vec::new(),
             monitors_at: None,
-        }
+        };
+        this.find_cards();
+        this
+    }
+
+    /// Every video card, and who can be asked about each one.
+    fn find_cards(&mut self) {
+        self.nvml = None; // before opening it again: its library may be another one now
+        self.nvml = Nvml::open().ok();
+        let covered = self.nvml.as_ref().map_or(&[][..], |n| &n.names);
+        let other_gpus = not_covered(dedicated_gpus(), covered, |a| &a.name);
+        let mut left = dedicated_gpus();
+        let names = covered.iter().chain(other_gpus.iter().map(|a| &a.name));
+        let adapters = names.map(|name| {
+            let same = |a: &Adapter| a.name.contains(name.as_str()) || name.contains(&a.name);
+            left.iter().position(same).map(|i| left.remove(i))
+        });
+        self.adapters = adapters.collect();
+        let none = self.adapters.is_empty();
+        let counter = || CounterArray::open(r"\GPU Engine(*)\Utilization Percentage").ok();
+        self.engines = (!none).then(counter).flatten();
+        self.naps = self.adapters.iter().map(|_| Default::default()).collect();
+        let radeon = || Radeon::open().ok();
+        self.radeon = (!other_gpus.is_empty()).then(radeon).flatten();
+        self.other_gpus = other_gpus;
+        self.integrated = integrated_gpu();
     }
 
     /// What kind of PC it is: what the user said, or what it looks like.
@@ -347,8 +395,13 @@ impl Sensors {
     }
 
     /// `learned`: what the battery of a laptop told about its other parts. The flag tells that the
-    /// disks or the monitors changed and the page needs a new inventory.
+    /// disks, the monitors or the video cards changed and the page needs a new inventory.
     fn read(&mut self, config: &Config, learned: Option<Range>) -> (Reading, bool) {
+        let there = self.nvml.as_ref().map_or(0, |nvml| nvml.names.len());
+        let looked = self.lost.look(there, Instant::now());
+        if looked {
+            self.find_cards();
+        }
         let cpu = self.cpu.as_ref().and_then(CpuEnergyMeter::read);
         let hwinfo = self.hwinfo.read();
         let dram = cpu.as_ref().and_then(|c| c.dram);
@@ -360,8 +413,9 @@ impl Sensors {
             .unwrap_or_default();
         let mut numbers: Vec<u32> = activity.iter().map(|a| a.0).collect();
         numbers.sort_unstable();
-        let mut changed = numbers != self.disk_numbers;
-        if changed {
+        let mut changed = looked;
+        if numbers != self.disk_numbers {
+            changed = true;
             self.disk_numbers = numbers;
             self.disks = disks();
         }
@@ -497,6 +551,7 @@ impl Sensors {
         let nvidia = self.nvml.as_mut().map(|nvml| nvml.watts(awake));
         let nvidia = nvidia.unwrap_or_default();
         let first = nvidia.len(); // the others come after them
+        self.lost.silent = (0..first).any(|i| nvidia[i].is_none() && awake(i));
         let missed = nvidia.iter().flatten().map(|w| w.mean - w.now).sum();
         let nvidia = nvidia.into_iter();
         let nvidia = nvidia.map(|w| w.map_or(Part::Unknown, |w| Part::Measured(w.now, "NVIDIA")));
@@ -965,7 +1020,7 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
         phones: Mutex::new(phones),
     });
     for worker in [sampler, plug_reader, updater, peer_reader] {
-        std::thread::spawn(move || worker(hub));
+        fault::keep(move || worker(hub));
     }
     hub
 }
@@ -1189,6 +1244,20 @@ impl Hub {
         self.state.lock().unwrap().notices.pop_front()
     }
 
+    /// Tells that it failed and that it is back.
+    pub fn say_it_failed(&self) {
+        let told = alerts::back(unix_time().as_secs());
+        let mut s = self.state.lock().unwrap();
+        s.alerts.1.tell(vec![told.clone()]);
+        s.alerts.0 = s.seq + 1;
+        s.notices.push_back(told);
+    }
+
+    /// Whether something that it cannot do without has failed.
+    pub fn is_broken(&self) -> bool {
+        fault::is_broken() || self.state.is_poisoned() || self.phones.is_poisoned()
+    }
+
     /// Shows one only to see how it looks.
     pub fn try_notice(&self) {
         let mut s = self.state.lock().unwrap();
@@ -1396,8 +1465,6 @@ fn sampler(hub: &Hub) {
     let mut last_tick: Option<Instant> = None;
     let mut running: Option<(Running, Option<Instant>)> = None;
     let mut load: Option<Load> = None;
-    let cards: Vec<_> = sensors.adapters.iter().flatten().map(|a| a.id).collect();
-    hub.state.lock().unwrap().has_gpu = !cards.is_empty();
     std::thread::sleep(TICK); // the first rate needs one interval
     loop {
         let tick = Instant::now();
@@ -1414,7 +1481,7 @@ fn sampler(hub: &Hub) {
             )
         };
 
-        let (reading, disks_changed) = sensors.read(&config, learned.0);
+        let (reading, changed) = sensors.read(&config, learned.0);
         let measured = reading.measured();
         let total = reading.total();
         let balance = match reading.battery.and_then(|b| b.watts) {
@@ -1492,6 +1559,7 @@ fn sampler(hub: &Hub) {
             heat,
             failed: load.as_ref().is_some_and(Load::failed),
         };
+        s.has_gpu = sensors.adapters.iter().any(Option::is_some);
         s.brief = reading.brief(now.as_secs(), best, s.seen.outlet, &heat);
         let testing = s.trials.1.is_running();
         s.trials.1.follow(&s.seen);
@@ -1571,7 +1639,7 @@ fn sampler(hub: &Hub) {
                 s.sessions.0 = seq;
             }
         }
-        if seen_version != Some(version) || disks_changed {
+        if seen_version != Some(version) || changed {
             seen_version = Some(version);
             let edition = s.history_edition;
             s.meta = sensors.meta(&config, edition, &s.newest);
@@ -1640,7 +1708,8 @@ fn sampler(hub: &Hub) {
         // During a test, what has to work until the next reading, which does not wait.
         let every = match work {
             Some([cpu, gpu]) => {
-                let load = load.get_or_insert_with(|| Load::new(&cards));
+                let cards = sensors.adapters.iter().flatten().map(|a| a.id);
+                let load = load.get_or_insert_with(|| Load::new(&cards.collect::<Vec<_>>()));
                 load.keep(cpu, gpu);
                 TICK
             }
@@ -1900,6 +1969,26 @@ mod tests {
         let desktop = balance(14.0, Some(total), None, Form::Desktop, None, None);
         assert_eq!(b.loss, Some(estimate::charger(total)));
         assert!(b.loss.unwrap().hi < desktop.loss.unwrap().hi);
+    }
+
+    #[test]
+    fn a_card_that_stops_answering_is_looked_for_until_it_is_back() {
+        let (mut lost, start) = (Lost::default(), Instant::now());
+        let at = |seconds| start + Duration::from_secs(seconds);
+        assert!(!lost.look(1, at(0)) && !lost.look(1, at(100)));
+        lost.silent = true;
+        assert!(!lost.look(1, at(101)) && !lost.look(1, at(120)));
+        assert!(lost.look(1, at(121)), "its driver was updated");
+        lost.silent = false;
+        assert!(!lost.look(0, at(122)) && lost.look(0, at(141)), "not yet");
+        assert!(
+            !lost.look(1, at(142)) && !lost.look(1, at(500)),
+            "there it is"
+        );
+        // One that was taken out is given up on, and a PC without any is never looked at.
+        let times = (0..2000).filter(|i| lost.look(0, at(600 + i))).count();
+        assert_eq!(times, Lost::TIMES as usize);
+        assert!(!Lost::default().look(0, at(9000)));
     }
 
     #[test]

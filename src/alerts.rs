@@ -250,6 +250,16 @@ pub fn came_in(at: u64, kind: &str, from: IpAddr) -> Notice {
     )
 }
 
+/// wattscope failed and opened again.
+pub fn back(at: u64) -> Notice {
+    notice(
+        at,
+        ["wattscope volvió después de una falla", "wattscope is back after a failure"],
+        "Se cerró por un error y se abrió de nuevo solo. A lo sumo faltan los últimos 5 minutos del historial. Para ayudar a arreglarlo, mandá el informe técnico: está en Tu PC, «Ayuda».".into(),
+        "It closed because of a mistake and opened again by itself. At most, the last 5 minutes of the history are missing. To help fix it, send the technical report: it is in Your PC, “Help”.".into(),
+    )
+}
+
 /// The PC ended what it was doing.
 pub fn done(d: &Done) -> Notice {
     let minutes = (d.seconds / 60.0).round();

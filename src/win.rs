@@ -154,6 +154,13 @@ pub fn day_name(time: u64) -> String {
     format!("{:04}-{:02}-{:02}", day.wYear, day.wMonth, day.wDay)
 }
 
+/// This moment, like 2026-12-21 18:05.
+pub fn moment_name() -> String {
+    let now = local_time();
+    let day = format!("{:04}-{:02}-{:02}", now.wYear, now.wMonth, now.wDay);
+    format!("{day} {:02}:{:02}", now.wHour, now.wMinute)
+}
+
 /// Puts the PC to sleep, like the menu of Windows does. The programs are not asked.
 pub fn suspend() -> bool {
     unsafe {
@@ -460,21 +467,31 @@ impl CounterArray {
         fetch: impl Fn(*mut u32, *mut u32, *mut T) -> u32,
         decode: impl Fn(&T) -> Option<(*mut u16, f64)>,
     ) -> Vec<(String, f64)> {
-        let (mut size, mut count) = (0u32, 0u32);
-        if fetch(&mut size, &mut count, std::ptr::null_mut()) != Self::MORE_DATA {
-            return Vec::new();
+        /// The first one tells the size, and there can be more of them a moment later.
+        const TRIES: usize = 4;
+        let mut size = 0;
+        for _ in 0..TRIES {
+            // The names live after the items in the same buffer; u64 keeps both aligned.
+            let mut buf = vec![0u64; (size as usize).div_ceil(8)];
+            let (items, mut count) = (buf.as_mut_ptr().cast::<T>(), 0);
+            let items = if size == 0 {
+                std::ptr::null_mut()
+            } else {
+                items
+            };
+            match fetch(&mut size, &mut count, items) {
+                0 if !items.is_null() => {
+                    return unsafe { std::slice::from_raw_parts(items, count as usize) }
+                        .iter()
+                        .filter_map(&decode)
+                        .map(|(name, value)| (unsafe { from_pwstr(name) }, value))
+                        .collect();
+                }
+                Self::MORE_DATA => {}
+                _ => break,
+            }
         }
-        // The names live after the items in the same buffer; u64 keeps both aligned.
-        let mut buf = vec![0u64; (size as usize).div_ceil(8)];
-        let items = buf.as_mut_ptr().cast::<T>();
-        if fetch(&mut size, &mut count, items) != 0 {
-            return Vec::new();
-        }
-        unsafe { std::slice::from_raw_parts(items, count as usize) }
-            .iter()
-            .filter_map(&decode)
-            .map(|(name, value)| (unsafe { from_pwstr(name) }, value))
-            .collect()
+        Vec::new()
     }
 }
 

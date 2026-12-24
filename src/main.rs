@@ -3,6 +3,7 @@
 //! Usage:
 //!   wattscope                 measures from the tray and opens the page
 //!   wattscope --background    the same without opening the page (used to start with Windows)
+//!   wattscope --again         the same, after a failure closed the one before
 //!   wattscope diagnose        prints what this PC exposes, to share
 
 #![windows_subsystem = "windows"]
@@ -17,6 +18,7 @@ mod detail;
 mod diagnose;
 mod disk;
 mod estimate;
+mod fault;
 mod finish;
 mod firewall;
 mod history;
@@ -63,7 +65,7 @@ const PORTS: std::ops::Range<u16> = 8787..8797;
 pub const PHONES: u16 = 10;
 
 /// `WATTSCOPE_DATA` overrides the folder, mainly to try things without touching the real history.
-fn data_dir() -> PathBuf {
+pub fn data_dir() -> PathBuf {
     std::env::var_os("WATTSCOPE_DATA").map_or_else(
         || PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("wattscope"),
         PathBuf::from,
@@ -103,8 +105,13 @@ fn main() {
         let port = std::env::args().nth(2).and_then(|port| port.parse().ok());
         return port.into_iter().for_each(firewall::allow);
     }
-    let background = arg.as_deref() == Some("--background");
+    let again = arg.as_deref() == Some(fault::AGAIN);
+    if again {
+        std::thread::sleep(fault::LEAVING);
+    }
+    let background = again || arg.as_deref() == Some("--background");
     let data_dir = data_dir();
+    fault::watch(data_dir.clone());
 
     for port in PORTS {
         let url = format!("http://127.0.0.1:{port}");
@@ -113,8 +120,11 @@ fn main() {
             Some(listener) => {
                 let first_run = !data_dir.exists();
                 let hub = collector::start(data_dir);
-                std::thread::spawn(move || http::serve(listener, hub, port));
-                std::thread::spawn(move || http::serve_phones(hub, port + PHONES));
+                fault::keep(move || http::serve(listener, hub, port));
+                fault::keep(move || http::serve_phones(hub, port + PHONES));
+                if again {
+                    hub.say_it_failed();
+                }
                 if !background {
                     hub.open(&url);
                 }

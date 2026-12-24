@@ -280,6 +280,17 @@ pub fn usual_tdp(name: &str) -> Option<Range> {
     {
         return None; // from 35 to 400 W, with nothing in the name that tells
     }
+    let lower = name.to_lowercase(); // the largest ones of AMD shout their name
+    let ryzen = lower.contains("ryzen");
+    if ryzen && lower.contains(" ai ") {
+        // Their letters go before the number, and as laptops do, each one sets its own watts.
+        let large = lower.contains(" max");
+        return Some(if large {
+            Range::new(45.0, 120.0)
+        } else {
+            Range::new(15.0, 54.0)
+        });
+    }
     let words = name.split([' ', '-']).filter(|word| !word.is_empty());
     // "i7-1165G7", "N100", "E8400" or "5600X": letters, the number of the model and more letters.
     let mut models = words.filter_map(|word| {
@@ -288,9 +299,10 @@ pub fn usual_tdp(name: &str) -> Option<Range> {
         let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
         (3..=5)
             .contains(&digits)
-            .then(|| (series, digits, &rest[digits..]))
+            .then(|| (series, &rest[..digits], &rest[digits..]))
     });
-    let (series, digits, letters) = models.next()?;
+    let (series, number, letters) = models.next()?;
+    let digits = number.len();
     let intel = name.contains("Intel");
     let (lo, hi) = match (series, letters) {
         ("N" | "J", _) => (6.0, 15.0),
@@ -306,10 +318,13 @@ pub fn usual_tdp(name: &str) -> Option<Range> {
         (_, "K" | "KF" | "KS") if intel => (84.0, 150.0),
         (_, "X" | "XT" | "X3D") if !intel => (65.0, 170.0),
         (_, letters) if intel && letters.starts_with('G') => (12.0, 28.0),
+        // The ones of three figures without letters are for laptops, except the first of the Ultra.
+        (_, "") if ryzen && digits == 3 => (15.0, 54.0),
+        (_, "") if name.contains("Ultra") && number.starts_with('3') => (25.0, 25.0),
         // Since the tenth generation, the boards let them go far over what they declare.
         (_, "" | "F" | "S") if intel && digits == 5 => (65.0, 120.0),
         (_, "" | "F" | "S") if intel => (51.0, 84.0),
-        (_, "" | "F" | "G") if name.contains("Ryzen") => (65.0, 65.0),
+        (_, "" | "F" | "G") if ryzen => (65.0, 65.0),
         (_, "") if name.contains("FX") => (95.0, 125.0),
         _ => return None,
     };
@@ -468,6 +483,11 @@ mod tests {
             ),
             ("AMD Ryzen 7 5800X3D 8-Core Processor", (65.0, 170.0)),
             ("AMD FX(tm)-8350 Eight-Core Processor", (95.0, 125.0)),
+            ("AMD Ryzen AI 9 HX 370 w/ Radeon 890M", (15.0, 54.0)),
+            ("AMD RYZEN AI MAX+ 395 w/ Radeon 8060S", (45.0, 120.0)),
+            ("AMD Ryzen 7 250 w/ Radeon 780M Graphics", (15.0, 54.0)),
+            ("Intel(R) Core(TM) Ultra 7 355", (25.0, 25.0)),
+            ("Intel(R) Core(TM) Ultra 7 265", (51.0, 84.0)),
         ] {
             assert_eq!(tdp(name), Some(watts), "{name}");
         }

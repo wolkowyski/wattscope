@@ -3,7 +3,9 @@
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, FreeLibrary, HANDLE, HMODULE, INVALID_HANDLE_VALUE,
+};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
@@ -11,7 +13,8 @@ use windows_sys::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
 use windows_sys::Win32::System::Memory::{
-    FILE_MAP_READ, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, OpenFileMappingW, UnmapViewOfFile,
+    FILE_MAP_READ, MEMORY_BASIC_INFORMATION, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile,
+    OpenFileMappingW, UnmapViewOfFile, VirtualQuery,
 };
 
 use crate::win::{CounterArray, from_bytes, from_wide, wide};
@@ -119,6 +122,27 @@ pub struct Nvml {
     get_limit: Option<unsafe extern "C" fn(NvmlDevice, *mut u32) -> i32>,
     get_brakes: Option<unsafe extern "C" fn(NvmlDevice, *mut u64) -> i32>,
     pub names: Vec<String>,
+    /// The last one to go, because all of the above is inside it.
+    _library: Library,
+}
+
+/// The one of the driver. An update brings another one, which is only loaded after letting go of
+/// this one.
+struct Library {
+    module: HMODULE,
+    /// Once it was started.
+    shutdown: Option<unsafe extern "C" fn() -> i32>,
+}
+
+impl Drop for Library {
+    fn drop(&mut self) {
+        unsafe {
+            if let Some(shutdown) = self.shutdown {
+                shutdown();
+            }
+            FreeLibrary(self.module);
+        }
+    }
 }
 
 struct Card {
@@ -189,6 +213,10 @@ impl Nvml {
             if lib.is_null() {
                 return Err("nvml.dll not found (no NVIDIA driver?)".into());
             }
+            let mut library = Library {
+                module: lib,
+                shutdown: None,
+            };
             let sym = |name: &[u8]| {
                 GetProcAddress(lib, name.as_ptr())
                     .ok_or_else(|| format!("missing symbol {}", from_bytes(name)))
@@ -227,6 +255,7 @@ impl Nvml {
             if rc != 0 {
                 return Err(format!("nvmlInit_v2 failed: {rc}"));
             }
+            library.shutdown = sym(b"nvmlShutdown\0").ok().map(|f| std::mem::transmute(f));
             let mut count = 0;
             get_count(&mut count);
             let (mut cards, mut names) = (Vec::new(), Vec::new());
@@ -260,6 +289,7 @@ impl Nvml {
                 get_limit,
                 get_brakes,
                 names,
+                _library: library,
             })
         }
     }
@@ -544,6 +574,8 @@ pub fn find_program(prefix: &str) -> Option<u32> {
 struct Mapping {
     handle: HANDLE,
     view: MEMORY_MAPPED_VIEW_ADDRESS,
+    /// Bytes that can be read. What HWiNFO writes there says where each thing is.
+    size: usize,
 }
 
 impl Mapping {
@@ -551,6 +583,9 @@ impl Mapping {
     const TYPE_TEMPERATURE: u32 = 1;
     const TYPE_FAN: u32 = 3;
     const TYPE_POWER: u32 = 5;
+    /// Bytes of a name, and of what is read of each reading.
+    const TEXT: usize = 128;
+    const READING: usize = 292;
 
     fn open() -> Option<Self> {
         unsafe {
@@ -564,7 +599,13 @@ impl Mapping {
                 CloseHandle(handle);
                 return None;
             }
-            Some(Self { handle, view })
+            let mut about = MEMORY_BASIC_INFORMATION::default();
+            VirtualQuery(view.Value, &mut about, size_of_val(&about));
+            Some(Self {
+                handle,
+                view,
+                size: about.RegionSize,
+            })
         }
     }
 
@@ -577,7 +618,7 @@ impl Mapping {
     }
 
     fn text_at(&self, off: usize) -> String {
-        from_bytes(&self.at::<[u8; 128]>(off))
+        from_bytes(&self.at::<[u8; Self::TEXT]>(off))
     }
 
     fn is_active(&self) -> bool {
@@ -621,10 +662,16 @@ impl Mapping {
         let (readings, reading_size) = (self.usize_at(32), self.usize_at(36));
         for i in 0..self.usize_at(40) {
             let r = readings + i * reading_size;
+            if r + Self::READING > self.size {
+                return; // it is writing it again right now
+            }
             let kind: u32 = self.at(r);
             if [Self::TYPE_TEMPERATURE, Self::TYPE_FAN, Self::TYPE_POWER].contains(&kind) {
-                let sensor = self.text_at(sensors + self.usize_at(r + 4) * sensor_size + 8);
-                take(kind, sensor, self.text_at(r + 12), self.at(r + 284));
+                let sensor = sensors + self.usize_at(r + 4) * sensor_size + 8;
+                let value: f64 = self.at(r + 284);
+                if sensor + Self::TEXT <= self.size && value.is_finite() {
+                    take(kind, self.text_at(sensor), self.text_at(r + 12), value);
+                }
             }
         }
     }

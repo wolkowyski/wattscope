@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
@@ -33,6 +33,7 @@ use windows_sys::core::GUID;
 use crate::badge;
 use crate::collector::{Hub, Summary};
 use crate::estimate::Range;
+use crate::fault;
 use crate::lang::number;
 use crate::say;
 use crate::win::{SCREENS_OFF, currency_sign, registry_number, registry_string, wide};
@@ -279,6 +280,15 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
     let Some(tray) = TRAY.get() else {
         return unsafe { DefWindowProcW(window, message, w, l) };
     };
+    if tray.hub.is_broken() {
+        // Only once: a message can come in the middle, and from here on they are all for Windows.
+        static LEAVING: AtomicBool = AtomicBool::new(false);
+        if !LEAVING.swap(true, Ordering::Relaxed) {
+            unsafe { Shell_NotifyIconW(NIM_DELETE, &icon_data(window, 0)) };
+            fault::start_over();
+        }
+        return unsafe { DefWindowProcW(window, message, w, l) };
+    }
     match message {
         WM_TRAY => match l as u32 & 0xFFFF {
             NIN_SELECT | NIN_KEYSELECT | NIN_BALLOONUSERCLICK => tray.hub.open(&tray.url),

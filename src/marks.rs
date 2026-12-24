@@ -58,7 +58,7 @@ impl Marks {
             "delete" => {}
             "put" => {
                 let time = lines.next().and_then(|time| time.parse().ok());
-                let mut time: u64 = time.ok_or_else(wrong)?;
+                let time: u64 = time.ok_or_else(wrong)?;
                 let words = lines.next().unwrap_or_default().split_whitespace();
                 let text = words.collect::<Vec<_>>().join(" ");
                 let text: String = text.chars().take(LONGEST).collect();
@@ -77,9 +77,9 @@ impl Marks {
                         "There are {MANY} marks already: delete one."
                     ));
                 }
-                while all.iter().any(|(other, _)| *other == time) {
-                    time -= 1;
-                }
+                // The time tells one from another, so two of the same go a second apart.
+                let free = |time: &u64| !all.iter().any(|(other, _)| other == time);
+                let time = (0..=time).rev().find(free).ok_or_else(wrong)?;
                 all.push((time, text));
             }
             _ => return Err(wrong()),
@@ -127,6 +127,11 @@ mod tests {
         marks.change("put\n500\n500\nPlaca usada", 900).unwrap();
         marks.change("delete\n100", 900).unwrap();
         assert_eq!(marks.json(), r#"[[499,"Limpieza"],[500,"Placa usada"]]"#);
+
+        // Before the first second there is no other one.
+        marks.change("put\n\n0\nUna", 900).unwrap();
+        assert!(marks.change("put\n\n0\nOtra", 900).is_err());
+        marks.change("delete\n0", 900).unwrap();
 
         // What makes no sense changes nothing.
         for bad in [
