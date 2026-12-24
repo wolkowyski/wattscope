@@ -4,12 +4,13 @@
 const TICKS = { 300: 60, 1800: 300, 3600: 600, 10800: 1800, 86400: 10800 }; // seconds between marks
 let span = Number(localStorage.getItem("wattscope.span"));
 if (!(span in TICKS)) span = LIVE_S;
-let trend = null, hoverX = null;
+let trend = null, hoverX = null, gaps = []; // `gaps`: the whiles without a figure, `[from, to, what the PC was doing]` in seconds
 const canvas = $("canvas"), ctx = canvas.getContext("2d");
 const stackOf = (series) => Object.values(series).reduce((sum, w) => sum + (w ?? 0), 0);
 async function loadTrend() {
   loadFronts();
   if (span === LIVE_S) return;
+  loadUptime(); // it names the whiles without a figure
   const asked = span;
   let points = [], step = 10, failed = false;
   try {
@@ -133,6 +134,21 @@ function drawChart() {
     ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(W - pad.r, yy); ctx.stroke();
     ctx.fillText(`${nf0.format(w)} W`, pad.l - 8, yy);
   }
+  // The whiles without a figure: hatched if the PC was on and nobody was measuring, and only its name if it was off.
+  gaps = live || loading || failed ? [] : holesOf(vis.map((p) => ({ from: p.from / 1000, to: p.from / 1000 + step })), t0 / 1000, now / 1000, Math.max(3 * step, 120));
+  ctx.textAlign = "center";
+  for (const [from, to, how] of gaps) {
+    const [a, b] = [x(from * 1000), x(to * 1000)];
+    if (how === "on") { ctx.fillStyle = hatch(tone("--rule")); ctx.fillRect(a, pad.t, b - a, base - pad.t); }
+    if (b - a < ctx.measureText(HOLES[how]).width + 12) continue;
+    ctx.strokeStyle = tone("--paper");
+    ctx.lineWidth = 5;
+    ctx.lineJoin = "round";
+    ctx.strokeText(HOLES[how], (a + b) / 2, pad.t + ph / 2);
+    ctx.fillStyle = tone("--ink-2");
+    ctx.fillText(HOLES[how], (a + b) / 2, pad.t + ph / 2);
+  }
+  blindItem.hidden = !gaps.some(([, , how]) => how === "on");
   const silent = !vis.some((p) => p.stack);
   if (vis.length < 2 || silent) {
     ctx.textAlign = "center";
@@ -203,6 +219,26 @@ function drawChart() {
     }
   }
 
+  // The highest one has its name on the chart, as on a day up close.
+  const best = vis.reduce((a, b) => b.hi > a.hi ? b : a), px = x(best.t), py = y(best.hi), words = `${aboutNow()}${wholeW(best.hi)}, ${clock(best.t)}`;
+  ctx.font = `600 ${12 * TEXT}px ${font}`;
+  const roomy = ctx.measureText(words).width / 2 + 4;
+  ctx.textAlign = "center";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = tone("--paper");
+  ctx.fillStyle = tone("--ink");
+  const wordsAt = [Math.min(Math.max(px, pad.l + roomy), W - pad.r - roomy), Math.max(py - 13, pad.t + 6)];
+  ctx.strokeText(words, ...wordsAt);
+  ctx.fillText(words, ...wordsAt);
+  ctx.beginPath();
+  ctx.arc(px, py, 4, 0, 2 * Math.PI);
+  ctx.strokeStyle = tone("--ink");
+  ctx.fillStyle = tone("--paper");
+  ctx.lineWidth = 2;
+  ctx.fill();
+  ctx.stroke();
+
   // Direct labels at the pen end, only where the band is tall enough to point at.
   ctx.font = `${13 * TEXT}px ${font}`;
   ctx.fillStyle = tone("--ink");
@@ -222,13 +258,13 @@ function drawChart() {
   ctx.strokeStyle = tone("--ink");
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(xx, pad.t); ctx.lineTo(xx, H - pad.b); ctx.stroke();
-  const about = latest?.whole == null && p.series.others ? "≈ " : "";
+  const about = latest?.whole == null && p.series.others ? "≈ " : "", totalW = (w) => about ? roughW(w) : fmtW(w);
   const row = (name, value, className = "") => el("div", { className }, el("span", {}, ...[name].flat()), el("span", {}, value));
   tip.replaceChildren(
     el("div", {}, !live ? step < 60 ? clock(p.from) : `${clock(p.from)} ${L("a", "to")} ${clock(p.from + step * 1000)}` : ago ? L(`hace ${ago} s`, `${ago} s ago`) : L("ahora", "now")),
-    ...bands.toReversed().map((ser) => row([swatch(ser), ser.name], [fmtW(p.series[ser.key]), p.heat?.[WARM.indexOf(ser)] != null && celsius(p.heat[WARM.indexOf(ser)])].filter(Boolean).join(", "))),
-    row(latest?.whole == null && p.series.others ? L("Total sin la fuente", "Total without the supply") : L("Total", "Total"), `${about}${fmtW(p.stack)}`, "total"),
-    ...(live ? [] : [row(L("Pico", "Peak"), `${about}${fmtW(p.hi)}`)]),
+    ...bands.toReversed().map((ser) => row([swatch(ser), ser.name], [(isEstimated(ser, latest) ? roughW : fmtW)(p.series[ser.key]), p.heat?.[WARM.indexOf(ser)] != null && celsius(p.heat[WARM.indexOf(ser)])].filter(Boolean).join(", "))),
+    row(latest?.whole == null && p.series.others ? L("Total sin la fuente", "Total without the supply") : L("Total", "Total"), totalW(p.stack), "total"),
+    ...(live ? [] : [row(L("Pico", "Peak"), totalW(p.hi))]),
     ...(inFront ? [row(L("En uso", "In use"), inFront[0])] : []),
   );
   tip.style.display = "block";
@@ -355,19 +391,23 @@ for (const ser of SERIES) {
   $("legend").append(ser.item);
 }
 const peakItem = el("li", {}, el("i", { className: "sw line" }), L("Pico de cada momento", "Peak of each moment"));
-$("legend").append(peakItem);
+const blindItem = el("li", { hidden: true }, el("i", { className: "sw blind" }), HOLES.on);
+$("legend").append(peakItem, blindItem);
+const SPANS = { 300: L("los últimos 5 minutos", "the last 5 minutes"), 1800: L("la última media hora", "the last half hour"), 3600: L("la última hora", "the last hour"), 10800: L("las últimas 3 horas", "the last 3 hours"), 86400: L("las últimas 24 horas", "the last 24 hours") };
+/** A plug or the battery of a laptop see all of it: without them, the total has something estimated. */
+const aboutNow = () => { const s = samples.at(-1); return s?.whole == null && s?.total ? "≈ " : ""; };
 function renderStats(s) {
   for (const ser of SERIES) {
     ser.item.hidden = s?.series[ser.key] == null;
     ser.swatch.classList.toggle("hatched", !!isEstimated(ser, s));
-    setText(ser.value, `${isEstimated(ser, s) ? "≈ " : ""}${fmtW(s?.series[ser.key])}`);
+    setText(ser.value, (isEstimated(ser, s) ? roughW : fmtW)(s?.series[ser.key]));
   }
   peakItem.hidden = span === LIVE_S;
-  const { points } = charted();
-  if (points.length < 2 || !points.some((p) => p.stack)) return setText($("stats"), "");
-  const about = s?.whole == null && s?.total ? "≈ " : ""; // a plug or the battery of a laptop see all of it
-  const average = fmtW(points.reduce((sum, p) => sum + p.stack, 0) / points.length), lo = fmtW(Math.min(...points.map((p) => p.lo))), hi = fmtW(Math.max(...points.map((p) => p.hi)));
-  const text = L(`Promedio de ${about}${average}, mínimo de ${about}${lo} y máximo de ${about}${hi}.`, `Average of ${about}${average}, lowest ${about}${lo} and highest ${about}${hi}.`);
-  setText($("stats"), text);
+  const { points, step } = charted();
+  if (points.length < 2 || !points.some((p) => p.stack)) return setText($("chart-say"), "");
+  const about = aboutNow(), average = points.reduce((sum, p) => sum + p.stack, 0) / points.length, best = points.reduce((a, b) => b.hi > a.hi ? b : a), covered = Math.min((points.at(-1).t - points[0].from) / 1000, points.length * step);
+  const when = covered > 0.9 * span ? L(`en ${SPANS[span]}`, `in ${SPANS[span]}`) : L(`en ${duration(covered * 1000)} medidos de ${SPANS[span]}`, `over the ${duration(covered * 1000)} measured in ${SPANS[span]}`);
+  const text = tied(L(`Promedio de ${about}${wholeW(average)} ${when}. Lo más alto fue a las ${clock(best.t)}, con ${about}${wholeW(best.hi)}.`, `Average of ${about}${wholeW(average)} ${when}. The highest was at ${clock(best.t)}, with ${about}${wholeW(best.hi)}.`));
+  setText($("chart-say"), text);
   canvas.setAttribute("aria-label", `${L("Potencia de cada componente en el tiempo.", "Power of each part over time.")} ${text}`);
 }

@@ -22,6 +22,7 @@ function render() {
   } else if (page === "pc") {
     renderSide();
     renderPlate(s);
+    renderCooling(s);
     renderSources(s);
     renderQuality(s);
     renderOwn(s);

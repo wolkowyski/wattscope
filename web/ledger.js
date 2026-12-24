@@ -104,6 +104,7 @@ const Ledger = (() => {
     }
     if (all.measured - known > all.measured * 0.01) all.most = cost.most = null;
     const heat = warmth.map(({ sum, seconds, highest }) => seconds ? { average: sum / seconds, highest } : null);
+    cost.total = cost.parts.reduce((a, b) => a + b, 0);
     return { ...all, cost, heat, total: all.parts.reduce((a, b) => a + b, 0), estimated: known > 0 || all.most > 0, exact: known > 0 && all.most != null && all.most - all.measured < 0.01 };
   }
 
@@ -194,8 +195,8 @@ const Ledger = (() => {
     const today = sum(past, { ...rates, old: [] }), price = today.least ? today.cost.least / today.least : rates.price / 1000;
     const most = so.most == null ? null : so.most * (1 + left);
     return {
-      measured: so.measured * (1 + left), least: so.least * (1 + left), most, estimated: so.estimated,
-      cost: { measured: so.cost.measured + so.measured * left * price, least: so.cost.least + so.least * left * price, most: most == null ? null : so.cost.most + so.most * left * price },
+      measured: so.measured * (1 + left), least: so.least * (1 + left), most, estimated: so.estimated, total: so.total * (1 + left),
+      cost: { measured: so.cost.measured + so.measured * left * price, total: so.cost.total + so.total * left * price, least: so.cost.least + so.least * left * price, most: most == null ? null : so.cost.most + so.most * left * price },
     };
   }
 
@@ -235,8 +236,8 @@ const Ledger = (() => {
     const start = startOf(from), last = new Date(startOf(to) * 1000), end = unix(new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1));
     const since = Math.max(start, hours[0]?.[0] ?? now), until = Math.min(end, now), seen = until - since;
     if (seen < Math.min(DAY, end - start)) return null;
-    const known = sum(within(hours, since, until), rates), share = seen / (end - start), scale = (all) => ({ ...all, measured: all.measured / share, least: all.least / share, most: all.most == null ? null : all.most / share });
-    return { known, share, days: Math.round((end - start) / DAY), whole: { ...scale(known), cost: scale(known.cost), total: known.total / share } };
+    const known = sum(within(hours, since, until), rates), share = seen / (end - start), scale = (all) => ({ ...all, measured: all.measured / share, least: all.least / share, total: all.total / share, most: all.most == null ? null : all.most / share });
+    return { known, share, days: Math.round((end - start) / DAY), whole: { ...scale(known), cost: scale(known.cost) } };
   }
 
   return { DAY, startOf, dayOf, bandsOf, pricing, dayPrice, reprice, within, put, sum, profile, sameWork, byProgram, marks, move, project, habits, slept, billed };

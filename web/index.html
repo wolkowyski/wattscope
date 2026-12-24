@@ -436,6 +436,7 @@
           <label><input type="radio" name="span-chart" value="86400"><span>24 h</span></label>
         </fieldset>
       </div>
+      <p class="verdict" id="chart-say"></p>
       <div class="recorder">
         <div class="chart" id="chart">
           <canvas id="canvas" role="img" tabindex="0"></canvas>
@@ -444,7 +445,6 @@
       </div>
       <div class="chart-foot">
         <ul class="legend" id="legend"></ul>
-        <p class="note" id="stats"></p>
       </div>
       <p class="note" id="stretch-hint" data-en="Drag over the chart to know what that while used.">Arrastrá sobre el gráfico para saber cuánto gastó ese rato.</p>
       <div class="stretch" id="stretch" role="status" hidden>
@@ -473,11 +473,13 @@
     <section id="period" aria-label="Consumo" data-en-aria-label="Consumption">
       <div class="period">
         <div>
+          <p class="verdict" id="bars-say"></p>
           <div class="plot" id="plot">
             <svg id="bars" role="group" aria-labelledby="when"></svg>
             <p class="plot-say" id="plot-say" role="status"></p>
             <div class="tip" id="bar-tip"></div>
           </div>
+          <ul class="legend" id="bars-legend"></ul>
           <p class="note" id="plot-note"></p>
         </div>
         <aside class="bill" aria-labelledby="when">
@@ -593,10 +595,11 @@
 
     <section id="awake" aria-labelledby="awake-title">
       <div class="title"><h2 id="awake-title" data-en="When you use it">Cuándo la usás</h2></div>
+      <p class="verdict" id="awake-verdict"></p>
       <div class="times" id="times">
         <div id="times-on">
-          <div class="times-head"><h3 data-en="On, hour by hour">Prendida, hora por hora</h3>
-            <ul class="key awake-key" aria-label="Cómo leerlo" data-en-aria-label="How to read it"><li><i class="on"></i><span data-en="On">Prendida</span></li><li><i class="asleep"></i><span data-en="Asleep">Suspendida</span></li><li><i class="down"></i><span data-en="Off">Apagada</span></li><li><i class="cut"></i><span data-en="Went off all of a sudden">Se apagó de golpe</span></li></ul></div>
+          <div class="times-head"><h3 data-en="Hour by hour">Hora por hora</h3><p class="week-scale" id="awake-scale" hidden><span data-en="Less">Menos</span><i></i><span></span></p>
+            <ul class="key awake-key" aria-label="Cómo leerlo" data-en-aria-label="How to read it"><li id="awake-blind"><i class="blind"></i><span data-en="On, not measured">Prendida, sin medir</span></li><li><i class="asleep"></i><span data-en="Asleep">Suspendida</span></li><li><i class="down"></i><span data-en="Off">Apagada</span></li><li><i class="cut"></i><span data-en="Went off all of a sudden">Se apagó de golpe</span></li></ul></div>
           <div class="awake" id="awake-rows"></div>
         </div>
         <div id="times-say">

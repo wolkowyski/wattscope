@@ -240,8 +240,8 @@ const PANELS = {
     const list = el("div", { className: "rotors" }), rotors = [], empty = el("p", { className: "stage-label" });
     stage.append(empty, list);
     return (s, part) => {
-      const groups = fanGroups(s), count = countFans(groups), headers = new Set(groups.filter((g) => g.rpm).map((g) => g.header)).size;
-      sync(rotors, groups.length, () => {
+      const groups = fanGroups(s), count = countFans(groups), own = fanHeaders(groups), headers = own.filter((g) => g.rpm && !g.pump).length;
+      sync(rotors, own.length, () => {
         const r = { art: shape("0 0 64 64", ROTOR, "rotor"), name: el("b"), where: el("span"), rpm: el("span", { className: "dim" }), at: 0 };
         r.blades = r.art.querySelector(".blades");
         r.node = el("div", {}, r.art, r.name, r.where, r.rpm);
@@ -249,9 +249,9 @@ const PANELS = {
         return r;
       });
       rotors.forEach((r, i) => {
-        const g = groups[i];
+        const g = own[i];
         setText(r.name, g.header || L("Sin conector", "No header"));
-        setText(r.where, !meta.desktop ? "" : g.place === "pump" ? L("Bomba", "Pump") : `${g.count} ${WHERE[g.place]}`);
+        setText(r.where, !meta.desktop ? "" : g.pump ? L("Bomba", "Pump") : g.said ? g.places.join(", ") : L("Uno al menos: falta decir dónde va", "One at least: its place is missing"));
         setText(r.rpm, g.rpm ? `${nf0.format(g.rpm)} RPM` : L("Velocidad sin datos", "Unknown speed"));
         r.turns = (g.rpm ?? 0) / 60 / SLOWED;
       });
@@ -322,7 +322,7 @@ const PANELS = {
         const [w, lo, hi] = at ?? psu.curve.reduce((a, b) => b[1] + b[2] > a[1] + a[2] ? b : a);
         const rate = fmtRange([lo * 100, hi * 100], "%");
         setText(say, at ? L(`Entregando ${nf0.format(w)} W rinde ${rate}.`, `Delivering ${nf0.format(w)} W, it is ${rate} efficient.`)
-          : L(`Rinde mejor cerca de ${nf0.format(w)} W: ${rate}.`, `It is most efficient around ${nf0.format(w)} W: ${rate}.`) + (load ? L(" La franja de color es tu carga de ahora.", " The coloured band is your load right now.") : ""));
+          : L(`Rinde mejor cerca de ${nf0.format(w)} W: ${rate}.`, `It is most efficient around ${nf0.format(w)} W: ${rate}.`) + (load ? L(" La franja clara es tu carga de ahora.", " The light band is your load right now.") : ""));
         chart.setAttribute("aria-label", `${L("Eficiencia de la fuente según la carga.", "Efficiency of the supply by load.")} ${say.textContent}`);
       } else setText(say, "");
       return {
@@ -457,5 +457,22 @@ function fanGroups(s) {
   return [...seen, ...rest.map((g) => ({ ...g, rpm: g.header && seen.length ? 0 : null }))];
 }
 const countFans = (groups) => groups.reduce((sum, g) => sum + (g.place === "pump" ? 0 : g.count), 0);
+/** Each header once, with all that hangs from it: `{ header, rpm, count, pump, places, said }`. The fans that no header is known for go together. */
+function fanHeaders(groups) {
+  const found = new Map();
+  for (const g of groups) {
+    const one = found.get(g.header) ?? { header: g.header ?? "", rpm: g.rpm, count: 0, pump: false, places: [], said: false };
+    if (g.place === "pump") one.pump = true;
+    else { one.count += g.count; one.places.push(`${g.count} ${WHERE[g.place]}`); }
+    one.said ||= !!g.said;
+    found.set(g.header, one);
+  }
+  return [...found.values()];
+}
+/** How many fans there are, the same everywhere: the ones that the user put and one for each header that spins and nobody said a thing about. */
+function fansSaid(groups) {
+  const count = countFans(groups), unsaid = groups.filter((g) => !g.said && g.place !== "pump").length;
+  return !count ? "" : `${L(count === 1 ? "un ventilador" : `${count} ventiladores`, count === 1 ? "one fan" : `${count} fans`)}${unsaid && unsaid < count ? L(`, ${unsaid === 1 ? "uno" : unsaid} sin ubicar`, `, ${unsaid === 1 ? "one" : unsaid} with no place yet`) : ""}`;
+}
 /** What nobody said is drawn lit, as an example, unless this PC has no lights. */
 const isLit = (g) => meta.config.lights !== "off" && (g.said ? g.lights : true);

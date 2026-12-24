@@ -105,10 +105,10 @@ function verdictOf(a, b, same) {
   return says.length ? `${upper(says.join(". ").replace(/\. (.)/g, (_, c) => `. ${c.toUpperCase()}`)).replace(/(\d) (?=%|°C|W)/g, "$1\u00a0")}.` : L("No se nota un cambio claro.", "No clear change shows.");
 }
 function besideRows(a, b, same) {
-  const both = (pick) => [pick(a), pick(b)], about = (say) => (value) => `≈ ${say(value)}`, wh = (value) => fmtWh(value), W = { say: about(fmtW), gap: fmtW, share: true };
+  const both = (pick) => [pick(a), pick(b)], about = (say) => (value) => `≈ ${say(value)}`, wh = (value) => fmtWh(value), W = { say: roughW, gap: (w) => roughW(w).slice(2), share: true };
   return [
     { name: L("Por día", "Per day"), values: both((one) => one.all.total / one.days), say: about(wh), gap: wh, share: true },
-    rates.price && { name: L("Costo por día", "Cost per day"), values: both((one) => one.all.cost.parts.reduce((x, y) => x + y, 0) / one.days), say: about((cost) => fmtCost(cost, true)), gap: (cost) => fmtCost(cost, true), least: 0.005 },
+    rates.price && { name: L("Costo por día", "Cost per day"), values: both((one) => one.all.cost.total / one.days), say: about((cost) => fmtCost(cost, true)), gap: (cost) => fmtCost(cost, true), least: 0.005 },
     { name: L("Prendida por día", "On per day"), values: both((one) => one.all.on / one.days * 1000), say: duration, least: 60_000 },
     { name: L("Promedio, prendida", "Average, while on"), color: "--ink", values: both((one) => one.watts), ...W },
     ...["CPU", "GPU"].map((name, k) => ({ name, color: GROUPS[k].color, values: both((one) => one.parts[k]), say: fmtW, share: true })).filter(({ values }) => values.some((w) => w >= 0.05)),

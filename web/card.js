@@ -42,7 +42,7 @@ function portrait(s, w, h) {
 let cardPc = null; // drawn once each time that the card opens
 function drawCard() {
   const s = samples.at(-1), pen = cardPaper.getContext("2d"), style = getComputedStyle($("plate-title")), tone = (name) => style.getPropertyValue(name).trim();
-  const [paper, ink, faint, rule, mark] = ["--plate", "--plate-ink", "--plate-ink-2", "--rule", "--gpu"].map(tone), { width: W, height: H } = cardPaper, L0 = 84, R0 = W - 84;
+  const [paper, ink, faint, rule] = ["--plate", "--plate-ink", "--plate-ink-2", "--rule"].map(tone), mark = "#e76624", { width: W, height: H } = cardPaper, L0 = 84, R0 = W - 84;
   /** Writes a text that gets smaller if it does not fit, and tells its width. */
   const write = (text, x, y, size, { weight = 400, color = ink, room = Infinity, align = "left", narrow: tight = false } = {}) => {
     const font = (px) => { pen.font = `${weight} ${px}px ${style.fontFamily}`; pen.fontStretch = tight ? "condensed" : "normal"; };
@@ -108,8 +108,7 @@ function drawCard() {
     for (let i = 1; i < places.length; i++) places[i] = Math.max(places[i], places[i - 1] + sizes[i - 1]);
     for (let i = places.length - 1, right = R0 + 30; i >= 0; right = places[i--]) places[i] = Math.min(places[i], right - sizes[i]);
     spots.forEach(([name, w], i) => {
-      const color = w === usual ? mark : ink;
-      line(color, 3, [places[i], base - 100], [places[i], base - 26], [at(w), base - 8]);
+      line(ink, w === usual ? 5 : 3, [places[i], base - 100], [places[i], base - 26], [at(w), base - 8]);
       write(wholeW(w), places[i] + 14, base - 58, 62, { weight: 300 });
       write(name, places[i] + 14, base - 30, 22, { color: faint });
     });

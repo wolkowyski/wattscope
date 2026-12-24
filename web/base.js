@@ -36,6 +36,8 @@ const nf0 = number(0), nf1 = number(1), nf2 = number(2), nf3 = number(3);
 
 const $ = (id) => document.getElementById(id);
 const fmtW = (v) => v == null ? "—" : `${nf1.format(v)} W`;
+/** An estimate of a single figure: whole watts, because nobody knows their decimals. */
+const roughW = (v) => v == null ? "—" : `≈ ${(v < 10 ? nf1 : nf0).format(v)} W`;
 const clock = (ms) => new Date(ms).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 /** What the PC uses, measured or in the middle of its estimate if nothing measures it. Blank if nothing is known. */
 const wattsNow = (s) => s?.measured > 0 ? `${nf0.format(s.measured)} W` : s?.guess ? `≈ ${nf0.format(s.guess)} W` : "";

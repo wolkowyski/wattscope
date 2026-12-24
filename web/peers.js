@@ -13,7 +13,7 @@ function renderPeers(s) {
   $("peers").hidden = !peers.length;
   if (!peers.length) return;
   const middleOf = (range) => Array.isArray(range) ? half(range) : null;
-  const mine = used(dayStart(0)), here = { name: L("Esta PC", "This PC"), watts: watts, heat: s.heat, wh: hoursState === "ready" ? mine.total : null, cost: rates.price ? mine.cost.parts.reduce((a, b) => a + b, 0) : null, currency: currencyInput.value };
+  const mine = used(dayStart(0)), here = { name: L("Esta PC", "This PC"), watts: watts, heat: s.heat, wh: hoursState === "ready" ? mine.total : null, cost: rates.price ? mine.cost.total : null, currency: currencyInput.value };
   const rows = [here, ...peers.map(({ name, address, now }) => ({ name, address, gone: !now, watts: now ? now.watts || middleOf(now.outlet) || 0 : null, heat: [now?.cpu?.celsius, now?.gpu?.celsius], wh: middleOf(now?.today?.wh), cost: middleOf(now?.today?.cost), currency: now?.currency }))];
   const top = Math.max(100, ...rows.map((row) => row.watts ?? 0)), same = rows.every((row) => row.gone || row.currency === here.currency), sum = (key) => rows.reduce((all, row) => all + (row[key] ?? 0), 0);
   const body = $("peers-rows");

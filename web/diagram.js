@@ -172,12 +172,12 @@ function parts(s) {
   if (meta.disks.length) {
     add("disks", L("Discos", "Disks"), "--others", s?.disks, grouped(meta.disks.map((d) => d.kind)), L("Estimado por su actividad", "Estimated by their activity"), L("Estimado por su actividad y lo que declaran.", "Estimated by their activity and what they declare."));
   }
-  const fans = s ? fanGroups(s) : [], count = countFans(fans);
+  const fans = s ? fanGroups(s) : [], count = countFans(fans), wired = fanHeaders(fans).filter((g) => g.rpm), chains = wired.filter((g) => !g.pump).length;
   const spin = fans.some((f) => f.rpm);
   if (!meta.desktop) {
     // The small ones go with the motherboard. If HWiNFO sees them, at least how fast they spin.
     if (fans.length) add("fans", L("Ventiladores", "Fans"), "--others", none, L(`${count} en total`, `${count} in total`), L("Contados con la placa", "Counted with the board"), L("Son chicos y giran mucho más rápido que los de un gabinete, así que su cuenta no sirve para ellos: su consumo va con el de la placa.", "They are small and spin much faster than the ones of a case, so the same sums are of no use for them: what they use goes with the board."), L("Con la placa", "With the board"));
-  } else add("fans", meta.config.cooler === "water" ? L("Ventiladores y bomba", "Fans and pump") : L("Ventiladores", "Fans"), "--others", s?.fans, count ? L(`${count} en total`, `${count} in total`) : L("Sin contar", "Not counted"),
+  } else add("fans", meta.config.cooler === "water" ? L("Ventiladores y bomba", "Fans and pump") : L("Ventiladores", "Fans"), "--others", s?.fans, count ? `${chains > 1 ? L(`${count} en ${chains} conectores`, `${count} on ${chains} headers`) : L(`${count} en total`, `${count} in total`)}${wired.length > chains ? L(", más la bomba", ", plus the pump") : ""}` : L("Sin contar", "Not counted"),
     s?.fans[1] === "none" ? L("Sin sensor", "No sensor") : spin ? L("Estimado por su velocidad", "Estimated by their speed") : fans.length ? L("A una velocidad normal", "At an ordinary speed") : L("Rango para 1 a 6", "Range for 1 to 6"),
     s?.fans[1] === "none" ? L("Con HWiNFO abierto se ve a cuánto giran.", "With HWiNFO open you can see how fast they spin.")
     : spin ? L("Estimado por su velocidad.", "Estimated by their speed.")
@@ -270,7 +270,7 @@ const MINIS = {
   fans(box) {
     const rotors = [], invite = el("p", {}, L("Con HWiNFO abierto se ven girar.", "With HWiNFO open you see them spin."));
     return (s) => {
-      const groups = fanGroups(s).slice(0, 5);
+      const groups = fanHeaders(fanGroups(s)).sort((a, b) => b.count - a.count || (b.rpm ?? 0) - (a.rpm ?? 0)).slice(0, 5);
       sync(rotors, groups.length, () => {
         const r = { art: shape("0 0 64 64", ROTOR, "rotor"), rpm: el("small"), at: 0 };
         r.blades = r.art.querySelector(".blades");
@@ -282,7 +282,8 @@ const MINIS = {
         const g = groups[i], speed = g.rpm ? `${nf0.format(g.rpm)} RPM` : L("velocidad sin datos", "unknown speed");
         r.turns = (g.rpm ?? 0) / 60 / SLOWED;
         setText(r.rpm, g.rpm ? nf0.format(g.rpm) : "–");
-        r.node.title = `${g.header || L("Sin conector", "No header")}: ${speed}`;
+        r.art.classList.toggle("pump", g.pump);
+        r.node.title = `${g.header || L("Sin conector", "No header")}: ${g.pump ? L("la bomba", "the pump") : L(g.count === 1 ? "un ventilador" : `${g.count} ventiladores`, g.count === 1 ? "one fan" : `${g.count} fans`)}, ${speed}`;
       });
       treeRotors = rotors;
       if (groups.length) invite.remove();

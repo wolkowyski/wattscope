@@ -26,9 +26,10 @@ async function loadLeft() {
 function savedBy(all) {
   const hours = all.on / 3600, [least, most] = ASLEEP_W[meta.portable ? "portable" : "desktop"].map((w) => w * hours), price = all.least ? all.cost.least / all.least : all.measured ? all.cost.measured / all.measured : 0;
   const lo = Math.max((all.estimated ? all.least : all.measured) - most, 0), hi = all.most == null || !all.estimated ? null : Math.max(all.most - least, lo);
-  return { ...all, least: lo, most: hi, estimated: true, exact: false, cost: { ...all.cost, least: lo * price, most: hi == null ? null : hi * price } };
+  const total = hi == null ? lo : (lo + hi) / 2;
+  return { ...all, least: lo, most: hi, total, estimated: true, exact: false, cost: { ...all.cost, least: lo * price, total: total * price, most: hi == null ? null : hi * price } };
 }
-const timesOver = (all, k) => ({ ...all, least: all.least * k, most: all.most == null ? null : all.most * k, cost: { ...all.cost, least: all.cost.least * k, most: all.cost.most == null ? null : all.cost.most * k } });
+const timesOver = (all, k) => { const over = (one) => ({ ...one, least: one.least * k, total: one.total * k, most: one.most == null ? null : one.most * k }); return { ...over(all), cost: over(all.cost) }; };
 
 function renderLeft() {
   loadLeft();

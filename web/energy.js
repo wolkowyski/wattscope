@@ -180,14 +180,14 @@ $("steps-use").addEventListener("click", (e) => { tariffInput.value = e.target.v
 const fmtWhRange = (ends) => ends[1] < 1000 ? fmtRange(ends, "Wh") : `${[...new Set(ends.map((wh) => nf2.format(wh / 1000)))].join(L(" a ", " to "))} kWh`;
 const fmtCosts = (ends) => [...new Set(ends.map((cost) => fmtCost(cost, true)))].join(L(" a ", " to "));
 /** What some hours used at the outlet, or what the sensors saw if nothing else is known: `[energy, cost]`, without the cost if there is no price. */
-function amountOf({ measured, least, most, cost, estimated, exact }) {
+function amountOf({ measured, least, most, total, cost, estimated, exact }) {
   const both = (energy, price) => [energy, rates.price ? price : ""];
   if (!estimated || exact) return both(fmtWh(measured), fmtCost(cost.measured));
-  if (most == null) return both(L(`más de ${fmtWh(least)}`, `over ${fmtWh(least)}`), L(`más de ${fmtCost(cost.least, true)}`, `over ${fmtCost(cost.least, true)}`));
+  if (most == null) return both(L(`≈ ${fmtWh(total)} o más`, `≈ ${fmtWh(total)} or more`), L(`≈ ${fmtCost(cost.total, true)} o más`, `≈ ${fmtCost(cost.total, true)} or more`));
   return both(`≈ ${fmtWhRange([least, most])}`, `≈ ${fmtCosts([cost.least, cost.most])}`);
 }
 /** The share of what the user wants to spend in a month, with the outlet in the middle of its estimate. */
-const budgetShare = ({ cost }) => rates.price && meta.config.budget ? cost.parts.reduce((a, b) => a + b, 0) / meta.config.budget : null;
+const budgetShare = ({ cost }) => rates.price && meta.config.budget ? cost.total / meta.config.budget : null;
 const upper = (text) => text[0].toUpperCase() + text.slice(1);
 /** The same amount in big letters, with the cost first, and what it is below. */
 function showAmount(id, all) {

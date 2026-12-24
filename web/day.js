@@ -26,12 +26,12 @@ const dayPoints = () => dayKept.rows.filter((row) => row[9] > 0).map((row) => {
   return { from: row[0], to: row[0] + row[9], row, all, watts: all.total * pace, parts: all.parts.map((wh) => wh * pace), heat: [row[12], row[15]], tops: [row[14], row[17]] };
 });
 /** The whiles without a line, each one with what the PC was doing: `on` is that nobody was measuring. */
-function holesOf(points, from, to) {
+function holesOf(points, from, to, least = HOLE) {
   const end = Math.min(to, Date.now() / 1000), edges = [from, ...points.flatMap((p) => [p.from, p.to]), end], found = [];
   for (let i = 0; i < edges.length; i += 2) {
     const [a, b] = [edges[i], edges[i + 1]];
-    if (b - a < HOLE) continue;
-    if (uptime) found.push(...stretchesOf(a, b).filter(([c, d]) => d - c >= HOLE));
+    if (b - a < least) continue;
+    if (uptime) found.push(...stretchesOf(a, b).filter(([c, d]) => d - c >= least));
     else found.push([a, b, "unknown"]);
   }
   // Windows does not know what the PC did so long ago, but nobody was measuring either.
