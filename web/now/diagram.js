@@ -310,15 +310,25 @@ function parts(s) {
   });
   const ddr5 = meta.ram.some((m) => m.kind === "DDR5"),
     kinds = [...new Set(meta.ram.map((m) => m.kind))].join(L(" y ", " and "));
-  const size = meta.ram.reduce((sum, m) => sum + m.gb, 0);
+  const size = meta.ram.reduce((sum, m) => sum + m.gb, 0),
+    remembered = (s?.memory ?? 0) >= LEARNS;
   add(
     "ram",
     L("Memoria RAM", "RAM"),
     "--ram",
     s?.ram,
     size ? `${size} GB ${kinds}` : null,
-    L("Estimado por tipo y tamaño", "Estimated by type and size"),
-    `${L("Estimado por tipo y tamaño.", "Estimated by type and size.")} ${
+    remembered
+      ? L("Lo que ya midió HWiNFO", "What HWiNFO already measured")
+      : L("Estimado por tipo y tamaño", "Estimated by type and size"),
+    `${
+      remembered
+        ? L(
+            `Ahora nadie la mide, así que va lo habitual de tu memoria: sale de ${nf0.format(s.memory)} minutos en que HWiNFO la midió.`,
+            `Nobody measures it now, so this is what is usual in your memory: it comes from ${nf0.format(s.memory)} minutes when HWiNFO measured it.`,
+          )
+        : L("Estimado por tipo y tamaño.", "Estimated by type and size.")
+    } ${
       !ddr5
         ? L("Esta memoria no trae medidor.", "This memory has no meter.")
         : s?.hwinfo === "on"
@@ -450,7 +460,7 @@ function parts(s) {
   );
   return list;
 }
-const LEARNS = 10; // minutes on its battery before the figures of a laptop are its own
+const LEARNS = 10; // minutes of measuring before a figure is the one of this PC
 const ramName = (m) => L(`${m.kind} de ${m.gb} GB`, `${m.gb} GB ${m.kind}`);
 
 /* ---------- instruments ---------- */
@@ -675,14 +685,8 @@ function renderTree(s) {
   }
   return list;
 }
-/** With the least and the most the supply can be losing. */
-function efficiency({ plug, total, loss }) {
-  const ends = plug != null ? loss.map((w) => 1 - w / plug) : total.map((dc, i) => dc / (dc + loss[i]));
-  return fmtRange(
-    ends.map((e) => e * 100).sort((a, b) => a - b),
-    "%",
-  );
-}
+/** From the worst to the best that the supply can be doing now. */
+const efficiency = (s) => fmtRange(s.efficiency, "%");
 const psuTitle = () =>
   !meta.psu
     ? null

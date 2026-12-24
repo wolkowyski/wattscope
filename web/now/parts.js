@@ -545,7 +545,8 @@ const PANELS = {
   },
 
   board(stage) {
-    const list = el("div", { className: "gauges" }),
+    const [devices, most] = meta.usb ?? [0, 0],
+      list = el("div", { className: "gauges" }),
       points = [],
       empty = el("p", { className: "stage-label" });
     stage.append(empty, list);
@@ -578,6 +579,12 @@ const PANELS = {
             L(
               "Suma las tiras de luces que pusiste, según lo que declaran las de 5 V por metro.",
               "It adds the light strips that you put, by what 5 V ones declare for each metre.",
+            ),
+          !meta.portable &&
+            devices > 0 &&
+            L(
+              `Suma lo que alimentan sus puertos USB: ${nf0.format(devices)} ${devices === 1 ? "aparato" : "aparatos"}, ≈ ${fmtRange([most / 10, most])}. Cada uno declara lo más que puede usar, y casi siempre usa menos.`,
+              `It adds what its USB ports feed: ${nf0.format(devices)} ${devices === 1 ? "device" : "devices"}, ≈ ${fmtRange([most / 10, most])}. Each one declares the most that it can use, and it almost always uses less.`,
             ),
         ],
       };

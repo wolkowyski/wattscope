@@ -13,3 +13,4 @@ pub mod radeon;
 pub mod running;
 pub mod sources;
 pub mod uptime;
+pub mod usb;

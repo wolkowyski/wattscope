@@ -19,6 +19,7 @@ use crate::desktop::finish::Finish;
 use crate::desktop::update::Newest;
 use crate::hardware::detail::{Cards, Detail};
 use crate::hardware::estimate::Range;
+use crate::hardware::inventory::smbios;
 use crate::hardware::learned::Learned;
 use crate::hardware::load::Load;
 use crate::hardware::plug;
@@ -79,7 +80,8 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
             detail: (0, String::new()),
             seq: 0,
             history,
-            learned: Learned::load(&data_dir),
+            learned: Learned::laptop(&data_dir),
+            memory: Learned::memory(&data_dir, &smbios().modules),
             history_edition: 0,
             sessions: (1, Sessions::load(&data_dir, unix_time().as_millis())),
             programs: load_programs(&data_dir),
@@ -122,8 +124,9 @@ struct Sample<'a> {
     plug: Option<f64>,
     plug_age: Option<Duration>,
     plug_error: Option<&'a str>,
-    /// How many minutes the battery of a laptop has told about its other parts.
-    learned: u32,
+    /// How many minutes the battery of a laptop has told about its other parts, and HWiNFO about the
+    /// memory.
+    learned: [u32; 2],
     heat: &'a Heat,
 }
 
@@ -144,7 +147,7 @@ impl Sample<'_> {
             |r: Option<Range>| r.map_or("null".into(), |r| format!("[{:.2},{:.2}]", r.lo, r.hi));
         let fans = reading.hwinfo.fans.iter();
         format!(
-            r#"{{"t":{},"front":{},"cpu":{},"cores":{},"graphics":{},"gpus":{},"naps":{},"ram":{},"disks":{},"fans":{},"board":{},"learned":{},"busy":{},"rpm":{},"heat":{},"hwinfo":{},"hwinfo_ms":{},"hwinfo_age":{},"measured":{:.2},"total":{},"loss":{},"outlet":{},"plug":{},"plug_age":{},"rest":{},"used":[{}],"hour":{},"plug_error":{},"monitor":{},"battery":{}}}"#,
+            r#"{{"t":{},"front":{},"cpu":{},"cores":{},"graphics":{},"gpus":{},"naps":{},"ram":{},"disks":{},"fans":{},"board":{},"learned":{},"memory":{},"busy":{},"rpm":{},"heat":{},"hwinfo":{},"hwinfo_ms":{},"hwinfo_age":{},"measured":{:.2},"total":{},"loss":{},"efficiency":{},"outlet":{},"plug":{},"plug_age":{},"rest":{},"used":[{}],"hour":{},"plug_error":{},"monitor":{},"battery":{}}}"#,
             now,
             s.programs.changes(),
             reading.cpu.json(),
@@ -156,7 +159,8 @@ impl Sample<'_> {
             reading.disks.json(),
             reading.fans.json(),
             reading.board.json(),
-            learned,
+            learned[0],
+            learned[1],
             json::list(reading.busy.iter().map(|b| json::number(*b, 3))),
             json::list(fans.map(|(n, rpm)| format!("[{},{rpm:.0}]", json::text(n)))),
             json::list(heat.iter().map(|c| json::number(*c, 0))),
@@ -170,6 +174,7 @@ impl Sample<'_> {
             reading.measured(),
             range(total),
             range(balance.loss),
+            range(balance.efficiency.map(|share| share * 100.0)),
             range(balance.outlet),
             json::number(plug, 2),
             json::number(plug_age.map(milliseconds), 0),
@@ -200,7 +205,7 @@ fn sampler(hub: &Hub) {
     std::thread::sleep(TICK); // the first rate needs one interval
     loop {
         let tick = Instant::now();
-        let (config, version, plug, plug_age, plug_error, learned) = {
+        let (config, version, plug, plug_age, plug_error, usual, learned) = {
             let s = hub.state.lock().unwrap();
             let outlet = s.outlet.filter(|(_, at)| at.elapsed() < OUTLET_FRESH);
             (
@@ -209,11 +214,12 @@ fn sampler(hub: &Hub) {
                 outlet.map(|o| o.0),
                 outlet.map(|o| o.1.elapsed()),
                 s.plug_error.clone(),
-                (s.learned.range(), s.learned.known()),
+                [s.learned.range(), s.memory.range()],
+                [s.learned.known(), s.memory.known()],
             )
         };
 
-        let (reading, changed) = sensors.read(&config, learned.0);
+        let (reading, changed) = sensors.read(&config, usual);
         let measured = reading.measured();
         let total = reading.total();
         let balance = reading.balance(&config, total, plug);
@@ -296,10 +302,14 @@ fn sampler(hub: &Hub) {
             if let Some(rest) = reading.unexplained() {
                 s.learned.add(seconds, rest);
             }
+            if let Part::Measured(watts, _) = reading.ram {
+                s.memory.add(seconds, watts);
+            }
             let at = now.as_secs();
             if s.history.add(at, seconds, energy, &used, &heat, alone) {
                 s.programs.flush(at);
                 s.learned.save();
+                s.memory.save();
                 s.sessions.1.save_running(now.as_millis());
                 s.usual = Usual::of(&s.history, &config, at);
             }
@@ -376,7 +386,7 @@ fn sampler(hub: &Hub) {
             plug,
             plug_age,
             plug_error: plug_error.as_deref(),
-            learned: learned.1,
+            learned,
             heat: &heat,
         };
         let sample = sample.json(s);

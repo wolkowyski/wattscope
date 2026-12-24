@@ -31,8 +31,8 @@ const RESTS = {
     "The faster they spin the more they use, by a lot, and each model is different. With what their label says, filled in in “Build”, the range gets smaller.",
   ),
   board: L(
-    "Ninguna placa madre trae un medidor. El rango sale de mediciones publicadas y crece con lo que usa el procesador, porque ella lo alimenta.",
-    "No motherboard has a meter. The range comes from published measurements and grows with what the processor uses, because the board feeds it.",
+    "Ninguna placa madre trae un medidor. El rango sale de mediciones publicadas, crece con lo que usa el procesador, porque ella lo alimenta, y suma lo que declaran los aparatos conectados por USB.",
+    "No motherboard has a meter. The range comes from published measurements, grows with what the processor uses, because the board feeds it, and adds what the devices connected by USB declare.",
   ),
 };
 /** "hace 2 s". One of less than a second is as good as now. */

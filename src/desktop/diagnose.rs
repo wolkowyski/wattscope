@@ -14,6 +14,7 @@ use crate::hardware::inventory::{
 };
 use crate::hardware::radeon::Radeon;
 use crate::hardware::sources::{CpuEnergyMeter, DiskActivity, Hwinfo, Nvml};
+use crate::hardware::usb::Ports;
 use crate::win::{Battery, registry_string};
 
 const WINDOWS_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
@@ -152,6 +153,14 @@ pub fn report() -> String {
         None => "- No battery".into(),
     });
     lines.extend(monitors().iter().map(|name| format!("- {name}")));
+
+    let mut ports = Ports::default();
+    ports.look();
+    lines.push(format!(
+        "- USB: {} devices that declare {} at most, without disks nor hubs",
+        ports.there.count,
+        watts(Some(ports.there.max_w))
+    ));
 
     lines.push("\n## Disks\n".into());
     let busy = activity

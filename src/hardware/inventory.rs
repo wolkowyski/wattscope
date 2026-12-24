@@ -336,7 +336,7 @@ impl Disk {
     /// Not every driver answers.
     pub fn celsius(&self) -> Option<f64> {
         let query = [StorageDeviceTemperatureProperty as u32, 0, 0];
-        let info = Device::open(self.index)?.query(&query, 1024)?;
+        let info = Device::disk(self.index)?.query(&query, 1024)?;
         // STORAGE_TEMPERATURE_DATA_DESCRIPTOR: count at 12, first temperature at 26.
         let count = u16::from_le_bytes([info[12], info[13]]);
         let celsius = i16::from_le_bytes([info[26], info[27]]);
@@ -357,7 +357,7 @@ fn letters_and_digits(text: &str) -> String {
 pub fn disks() -> Vec<Disk> {
     (0..64)
         .filter_map(|index| {
-            let device = Device::open(index)?;
+            let device = Device::disk(index)?;
             // STORAGE_DEVICE_DESCRIPTOR: whether it can be taken out at 10, offsets of the product
             // at 16 and the serial at 24, bus at 28.
             let info = device.query(&[StorageDeviceProperty as u32, 0, 0], 1024)?;
@@ -409,11 +409,15 @@ fn nvme_sleep_watts(identify: &[u8]) -> Option<f64> {
     states.filter(|s| s.1).map(|s| s.0).reduce(f64::min)
 }
 
-struct Device(HANDLE);
+pub(super) struct Device(HANDLE);
 
 impl Device {
-    fn open(index: u32) -> Option<Self> {
-        let path = wide(&format!(r"\\.\PhysicalDrive{index}"));
+    fn disk(index: u32) -> Option<Self> {
+        Self::open(&wide(&format!(r"\\.\PhysicalDrive{index}")))
+    }
+
+    /// `path`: with its zero at the end.
+    pub(super) fn open(path: &[u16]) -> Option<Self> {
         // Access 0 allows querying properties without admin rights; no data can be read.
         let handle = unsafe {
             CreateFileW(
@@ -427,6 +431,14 @@ impl Device {
             )
         };
         (handle != INVALID_HANDLE_VALUE).then_some(Self(handle))
+    }
+
+    /// Sends what `both` has and leaves the answer there. Returns how many bytes it is.
+    pub(super) fn ask(&self, what: u32, both: &mut [u8]) -> Option<usize> {
+        let (at, len, mut written) = (both.as_mut_ptr().cast(), both.len() as u32, 0);
+        let none = std::ptr::null_mut();
+        let ok = unsafe { DeviceIoControl(self.0, what, at, len, at, len, &mut written, none) };
+        (ok != 0).then_some(written as usize)
     }
 
     /// Runs a STORAGE_PROPERTY_QUERY and returns the bytes it wrote.
@@ -743,19 +755,25 @@ pub fn adapters() -> Vec<Adapter> {
         .collect()
 }
 
-/// The graphics devices that are plugged in, each with its bus and its place on it.
-fn display_devices() -> Vec<((u32, u32), u32)> {
-    const FLAGS: u32 = CM_GETIDLIST_FILTER_CLASS | CM_GETIDLIST_FILTER_PRESENT;
-    let class = wide("{4d36e968-e325-11ce-bfc1-08002be10318}"); // GUID_DEVCLASS_DISPLAY
-    let mut size = 0;
-    let known = unsafe { CM_Get_Device_ID_List_SizeW(&mut size, class.as_ptr(), FLAGS) };
+/// The names of the devices that are plugged in, with a zero after each one. `by`: whether `which` is
+/// a class or who lists them.
+pub(super) fn devices(which: &str, by: u32) -> Vec<u16> {
+    let (which, flags, mut size) = (wide(which), by | CM_GETIDLIST_FILTER_PRESENT, 0);
+    let known = unsafe { CM_Get_Device_ID_List_SizeW(&mut size, which.as_ptr(), flags) };
     let mut names = vec![0u16; size as usize];
     if known != CR_SUCCESS
-        || unsafe { CM_Get_Device_ID_ListW(class.as_ptr(), names.as_mut_ptr(), size, FLAGS) }
+        || unsafe { CM_Get_Device_ID_ListW(which.as_ptr(), names.as_mut_ptr(), size, flags) }
             != CR_SUCCESS
     {
         return Vec::new();
     }
+    names
+}
+
+/// The graphics devices that are plugged in, each with its bus and its place on it.
+fn display_devices() -> Vec<((u32, u32), u32)> {
+    const DISPLAY: &str = "{4d36e968-e325-11ce-bfc1-08002be10318}"; // GUID_DEVCLASS_DISPLAY
+    let names = devices(DISPLAY, CM_GETIDLIST_FILTER_CLASS);
     let number = |device, key| u32_at(&property(device, key)?, 0);
     let names = names.split(|c| *c == 0).filter(|name| !name.is_empty());
     let read = |name: &[u16]| {

@@ -326,6 +326,7 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
         graphics: null,
         naps: sample.gpus.map(() => "awake"),
         learned: 0,
+        memory: 0,
         hwinfo_age: 400,
         plug_age: null,
         ...sample,

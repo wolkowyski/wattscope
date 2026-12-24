@@ -95,7 +95,7 @@ pub fn restore(dir: &Path, text: &str) -> Result<Config, String> {
 pub fn forget(dir: &Path) -> Result<(), String> {
     let names = MEASURED.iter().map(|(name, _)| *name);
     names
-        .chain([learned::FILE])
+        .chain([learned::LAPTOP, learned::MEMORY])
         .try_for_each(|name| delete(dir, name))
 }
 

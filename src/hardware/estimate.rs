@@ -214,6 +214,13 @@ pub fn ram_module(module: &RamModule) -> Range {
     Range::new(0.7, (f64::from(module.size_gb) * 3.0 / 8.0).clamp(2.0, 5.0))
 }
 
+/// What hangs from the USB ports, by the most that it declares. A keyboard was measured at 97 % of
+/// what it declares and a camera at half of it; at rest they use much less, and the tenth is our own
+/// margin.
+pub fn usb(max_w: f64) -> Range {
+    Range::new(max_w * 0.1, max_w)
+}
+
 /// What the regulators lose while feeding the CPU, which its own sensor does not see.
 fn regulators(cpu_w: f64) -> Range {
     Range::new(cpu_w * 0.05, cpu_w * 0.15)

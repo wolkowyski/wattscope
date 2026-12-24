@@ -15,6 +15,7 @@ use crate::desktop::finish::Finish;
 use crate::desktop::github;
 use crate::desktop::update::{self, Newest};
 use crate::hardware::estimate::Range;
+use crate::hardware::inventory::smbios;
 use crate::hardware::learned::Learned;
 use crate::json;
 use crate::lang;
@@ -168,6 +169,8 @@ pub(super) struct State {
     pub(super) history: History,
     /// Only of a laptop.
     pub(super) learned: Learned,
+    /// What HWiNFO measured in the memory, for when it is closed.
+    pub(super) memory: Learned,
     /// Grows when the history changes as a whole, so that a page knows when to forget what it has.
     pub(super) history_edition: u32,
     /// The sessions and the records, with the `seq` of their latest news.
@@ -496,6 +499,7 @@ impl Hub {
         let now = unix_time();
         s.history.flush(now.as_secs());
         s.learned.save();
+        s.memory.save();
         s.programs.flush(now.as_secs());
         s.sessions.1.save_running(now.as_millis());
     }
@@ -725,7 +729,8 @@ impl Hub {
         let config = change(&s.config);
         // Even if it failed, the files are what counts from now on.
         s.history = load_history(&self.data_dir);
-        s.learned = Learned::load(&self.data_dir);
+        s.learned = Learned::laptop(&self.data_dir);
+        s.memory = Learned::memory(&self.data_dir, &smbios().modules);
         s.programs = load_programs(&self.data_dir);
         s.trials = (s.seq + 1, Trials::load(&self.data_dir));
         s.marks = (s.seq + 1, Marks::load(&self.data_dir));
