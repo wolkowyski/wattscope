@@ -467,6 +467,26 @@
     bottom: 0;
     margin: 0 var(--s3) var(--s3);
   }
+  /* One drawing at a time, and only what happens in that one. */
+  .how-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .how-steps button {
+    min-height: 2.75rem;
+  }
+  .how-steps li:not(.now) p {
+    display: none;
+  }
+  .how-steps p {
+    margin-bottom: var(--s2);
+  }
+  .how-paper {
+    max-height: 15rem;
+  }
+  .how-paper .next {
+    display: none;
+  }
   .lesson-more {
     grid-template-columns: minmax(0, 1fr);
     padding: var(--s3) var(--s3) 0;

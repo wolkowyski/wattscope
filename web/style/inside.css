@@ -249,6 +249,148 @@
 .lesson h3 {
   font-size: var(--t-lg);
 }
+/* How it works: four drawings side by side, and what happens in each one under it. */
+.lesson-more .how {
+  grid-column: 1 / -1;
+  gap: var(--s3);
+}
+.how-paper {
+  display: block;
+  width: 100%;
+  background: var(--window);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
+}
+.how-paper .zone {
+  transition: opacity 0.25s;
+}
+.how-paper .zone.dim {
+  opacity: 0.22;
+}
+.how-paper :is(rect, circle, path) {
+  fill: var(--rule);
+}
+.how-paper :is(.line, .thin, .wave, .faint-line, .next, .arm, .track) {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+.how-paper .line,
+.how-paper .arm {
+  stroke: var(--ink);
+}
+.how-paper .arm {
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.how-paper .thin {
+  stroke-width: 1;
+  opacity: 0.7;
+}
+.how-paper .wave {
+  stroke: var(--c);
+  stroke-width: 2;
+}
+.how-paper .faint-line {
+  stroke-dasharray: 3 3;
+  opacity: 0.6;
+}
+.how-paper .faint {
+  fill: color-mix(in srgb, var(--rule) 60%, transparent);
+}
+.how-paper :is(.own, .cargo, .lit, .chosen.own) {
+  fill: var(--c);
+}
+.how-paper .chosen {
+  stroke: var(--ink);
+}
+.how-paper .solid {
+  fill: var(--ink-2);
+}
+.how-paper .plate {
+  fill: color-mix(in srgb, var(--ink) 26%, var(--window));
+}
+.how-paper .trap {
+  fill: color-mix(in srgb, var(--c) 16%, var(--window));
+  stroke: var(--c);
+}
+.how-paper .beam {
+  fill: none;
+  stroke: var(--ink);
+}
+.how-paper .pixel {
+  fill: color-mix(in srgb, var(--rule) 40%, transparent);
+}
+.how-paper .pixel.own {
+  fill: var(--c);
+}
+.how-paper .screen {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 2;
+}
+.how-paper .face {
+  fill: color-mix(in oklab, var(--c) var(--k, 60%), black);
+}
+.how-paper .north > .coil,
+.how-paper path.north {
+  fill: var(--ink);
+}
+.how-paper .south > .coil,
+.how-paper path.south {
+  fill: color-mix(in srgb, var(--ink) 28%, var(--window));
+}
+.how-paper text {
+  fill: var(--ink-2);
+  font-size: 11px;
+}
+.how-paper .digit {
+  fill: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+}
+.how-paper .on-solid {
+  fill: var(--window);
+  font-weight: 600;
+}
+.how-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.how-steps button {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  padding: var(--s2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  font-size: var(--t-base);
+  font-weight: 600;
+  text-align: left;
+}
+.how-steps button:is(:hover, [aria-pressed="true"]) {
+  background: none;
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.how-steps button b {
+  color: var(--c);
+}
+.how-steps .now button {
+  border-color: var(--c);
+  box-shadow: 0 1px 0 var(--c);
+}
+.how-steps p {
+  margin-top: var(--s2);
+  font-size: var(--t-sm);
+}
 :is(.lesson, .lesson-more) h4 {
   margin: 0;
   font-size: var(--t-base);

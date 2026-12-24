@@ -402,7 +402,9 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
             location.hash === `#parte-${k}` &&
             $("lesson").dataset.part === k &&
             $("try-say").textContent.length > 20 &&
-            $("lesson-why").textContent.length > 60,
+            $("lesson-why").textContent.length > 60 &&
+            $("how-steps").children.length === 4 &&
+            $("how-figure").querySelectorAll(".zone").length === 4,
           key,
         );
         // Whatever is chosen, it says something that makes sense.

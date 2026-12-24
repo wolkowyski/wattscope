@@ -907,7 +907,7 @@ function renderLesson(fresh = false) {
   if (entering) {
     lesson.hidden = $("lesson-more").hidden = false;
     lesson.dataset.part = lonePart;
-    lesson.style.setProperty("--c", `var(${COLORS[signOf(lonePart)]})`);
+    for (const box of [lesson, $("lesson-more")]) box.style.setProperty("--c", `var(${COLORS[signOf(lonePart)]})`);
     bench.classList.add("alone");
     const strip = $("tabs"),
       name = tabs.get(lonePart)?.node;
@@ -932,6 +932,7 @@ function renderLesson(fresh = false) {
     tryAt = performance.now();
     if (tryNow) moveTry();
   }
+  How.render();
   const [formula, why] = own.physics(s, index);
   setText($("lesson-formula"), formula);
   setText($("lesson-why"), why);
