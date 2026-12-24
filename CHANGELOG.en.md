@@ -13,6 +13,7 @@ A program with a window of its own, and everything that leaves your PC, encrypte
 - **How it works, step by step.** Below each part, four steps that move: what the processor does with each instruction, how the video card makes a picture, how an SSD keeps things, how 12 V come out of a 220 V outlet.
 - **How to use less,** in the History. It puts together what your PC used for nothing in 30 days, with what would save you the most first: putting it to sleep when it is left alone, closing what works in the background, a limit for the video card or moving hours to a cheaper rate. If there is nothing to save, it says so.
 - **The door of the phones stands more.** A device that sent its request one letter at a time could keep a place for hours; now it has 5 seconds.
+- **The programs that draw with WebView2** show with their own name in “Who makes it work right now”, instead of “Microsoft Edge WebView2”.
 - Inside, the code is in folders by topic, and what was not used is gone.
 
 ## 0.16.0

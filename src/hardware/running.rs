@@ -29,6 +29,8 @@ use crate::win::{CounterArray, from_wide, wide};
 pub const WINDOWS: &str = "windows";
 /// Windows draws the frame of the apps of its Store in another program.
 const STORE_FRAME: &str = "applicationframehost.exe";
+/// What draws the pages that other programs show in their windows, this one among them.
+const WEBVIEW: &str = "msedgewebview2.exe";
 /// With the PC locked nobody uses it.
 const LOCKED: [&str; 2] = ["lockapp.exe", "logonui.exe"];
 
@@ -105,12 +107,19 @@ fn version_text(path: &str, field: &str) -> Option<String> {
     })
 }
 
+fn is_file(path: &Option<String>, exe: &str) -> bool {
+    let end = path.as_ref().and_then(|p| p.rsplit('\\').next());
+    end.is_some_and(|name| name.eq_ignore_ascii_case(exe))
+}
+
 /// A program that is open and its share, from 0 to 1, of what the processor and the dedicated
 /// video cards worked since the previous look.
 pub type Share = (Program, [f64; 2]);
 
 struct Process {
     pid: u32,
+    /// The one that started it.
+    parent: u32,
     /// When it was started: Windows gives the number of a closed one to another.
     born: u64,
     /// Work done so far, in cycles of the processor.
@@ -145,14 +154,10 @@ impl Running {
         }
         let pid = owner(window);
         let mut path = path_of(pid);
-        let is = |path: &Option<String>, exe: &str| {
-            let end = path.as_ref().and_then(|p| p.rsplit('\\').next());
-            end.is_some_and(|name| name.eq_ignore_ascii_case(exe))
-        };
-        if is(&path, STORE_FRAME) {
+        if is_file(&path, STORE_FRAME) {
             path = app_inside(window, pid).and_then(path_of).or(path);
         }
-        let locked = LOCKED.iter().any(|exe| is(&path, exe));
+        let locked = LOCKED.iter().any(|exe| is_file(&path, exe));
         (!locked).then(|| self.program(path))
     }
 
@@ -160,6 +165,15 @@ impl Running {
         // The ones that Windows does not let us ask about are its own.
         let other = path.filter(|p| !p.to_lowercase().starts_with(&self.system));
         other.map_or_else(Program::of_windows, Program::new)
+    }
+
+    /// Whose work a new process is.
+    fn program_of(&self, process: &Process) -> Program {
+        let path = path_of(process.pid);
+        // Windows lists the ones that were opened before first, so the one that started it is known.
+        let host = self.known.get(&process.parent);
+        let host = host.filter(|(host, _)| host.born <= process.born && is_file(&path, WEBVIEW));
+        host.map_or_else(|| self.program(path), |(_, program)| program.clone())
     }
 
     /// Every open program, once, with its share since the previous look.
@@ -177,10 +191,7 @@ impl Running {
                 None if first => process.cycles,
                 None => 0,
             };
-            let program = known.map_or_else(
-                || self.program(path_of(process.pid)),
-                |(_, program)| program,
-            );
+            let program = known.map_or_else(|| self.program_of(&process), |(_, program)| program);
             let work = process.cycles.saturating_sub(start) as f64;
             let drawing = video.get(&process.pid).copied().unwrap_or(0.0);
             let entry = open.entry(program.exe.clone());
@@ -271,6 +282,7 @@ fn processes(list: &mut Vec<u64>) -> Vec<Process> {
         if pid != 0 {
             found.push(Process {
                 pid,
+                parent: entry.Reserved2 as usize as u32,
                 born: field(BORN),
                 cycles: field(CYCLES),
             });

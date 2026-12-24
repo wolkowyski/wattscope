@@ -13,6 +13,7 @@ Un programa con su propia ventana, y todo lo que sale de tu PC, cifrado o firmad
 - **Cómo funciona, paso a paso.** Debajo de cada parte, cuatro pasos que se mueven: qué hace el procesador con cada instrucción, cómo arma una imagen la placa de video, cómo guarda un SSD, cómo salen 12 V de un enchufe de 220.
 - **Cómo gastar menos,** en el Historial. Junta lo que tu PC gastó de más en 30 días y lo ordena por cuánto te ahorraría: suspenderla cuando queda sola, cerrar lo que trabaja de fondo, un límite para la placa de video o mover horas a una franja más barata. Si no hay nada para ahorrar, lo dice.
 - **La puerta del celular aguanta más.** Un equipo que mandaba su pedido letra por letra podía ocupar un lugar durante horas; ahora tiene 5 segundos.
+- **Los programas que dibujan con WebView2** figuran con su nombre en «Quién la hace trabajar ahora», en lugar de «Microsoft Edge WebView2».
 - Por dentro, el código está ordenado en carpetas por tema, y lo que no se usaba se fue.
 
 ## 0.16.0
