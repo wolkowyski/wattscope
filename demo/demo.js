@@ -45,14 +45,14 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
   }
   /** The same hours, every five minutes. */
   function detail(from, to) {
-    const rows = [], end = Math.min(to, Math.floor(now() / 300) * 300);
+    const rows = [], end = Math.min(to, thisHour()); // of the current one there is only what this page has read
     for (let t = from; t < end; t += 300) {
       const one = habit(Math.floor(t / HOUR) * HOUR), at = t % HOUR;
       if (!one || (one.on === 0.5 && at >= 900 && at < 2700)) continue;
       const shake = (0.8 + 0.4 * chance(t / 300)) * (one.busy && chance(t / 300 + 7) > 0.92 ? 1.35 : 1), row = rowOf(t, { ...one, on: 1 / 12, watts: one.watts.map((w, i) => i > 1 ? w : w * shake) });
       rows.push(row.map((v, i) => i && i % 3 === 0 && i > 11 ? v + Math.round(3 * chance(t + i)) : v));
     }
-    return rows;
+    return hour && from <= hour[0] && to > hour[0] ? [...rows, [Math.max(now() - hour[9], hour[0]), ...hour.slice(1)]] : rows;
   }
   /** Each time that it was left on: the hours in a row with nobody there. */
   function unused(since) {

@@ -208,6 +208,9 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
     await tab.run(() => $("later").click());
     await tab.until(() => dayFrame && dayKept.state === "ready" && dayFrame.from === sightMarks()[0]);
     assert.deepEqual(await tab.run(() => [$("day-part").hidden, $("day-tip").style.display]), [true, "none"]);
+    // Today begins with what was measured since the page opened, whatever the time.
+    await tab.run(() => look("day", null));
+    await tab.until(() => dayFrame?.from === sightMarks()[0] && dayFrame.points.at(-1).to > Date.now() / 1000 - 60);
     await tab.run(() => look("month", null));
     assert.equal(await tab.run(() => $("day").hidden), true);
     assert.deepEqual(tab.wrong, []);
