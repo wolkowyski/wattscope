@@ -61,7 +61,7 @@ El código está en carpetas por tema. Cada archivo empieza con un comentario qu
 | `welcome/` | La bienvenida y la guía de los primeros ajustes |
 | `style/` | El aspecto, con un archivo por zona |
 
-Lo demás: `demo/` es la página sin wattscope detrás; `scripts/`, lo que usan las pruebas y las capturas del README; `packaging/`, la firma de cada versión y los manifiestos de winget; `assets/webview2/`, el cargador de Microsoft con su licencia.
+Lo demás: `demo/` es la página sin wattscope detrás; `scripts/`, lo que usan las pruebas, y las capturas y los esquemas del README; `packaging/`, la firma de cada versión y los manifiestos de winget; `assets/webview2/`, el cargador de Microsoft con su licencia.
 
 ## 4. Decisiones
 
