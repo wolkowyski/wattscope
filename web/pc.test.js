@@ -65,7 +65,7 @@ test("the fans that do not fit are counted, and none is lost", () => {
   const fans = [{ place: "front", count: 9 }, { place: "rear", count: 1 }];
   for (const box of ["mid", "dual"]) {
     const { pieces, missing, room, free } = Pc3d.layout({ ...PC, box, water: true, radiator: "front", fans });
-    const drawn = pieces.filter((p) => p.mesh === "frame").length;
+    const drawn = pieces.filter((p) => p.key === "fans" && p.mesh === "frame").length;
     assert.equal(drawn + missing, 10);
     assert.equal(drawn + free.length, Object.values(room).reduce((a, b) => a + b));
   }

@@ -340,20 +340,13 @@ const PANELS = {
 let spinning = []; // rotors of the panel, moved by the shared clock
 const SLOWED = 25; // the real speed is a blur: this much slower still tells who is faster
 
-/** `show`: chosen from far away, so its panel has to come into sight. */
-function openPanel(key, show = false) {
+/** The details of a part, below the drawing. */
+function openPanel(key) {
   openPart = key;
   localStorage.setItem("wattscope.part", key);
   panel = null;
   spinning = [];
   render();
-  if (show) $("panel").scrollIntoView({ block: "nearest" });
-}
-/** From the drawing or its names: the camera goes there too, and choosing it again goes back. */
-function choosePart(key) {
-  const again = scene.focus === key;
-  if (!again) openPanel(key, !pc3d); // without the drawing, the panel is the only answer
-  approach(again ? null : key);
 }
 function renderParts(s) {
   if (!s) return;
@@ -418,6 +411,7 @@ function renderParts(s) {
   if (list2.children.length !== rows.length) list2.replaceChildren(...rows.map(() => el("div", {}, el("dt"), el("dd"))));
   rows.forEach(([name, value, kept = false], i) => { const [title2, figure] = list2.children[i].children; setText(title2, name); setText(figure, value); figure.toggleAttribute("data-kept", kept); });
   setText($("panel-note"), note.filter(Boolean).join(" "));
+  renderLesson();
 }
 $("tabs").addEventListener("keydown", (e) => {
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];

@@ -175,6 +175,93 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
     await tab.close();
   });
 
+  test("each part has its own address, with something to try, and going back returns to the whole PC", async () => {
+    for (const phone of [false, true]) {
+      const tab = await open({ width: phone ? 390 : 1366, phone, drawn: !phone });
+      await tab.go("parte-ram"); // from outside, straight to it
+      await tab.until(() => lonePart === "ram" && !$("lesson").hidden && $("lesson-title").textContent === "Memoria RAM");
+      await tab.run(() => { history.replaceState(null, "", "#ahora"); route(); });
+      for (const key of await tab.run(() => partKeys())) {
+        await tab.run((k) => choosePart(k), key);
+        await tab.until((k) => location.hash === `#parte-${k}` && $("lesson").dataset.part === k && $("try-say").textContent.length > 20 && $("lesson-why").textContent.length > 60, key);
+        // Whatever is chosen, it says something that makes sense.
+        for (const place of [0, 1]) {
+          await tab.run((end) => { for (const input of $("try-controls").querySelectorAll("input[type=range]")) { input.value = end ? input.max : input.min; input.dispatchEvent(new Event("input")); } }, place);
+          assert.doesNotMatch(await tab.run(() => $("lesson").innerText + $("lesson-more").innerText), LEFTOVERS, key);
+        }
+        await tab.run(() => { if (!$("part-open").hidden) $("part-open").click(); });
+        await wait(150);
+        assert.deepEqual(await overflow(tab), [], `${key} does not fit`);
+        if (phone) assert.deepEqual(await tab.run(tiny), [], key);
+      }
+      await tab.run(() => $("part-back").click());
+      await tab.until(() => !lonePart && $("lesson").hidden && location.hash === "#ahora");
+      if (!phone) await tab.until(() => !scene.part && scene.lone === 0);
+      // One that this PC does not have shows the whole of it.
+      await tab.run(() => { location.hash = "parte-gpu7"; });
+      await tab.until(() => !lonePart && location.hash === "#ahora");
+      assert.deepEqual(tab.wrong, []);
+      await tab.close();
+    }
+  });
+
+  test("the figures of a period agree, whoever says them", async () => {
+    const tab = await open();
+    await tab.go("historial");
+    // Some old hours do not have the estimate of the outlet: the headline says what the parts add up to, and that there may be more.
+    await tab.run(() => { look("week", null); for (const hour of Ledger.within(hours, sightMarks()[0], sightMarks()[0] + 2 * Ledger.DAY)) hour.splice(2, 3, 0, 0, 0); drawHistoryAgain(); render(); });
+    const said = await tab.run(() => { const all = used(sightMarks()[0], sightMarks().at(-1)); return { most: all.most, headline: $("bill-second").textContent, main: $("bill-main").textContent, parts: fmtWh(all.parts.reduce((a, b) => a + b, 0)), cost: fmtCost(all.cost.parts.reduce((a, b) => a + b, 0), true), above: $("bars-say").textContent.replaceAll("\u00a0", " ") }; });
+    assert.equal(said.most, null);
+    assert.equal(said.headline, `≈ ${said.parts} o más en el enchufe`);
+    assert.equal(said.main, `≈ ${said.cost} o más`);
+    assert.ok(said.above.startsWith(`≈ ${said.parts}`), said.above);
+    // The fans are as many on the diagram as in Your PC and in their own page.
+    await tab.go("ahora");
+    const count = await tab.run(() => countFans(fanGroups(samples.at(-1))));
+    assert.match(await tab.run(() => $("tree").innerText), new RegExp(`\\b${count} en `));
+    assert.equal(await tab.run(() => treeRotors.length), await tab.run(() => samples.at(-1).rpm.length), "one rotor for each header");
+    await tab.go("tu-pc");
+    assert.match(await tab.run(() => $("cooling-say").textContent), new RegExp(`\\b${count} ventiladores`));
+    assert.deepEqual(tab.wrong, []);
+    await tab.close();
+  });
+
+  test("the chart names its highest moment and the whiles without a figure", async () => {
+    const tab = await open({ keep: { "wattscope.span": "3600" } });
+    await tab.go("ahora");
+    await tab.until(() => /^Promedio de ≈\s\d+\sW en la última hora\. Lo más alto fue a las \d\d:\d\d, con ≈\s\d+\sW\.$/.test($("chart-say").textContent) && uptime);
+    const [say, found, blind] = await tab.run(() => {
+      const now = Date.now() / 1000, since = now - 3000;
+      uptime = { since: 0, gaps: [[since, since + 600, "off"]] };
+      trend.points = trend.points.filter((p) => p.from / 1000 < since || (p.from / 1000 > since + 600 && p.from / 1000 < now - 900) || p.from / 1000 > now - 300);
+      unrolled = 1;
+      renderStats(samples.at(-1));
+      drawChart();
+      return [$("chart-say").textContent, gaps.map(([, , how]) => how), !blindItem.hidden];
+    });
+    assert.match(say, /en 40\smin medidos de la última hora/);
+    assert.deepEqual([found, blind], [["off", "on"], true]);
+    assert.deepEqual(tab.wrong, []);
+    await tab.close();
+  });
+
+  test("what only the user knows is answered in the welcome", async () => {
+    const tab = await open();
+    await tab.go("bienvenida");
+    assert.equal(await tab.run(() => $("hwinfo-how").hidden), true, "it already works, so the steps are folded");
+    await tab.run(() => { $("yours-total").value = 60000; $("yours-kwh").value = 300; $("yours-kwh").dispatchEvent(new Event("change")); $("yours-model").value = "nzxt h510"; $("yours-model").dispatchEvent(new Event("change")); });
+    await tab.until(() => rates.price === 200 && meta.config.case_name === "nzxt h510" && meta.config.case === "");
+    assert.match(await tab.run(() => $("yours-price-say").textContent), /200,00 por kWh/);
+    await tab.run(() => { $("yours-psu").focus(); $("yours-psu").value = ""; });
+    await tab.type("corsair rm850x");
+    await tab.until(() => $("yours-psu-list").children.length > 1);
+    await tab.press("ArrowDown");
+    await tab.press("Enter");
+    await tab.until(() => /rm850x/i.test($("yours-psu").value) && /demo/.test($("yours-setup").querySelector(".set-status").textContent)); // the demo keeps the one that it has
+    assert.deepEqual(tab.wrong, []);
+    await tab.close();
+  });
+
   test("a flag puts the days before it beside the ones after", async () => {
     const tab = await open();
     await tab.go("beside");

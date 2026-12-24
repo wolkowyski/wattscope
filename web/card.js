@@ -23,7 +23,7 @@ function portrait(s, w, h) {
   if (own) {
     own.build(layout);
     writeScreens(own, layout, s);
-    own.draw({ yaw, pitch, zoom: 1, apart: 0, area: [0.02, 0.06, 0.98, 0.94], time: scene.time, focus: { key: null, near: 0 }, ...lightsNow() });
+    own.draw({ yaw, pitch, zoom: 1, apart: 0, area: [0.02, 0.06, 0.98, 0.94], time: scene.time, ...lightsNow() });
     const pen = copy.getContext("2d");
     pen.drawImage(canvas, 0, 0, w, h);
     // The floor and the glow of its lights fade away before the edges.

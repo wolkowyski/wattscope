@@ -1,24 +1,32 @@
 /* ---------- the welcome ---------- */
-// What somebody new sees first. The PC of the drawing comes apart while the text says where each
-// figure comes from, and everything on the page is of this PC and of right now.
-const LOOKS = { // where the camera goes in each stop
-  whole: { near: 0, apart: 0 }, cpu: { focus: "cpu", near: 1, apart: 0 }, gpu0: { focus: "gpu0", near: 0.8, apart: 0 },
-  apart: { near: 0, apart: 1 }, psu: { focus: "psu", near: 0.6, apart: 1 }, // in some cases it hides behind the motherboard
+// What somebody new sees first. The PC of the drawing puts itself together, and then the scroll takes
+// the camera along it while the text says where each figure comes from. Everything is of this PC and
+// of right now.
+/** What the camera does in each stop: the part that it goes to and how near, whether the PC is taken apart, and from where it is seen, from the first view on. */
+const LOOKS = {
+  whole: { near: 0, apart: 0, yaw: 0, pitch: 0 }, cpu: { part: "cpu", near: 1, apart: 0, yaw: -0.1, pitch: 0.06 }, gpu0: { part: "gpu0", near: 0.8, apart: 0, yaw: 0.12, pitch: -0.12 },
+  apart: { near: 0, apart: 1, yaw: 0, pitch: 0 }, psu: { part: "psu", near: 0.6, apart: 1, yaw: 0, pitch: 0 }, // in some cases it hides behind the motherboard
 };
 const LIT = { more: ["ram", "fans", "board", "disks"], rest: ["disks", "fans", "board"] }; // what shines while it is told
-const tour = { pc: null, layout: null, made: "", stop: null, look: LOOKS.whole, focus: null, near: 0, apart: 0, time: 0, turned: 0, looping: false, at: 0 };
+const PUTS_TOGETHER = 2600; // milliseconds
+/** `at`: where the camera is along the stops, 1.5 is halfway between the second and the third. `places`: the scroll where each of them is in the middle. `born`: when it began to put itself together. */
+const tour = { pc: null, layout: null, made: "", stops: [...document.querySelectorAll(".stop")], places: [], at: 0, now: -1, born: -Infinity, time: 0, looping: 0, hurried: false, last: 0 };
 let helloCanvas = $("hello-pc");
+/** From 0 to 1 between two values, without corners. */
+const smooth = (from, to, x) => { const k = Math.min(Math.max((x - from) / (to - from), 0), 1); return k * k * (3 - 2 * k); };
 
-function lookAt(stop) {
-  if (tour.stop === stop) return;
-  tour.stop = stop;
-  tour.look = LOOKS[stop.dataset.look];
-  for (const other of document.querySelectorAll(".stop")) other.classList.toggle("now", other === stop);
-  roll();
+function measureTour() {
+  const middle = innerHeight * (narrow.matches ? 0.68 : 0.5); // on a narrow window the PC takes the upper part
+  tour.places = tour.stops.map((stop) => { const { top, height } = stop.getBoundingClientRect(); return top + scrollY + height / 2 - middle; });
+  tour.places[0] = Math.min(tour.places[0], 0);
 }
-const stops = new IntersectionObserver((entries) => { for (const { target, isIntersecting } of entries) if (isIntersecting) lookAt(target); }, { rootMargin: "-48% 0px -48% 0px" });
-for (const stop of document.querySelectorAll(".stop")) stops.observe(stop);
-
+/** Where the scroll is along the stops. Near each one the camera waits. */
+function whereOnTour() {
+  const { places } = tour, next = places.findIndex((place) => place > scrollY);
+  if (next < 0) return Math.max(places.length - 1, 0);
+  if (!next) return 0;
+  return next - 1 + smooth(0.22, 0.78, (scrollY - places[next - 1]) / (places[next] - places[next - 1]));
+}
 /** The drawing exists only while the welcome shows: two at once would be a waste. */
 function openTour(s) {
   if (!tour.pc && !tour.failed) {
@@ -26,6 +34,10 @@ function openTour(s) {
     tour.failed = !tour.pc;
     if (tour.pc) tour.pc.onback = () => { tour.made = ""; };
     $("tour").classList.toggle("flat", !tour.pc);
+    measureTour();
+    tour.at = whereOnTour();
+    // Whoever comes back halfway finds it in one piece.
+    tour.born = scrollY < innerHeight / 2 && !reducedMotion.matches ? performance.now() + 250 : -Infinity;
   }
   const pc = describePc(s), made = JSON.stringify(pc);
   if (!tour.pc) return;
@@ -35,41 +47,76 @@ function openTour(s) {
   }
   writeScreens(tour.pc, tour.layout, s);
 }
-/** One picture. Everything goes little by little to where the stop wants it. */
+/** One picture: everything is where the scroll wants it, or very close behind. Tells whether it is still on its way. */
 function drawTour(seconds) {
-  const { pc, layout, look } = tour, s = samples.at(-1);
+  const { pc, layout, stops } = tour, s = samples.at(-1), still = reducedMotion.matches, goal = still ? Math.round(whereOnTour()) : whereOnTour();
+  tour.at = still || Math.abs(goal - tour.at) < 0.001 ? goal : tour.at + (goal - tour.at) * (1 - Math.exp(-seconds * 14));
+  const nearest = Math.round(goal);
+  if (nearest !== tour.now) { tour.now = nearest; stops.forEach((stop, i) => stop.classList.toggle("now", i === nearest)); }
   if (!pc || !layout || !s) return false;
-  const go = (from, to, speed) => Math.abs(to - from) < 0.002 || reducedMotion.matches ? to : from + (to - from) * Math.min(seconds * speed, 1);
-  const wanted = look.focus && layout.pieces.some((p) => p.key === look.focus) ? look.focus : null;
-  // From one part to another the camera goes through the whole PC.
-  if (tour.focus !== wanted && tour.near < 0.04) tour.focus = wanted;
-  tour.near = go(tour.near, tour.focus === wanted && wanted ? look.near : 0, 3);
-  tour.apart = go(tour.apart, look.apart, 2.2);
+  const first = Math.floor(tour.at), way = tour.at - first, [from, to] = [first, Math.min(first + 1, stops.length - 1)].map((i) => LOOKS[stops[i].dataset.look]), mix = (a, b) => a + (b - a) * way;
+  const born = Math.min(Math.max((performance.now() - tour.born) / PUTS_TOGETHER, 0), 1), apart = Math.max(mix(from.apart, to.apart), 1 - born), near = mix(from.near, to.near);
   tour.time += seconds;
-  tour.turned = go(tour.turned, look.near ? 0 : Math.sin(tour.time * 0.22) * 0.32, 1.5);
-  for (const p of layout.pieces) if (p.spins) p.turn = ((p.turn ?? 0) + ((s.rpm.length ? READINGS.fans(p.i ?? 0, s).rpm : null) ?? 900) / 60 / SLOWED * seconds * 2 * Math.PI) % (2 * Math.PI);
-  const [yaw, pitch] = layout.home, lit = LIT[tour.stop?.id.slice(6)] ?? [], tint = getComputedStyle(helloCanvas);
+  // It goes straight from one part to the next one.
+  const [a, b] = [from, to].map(({ part }) => part && pc.boxOf((p) => p.key === part, apart)), box = a && b ? a.map((v, i) => mix(v, b[i])) : a || b, lights = (p) => mix(...[from, to].map(({ part }) => !part || p.key === part ? 1 : 0));
+  for (const p of layout.pieces) if (p.spins) p.turn = ((p.turn ?? 0) + ((s.rpm.length ? READINGS.fans(p.i ?? 0, s).rpm : null) ?? 900) / 60 / SLOWED * seconds * born * 2 * Math.PI) % (2 * Math.PI);
+  const [yaw, pitch] = layout.home, lit = LIT[stops[nearest].id.slice(6)] ?? [], sway = still ? 0 : Math.sin(tour.time * 0.3) * (0.03 + 0.24 * (1 - near)) * born;
   pc.draw({
-    yaw: yaw + tour.turned, pitch, zoom: 1, apart: tour.apart, area: narrow.matches ? [0.02, 0.04, 0.98, 0.96] : [0.04, 0.08, 0.96, 0.92], time: tour.time,
-    focus: { key: tour.focus, near: tour.near }, ...lightsNow(), table: document.documentElement.dataset.theme === "dark" ? 1 : 0, tint: tint.getPropertyValue("--ink").trim(), hot: (p) => lit.includes(p.key) ? 0.35 * tour.apart : 0,
+    yaw: yaw + mix(from.yaw, to.yaw) + sway - 1.1 * (1 - Pc3d.eased(born)), pitch: pitch + mix(from.pitch, to.pitch) + 0.16 * (1 - Pc3d.eased(born)), zoom: 1, apart, area: narrow.matches ? [0.02, 0.04, 0.98, 0.96] : [0.04, 0.08, 0.96, 0.92], time: tour.time,
+    focus: { box, near: box ? near : 0, keep: lights }, power: () => smooth(0.72, 1, born), ...lightsNow(), table: document.documentElement.dataset.theme === "dark" ? 1 : 0, tint: getComputedStyle(helloCanvas).getPropertyValue("--ink").trim(), hot: (p) => lit.includes(p.key) ? 0.35 * apart : 0,
   }, sharpness(), glows());
-  return tour.focus !== wanted || Math.abs(tour.near - (wanted ? look.near : 0)) > 0.002 || Math.abs(tour.apart - look.apart) > 0.002;
+  return Math.abs(goal - tour.at) > 0.002 || born < 1;
 }
-function rollTour(now) {
-  const shows = page === "hello" && !document.hidden && onScreen.has("tour"), seconds = Math.min(now - tour.at, 100) / 1000;
-  if (tour.looping) keepUp(now - tour.at);
-  tour.at = now;
-  tour.looping = shows && (drawTour(seconds) || goesByItself());
-  if (tour.looping) paced(40, rollTour);
+/** While it goes somewhere it is drawn with each picture of the screen: only then does it follow the hand. Still, it saves. */
+function rollTour(now, turn) {
+  if (turn !== tour.looping) return; // another one began meanwhile
+  const passed = now - tour.last;
+  keepUp(passed);
+  tour.last = now;
+  const shows = page === "hello" && !document.hidden && onScreen.has("tour");
+  tour.hurried = shows && drawTour(Math.min(passed, 100) / 1000);
+  if (tour.hurried) requestAnimationFrame((t) => rollTour(t, turn));
+  else if (shows && flowRate > 0 && goesByItself()) paced(flowRate < 30 ? 12 : 40, (t) => rollTour(t, turn));
+  else tour.looping = 0;
 }
 function roll() {
-  if (tour.looping || page !== "hello") return;
-  tour.looping = true;
-  tour.at = performance.now();
-  requestAnimationFrame(rollTour);
+  if (page !== "hello" || tour.hurried) return;
+  tour.hurried = true;
+  tour.last = performance.now();
+  const turn = tour.looping = tour.last;
+  requestAnimationFrame((t) => rollTour(t, turn));
 }
 addEventListener("focus", roll);
-new ResizeObserver(roll).observe($("hello-stage"));
+addEventListener("scroll", roll, { passive: true });
+new ResizeObserver(() => { if (page === "hello") measureTour(); roll(); }).observe($("tour"));
+addEventListener("resize", () => { if (page === "hello") { measureTour(); roll(); } });
+
+/* The last hour, as the outline of a hill under the figure of now. */
+let hourPoints = [], hourAt = 0;
+async function loadHour() {
+  if (Date.now() - hourAt < 60_000) return;
+  hourAt = Date.now();
+  try {
+    const res = await fetch("/trend?3600");
+    if (res.ok) hourPoints = (await res.json()).points;
+  } catch { hourAt = 0; /* the status at the top already says that wattscope is closed */ }
+}
+function renderHour(s) {
+  loadHour();
+  // Of the same as the big figure: what is measured or, without a single sensor, all that is estimated.
+  const seesAll = s.whole != null || !s.measured, each = hourPoints.map(([t, cpu, gpu, ram, others]) => [t * 1000, (cpu ?? 0) + (gpu ?? 0) + (ram ?? 0) + (seesAll ? others ?? 0 : 0)]).filter(([t]) => t > Date.now() - 3.6e6), FEW = 3, box = $("hello-line"); // half a minute in each point of the line
+  const line = [...Array.from({ length: Math.floor(each.length / FEW) }, (_, i) => { const few = each.slice(i * FEW, (i + 1) * FEW); return [few[0][0], few.reduce((sum, [, w]) => sum + w, 0) / FEW]; }), [s.t, watts]];
+  box.hidden = line.length < 20 || !watts;
+  if (box.hidden) return;
+  const all = line.map(([, w]) => w), [low, high] = [Math.min(...all), Math.max(...all)], top = Math.max(high, 1) * 1.06, begins = line[0][0], X = (t) => (t - begins) / Math.max(line.at(-1)[0] - begins, 1) * 600, Y = (w) => 90 - w / top * 84;
+  const path = line.map(([t, w]) => `${X(t).toFixed(1)} ${Y(w).toFixed(1)}`).join("L");
+  $("hello-hill").setAttribute("d", `M0 92L${path}V92Z`);
+  $("hello-edge").setAttribute("d", `M${path}`);
+  box.dataset.kind = s.measured ? "meas" : "est";
+  $("hello-now").style.top = `${(Y(watts) / 92 * 100).toFixed(1)}%`;
+  const from = Math.round((line.at(-1)[0] - begins) / 60_000);
+  setText($("hello-hour"), tied(L(`${from > 55 ? "En la última hora" : `En los últimos ${from} minutos`}, entre ${s.measured ? "" : "≈ "}${nf0.format(low)} y ${wholeW(high)}`, `In the last ${from > 55 ? "hour" : `${from} minutes`}, between ${s.measured ? "" : "≈ "}${nf0.format(low)} and ${wholeW(high)}`)));
+}
 
 /** What is said under each stop, with the line of its kind: `[kind, figure, text]`. */
 function liveOf(s) {
@@ -94,20 +141,37 @@ function hwinfoSees(s) {
   return list.length > 1 ? `${list.slice(0, -1).join(", ")}${L(" y ", " and ")}${list.at(-1)}` : list[0] ?? L("sus sensores", "its sensors");
 }
 
-/* What only the user knows: the same settings of Your PC, in the order of the guide. */
-let yoursDrawn = "";
-function renderYours() {
-  const steps = guideSteps().filter(({ id }) => id !== "phone"), now = JSON.stringify(steps.map((step) => step.done()));
-  if (now === yoursDrawn) return;
-  yoursDrawn = now;
-  $("yours").replaceChildren(...steps.map((step, i) => {
-    const done = step.done(), button = el("button", { type: "button", className: !done && steps.findIndex((one) => !one.done()) === i ? "primary" : "" }, done ? L("Cambiar", "Change") : L("Elegir", "Choose"));
-    button.ariaLabel = `${button.textContent}: ${step.title}`;
-    button.addEventListener("click", () => guideTo(guideSteps().indexOf(step)));
-    const node = el("li", {}, icon({ setup: "psu", inside: "fans", price: "outlet" }[step.id] ?? "board"), el("div", {}, el("h3", {}, step.title), el("p", {}, step.text)), el("span", { className: "done" }, done ? L("Listo", "Done") : ""), button);
-    node.dataset.done = done;
-    return node;
-  }));
+/* What only the user knows, answered where it is asked. The same settings are in Your PC. */
+const yoursTotal = $("yours-total"), yoursKwh = $("yours-kwh"), yoursTariff = $("yours-tariff"), yoursModel = $("yours-model"), yoursCooler = $("yours-cooler");
+/** A price from the last bill, or as it was written. */
+function pricePut(price) {
+  if (!(price > 0)) return;
+  tariffInput.value = Number(price.toFixed(2));
+  for (const type of ["input", "change"]) tariffInput.dispatchEvent(new Event(type));
+  sayOption($("yours-price"), "ok", L("Guardado", "Saved"));
+  renderYours();
+}
+for (const field of [yoursTotal, yoursKwh]) field.addEventListener("change", () => pricePut(yoursTotal.valueAsNumber / yoursKwh.valueAsNumber));
+yoursTariff.addEventListener("change", () => { yoursTotal.value = yoursKwh.value = ""; pricePut(yoursTariff.valueAsNumber); });
+yoursModel.addEventListener("change", () => {
+  const name = yoursModel.value.trim(), [form] = modelOf(name) ?? [];
+  choose({ case_name: name, ...(form != null ? { case: form } : {}) });
+  sayOption($("yours-case"), form != null || !name ? "ok" : "wait", !name ? L("Guardado", "Saved") : form != null ? L("Listo: el dibujo de arriba ya tiene su forma.", "Done: the drawing above has its shape now.") : L("Ese no está en la lista: queda el nombre, y su forma se elige en el dibujo.", "That one is not on the list: the name stays, and its shape is chosen on the drawing."));
+});
+yoursCooler.addEventListener("change", (e) => { choose({ cooler: e.target.value }); sayOption($("yours-case"), "ok", L("Guardado", "Saved")); });
+$("yours-fans").addEventListener("click", () => guideTo(guideSteps().findIndex(({ id }) => id === "inside")));
+function renderYours(s = samples.at(-1)) {
+  const done = { setup: !!meta.psu, price: rates.price > 0, case: !!(meta.config.case || meta.config.case_name || meta.config.fans || meta.config.cooler) };
+  for (const [name, answered] of Object.entries(done)) { const card = $(`yours-${name}`); card.dataset.done = answered; card.hidden = name !== "price" && !meta.desktop; }
+  setText($("yours-setup-say"), done.setup ? psuTitle() : L("Con ella, lo que sale del enchufe se estima con mucho menos margen.", "With it, what comes from the outlet is estimated with a much smaller margin."));
+  setText($("yours-price-say"), done.price ? L(`${money.format(rates.price)} por kWh`, `${money.format(rates.price)} per kWh`) : L("Con eso, todo se ve también en plata.", "With it, everything shows in money too."));
+  renderCooling(s);
+  setText($("yours-case-say"), $("cooling-say").textContent);
+  const fill = (input, value) => { if (input !== document.activeElement) input.value = value; };
+  fill(yoursModel, meta.config.case_name ?? "");
+  if (!yoursTotal.value && !yoursKwh.value) fill(yoursTariff, rates.price || "");
+  else fill(yoursTariff, "");
+  yoursCooler.querySelector(`[value="${meta.config.cooler === "water" ? "water" : ""}"]`).checked = true;
 }
 
 let helloPhone = "";
@@ -149,6 +213,7 @@ function renderHello(s) {
     setText(node.firstElementChild, figure);
     setText(node.lastElementChild, text);
   }
+  renderHour(s);
   showLogo(s.hwinfo);
   const check = $("hwinfo-check"), [title, text] = {
     on: [L("Listo", "Done"), L(`wattscope ya lee ${hwinfoSees(s)}.`, `wattscope already reads ${hwinfoSees(s)}.`)],
@@ -158,11 +223,22 @@ function renderHello(s) {
   check.dataset.state = s.hwinfo;
   setText(check.children[0], title);
   setText(check.children[1], text);
+  // Whoever has it already does not need the steps.
+  const ready = s.hwinfo === "on", steps = $("hwinfo-steps");
+  steps.hidden = !ready;
+  $("hwinfo-how").hidden = ready && steps.ariaExpanded !== "true";
+  setText($("hwinfo-title"), ready ? L("HWiNFO ya está andando", "HWiNFO is already working") : L("Sumá HWiNFO en cuatro pasos", "Add HWiNFO in four steps"));
   openTour(s);
   renderYours();
   renderHelloPhone();
   roll();
 }
+$("hwinfo-steps").addEventListener("click", (e) => {
+  const open = e.currentTarget.ariaExpanded !== "true";
+  e.currentTarget.ariaExpanded = open;
+  setText(e.currentTarget, open ? L("Esconder los pasos", "Hide the steps") : L("Ver los pasos igual", "See the steps anyway"));
+  $("hwinfo-how").hidden = !open;
+});
 /** Whoever goes on to the figures has seen it: it does not come back, unless they want it to. */
 function leaveHello() {
   const welcome = $("hello-once").checked ? "done" : "";

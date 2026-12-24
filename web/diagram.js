@@ -313,8 +313,9 @@ function branch(p) {
     b.node.addEventListener("pointerenter", pick(true));
     b.node.addEventListener("pointerleave", pick(false));
     b.node.addEventListener("click", () => {
-      openPanel(p.key);
-      $("parts-title").scrollIntoView();
+      if (isFolded("inside")) fold("inside", true);
+      choosePart(p.key);
+      $("inside").scrollIntoView();
     });
     b.node.dataset.key = p.key;
     branches.set(p.key, b);

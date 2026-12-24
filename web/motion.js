@@ -52,7 +52,7 @@ const onScreen = new Set(); // what does not show does not move either
 const watcher = new IntersectionObserver((entries) => {
   for (const { target, isIntersecting } of entries) onScreen[isIntersecting ? "add" : "delete"](target.id);
 });
-for (const id of ["diagram", "view", "panel", "meter", "phone", "trial", "working", "tour", "hello-phone"]) watcher.observe($(id));
+for (const id of ["diagram", "view", "panel", "lesson", "meter", "phone", "trial", "working", "tour", "hello-phone"]) watcher.observe($(id));
 
 /* ---------- relief map ---------- */
 // Contour lines that a shader draws. Without WebGL, or if it would run on the processor, there are

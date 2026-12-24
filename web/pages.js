@@ -4,7 +4,7 @@
 const SLUGS = { ahora: "now", now: "now", historial: "history", history: "history", "tu-pc": "pc", "your-pc": "pc", pantalla: "screen", screen: "screen", obs: "obs", bienvenida: "hello", welcome: "hello" };
 const pages = new Map([...document.querySelectorAll("[data-page]")].map((node) => [node.dataset.page, node]));
 const menu = $("menu");
-let page = "", waiting = false, aim = null, aimUntil = 0; // `aim`: the section to go to, while what comes before it is still filling up
+let page = "", waiting = false, fromMenu = false, aim = null, aimUntil = 0; // `aim`: the section to go to, while what comes before it is still filling up
 for (const type of ["wheel", "pointerdown", "keydown"]) addEventListener(type, () => { aim = null; }, { passive: true });
 /** The mark that slides under the current page. */
 function markPage() {
@@ -42,6 +42,18 @@ function goTo(section) {
   if (meta) render();
 }
 function route() {
+  const part = location.hash.slice(1).match(PART_SLUG)?.[1], menuSaid = fromMenu;
+  fromMenu = false;
+  if (part) { // a part on its own, wherever the page was
+    const near = page === "now" && lonePart;
+    if (!near) goTo($("inside"));
+    return enterPart(part);
+  }
+  if (lonePart) {
+    leavePart();
+    // Back to the whole PC, which is right there.
+    if (page === "now" && !menuSaid && (SLUGS[location.hash.slice(1)] ?? "now") === "now" && !$(location.hash.slice(1) || "-")) return render();
+  }
   const hash = location.hash.slice(1).split(":")[0], section = hash && !(hash in SLUGS) && $(hash); // after the colon, what to show on a stream
   if (section && section.closest("[data-page]")) {
     return goTo(section);
@@ -64,7 +76,7 @@ addEventListener("hashchange", route);
 addEventListener("resize", markPage);
 document.fonts.ready.then(markPage);
 // The address does not change if that page is already open: then it goes back to the top.
-menu.addEventListener("click", (e) => { if (e.target.hash === location.hash) scrollTo({ top: 0 }); });
+menu.addEventListener("click", (e) => { fromMenu = true; if (e.target.hash === location.hash) scrollTo({ top: 0 }); });
 $("to-top").addEventListener("click", () => scrollTo({ top: 0 }));
 
 /* Your PC has too much for one page: it shows one group at a time, and the menu beside it says how each one is. */

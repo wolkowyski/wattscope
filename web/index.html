@@ -118,6 +118,7 @@
       <div class="tour-text">
         <section class="stop first" id="hello-first" data-look="whole" aria-labelledby="hello-title">
           <h2 id="hello-title"><b class="hello-watts" id="hello-watts"></b> <span id="hello-say"></span></h2>
+          <figure class="horizon" id="hello-line" hidden><svg viewBox="0 0 600 92" preserveAspectRatio="none" aria-hidden="true"><path class="hill" id="hello-hill"/><path class="ridge" id="hello-edge"/></svg><i id="hello-now"></i><figcaption id="hello-hour"></figcaption></figure>
           <p data-en="wattscope measures what each part of your PC uses and turns it into money. It needs no account, everything stays on this PC, and what cannot be measured is told as it is.">wattscope mide lo que usa cada parte de tu PC y lo pasa a plata. No pide cuenta, todo queda en esta PC, y lo que no se puede medir lo dice.</p>
           <p class="save"><a class="button primary" href="#hello-cpu" id="hello-go" data-en="Take the tour">Hacer el recorrido</a> <a class="button plain-link" href="#ahora" data-en-href="#now" data-en="Go straight to the figures">Ir directo a los datos</a></p>
         </section>
@@ -176,7 +177,9 @@
     </div>
 
     <section id="hwinfo" aria-labelledby="hwinfo-title">
-      <div class="title"><div class="titled"><svg class="icon" aria-hidden="true"><use href="#i-gauge"/></svg><img class="hwinfo-logo" alt="" hidden><h2 id="hwinfo-title" data-en="Add HWiNFO in four steps">Sumá HWiNFO en cuatro pasos</h2></div></div>
+      <div class="title"><div class="titled"><svg class="icon" aria-hidden="true"><use href="#i-gauge"/></svg><img class="hwinfo-logo" alt="" hidden><h2 id="hwinfo-title"></h2></div></div>
+      <div class="check-box" id="hwinfo-check" role="status"><b></b><p></p><button type="button" id="hwinfo-steps" hidden aria-expanded="false" aria-controls="hwinfo-how" data-en="See the steps anyway">Ver los pasos igual</button></div>
+      <div id="hwinfo-how">
       <p class="plain" data-en="It takes about three minutes and it is optional. The names go in English because that is how HWiNFO shows them.">Lleva unos tres minutos y es opcional. Los nombres van en inglés porque HWiNFO los muestra así.</p>
       <ol class="steps">
         <li>
@@ -201,14 +204,53 @@
           <figure class="win" aria-hidden="true"><figcaption>Settings</figcaption><p class="win-tab">General / User Interface</p><ul><li class="ticked mark">Shared Memory Support</li><li>Auto Start</li></ul><div class="win-row"><b class="on">OK</b></div></figure>
         </li>
       </ol>
-      <div class="check-box" id="hwinfo-check" role="status"><b></b><p></p></div>
       <p class="note" data-en="The free version stops sharing after 12 hours. wattscope tells you when it happens, and it is turned on again in the same place. For work, HWiNFO asks for a paid license.">La versión gratuita deja de compartir a las 12 horas. wattscope te avisa cuando pasa, y se vuelve a activar en el mismo lugar. Para usarlo en un trabajo, HWiNFO pide una licencia paga.</p>
+      </div>
     </section>
 
     <section id="hello-yours" aria-labelledby="hello-yours-title">
       <div class="title"><div class="titled"><svg class="icon" aria-hidden="true"><use href="#i-psu"/></svg><h2 id="hello-yours-title" data-en="Make it yours">Hacela tuya</h2></div></div>
-      <p class="plain" data-en="What Windows cannot know. Everything can be skipped and changed later in Your PC.">Lo que Windows no puede saber. Todo se puede saltar y cambiar después en Tu PC.</p>
-      <ul class="yours" id="yours"></ul>
+      <p class="plain" data-en="What Windows cannot know. Answer it right here: it saves itself, and everything can be skipped and changed later in Your PC.">Lo que Windows no puede saber. Contestalo acá mismo: se guarda solo, y todo se puede saltar y cambiar después en Tu PC.</p>
+      <div class="yours" id="yours">
+        <section class="mine wide" id="yours-setup" aria-labelledby="yours-setup-title">
+          <svg class="icon" aria-hidden="true"><use href="#i-psu"/></svg>
+          <h3 id="yours-setup-title" data-en="Your power supply">Tu fuente</h3>
+          <p class="mine-say" id="yours-setup-say"></p>
+          <div class="fields">
+            <div class="combo">
+              <label class="field"><span data-en="Type its brand or its model: it is on its label">Escribí la marca o el modelo: está en su etiqueta</span>
+                <input id="yours-psu" role="combobox" aria-expanded="false" aria-controls="yours-psu-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Buscá entre más de 11.000" data-en-placeholder="Search among more than 11,000">
+              </label>
+              <ul class="options" id="yours-psu-list" role="listbox" aria-label="Fuentes de alimentación" data-en-aria-label="Power supplies" hidden></ul>
+            </div>
+            <p class="sr psu-count" role="status"></p>
+            <label class="field" hidden><span data-en="Its power (W)">Su potencia (W)</span><input class="psu-power" type="number" min="100" max="3000" inputmode="numeric"></label>
+          </div>
+          <p class="set-status" role="status"></p>
+        </section>
+        <section class="mine" id="yours-price" aria-labelledby="yours-price-title">
+          <svg class="icon" aria-hidden="true"><use href="#i-outlet"/></svg>
+          <h3 id="yours-price-title" data-en="What your electricity costs">Lo que te cuesta la luz</h3>
+          <p class="mine-say" id="yours-price-say"></p>
+          <div class="fields">
+            <label class="field"><span data-en="Total of your last bill">Total de tu última boleta</span><input id="yours-total" type="number" min="0" step="any" inputmode="decimal"></label>
+            <label class="field"><span data-en="The kWh that it charged">Los kWh que te cobró</span><input id="yours-kwh" type="number" min="1" step="any" inputmode="decimal"></label>
+            <label class="field"><span data-en="Or the price of the kWh">O el precio del kWh</span><input id="yours-tariff" type="number" min="0" step="any" inputmode="decimal"></label>
+          </div>
+          <p class="set-status" role="status"></p>
+        </section>
+        <section class="mine" id="yours-case" aria-labelledby="yours-case-title">
+          <svg class="icon" aria-hidden="true"><use href="#i-fans"/></svg>
+          <h3 id="yours-case-title" data-en="Your case">Tu gabinete</h3>
+          <p class="mine-say" id="yours-case-say"></p>
+          <div class="fields">
+            <label class="field"><span data-en="Its model, if you know it">Su modelo, si lo sabés</span><input id="yours-model" type="text" maxlength="60" autocomplete="off" spellcheck="false" list="case-models" placeholder="Lian Li O11, NZXT H5…"></label>
+            <fieldset class="pick"><legend data-en="What cools the processor">Qué enfría el procesador</legend><div class="choice" id="yours-cooler"><label><input type="radio" name="yours-cooler" value=""><span data-en="Air">Aire</span></label><label><input type="radio" name="yours-cooler" value="water"><span data-en="Liquid">Líquida</span></label></div></fieldset>
+          </div>
+          <p class="save"><button type="button" id="yours-fans" data-en="Put its fans on the drawing">Poner sus ventiladores en el dibujo</button></p>
+          <p class="set-status" role="status"></p>
+        </section>
+      </div>
     </section>
 
     <section id="hello-phone" aria-labelledby="hello-phone-title">
@@ -386,7 +428,26 @@
             <button type="button" id="photo-copy" data-en="Copy">Copiar</button>
             <p id="photo-say" role="status"></p>
           </div>
+          <div class="tags" id="tags" aria-hidden="true" hidden></div>
+          <button type="button" class="primary" id="part-open" aria-pressed="false" hidden></button>
           <div class="tip" id="plan-tip"></div>
+          <!-- A part on its own: what it is, something to try, its physics and what it did here. -->
+          <aside class="lesson" id="lesson" aria-labelledby="lesson-title" hidden>
+            <div class="lesson-nav">
+              <button type="button" id="part-back"><span aria-hidden="true">‹</span> <span data-en="The whole PC">Toda la PC</span></button>
+              <span id="lesson-which" hidden></span>
+              <button type="button" id="part-before" class="near" aria-label="La parte anterior" data-en-aria-label="The part before" title="La parte anterior" data-en-title="The part before">‹</button><button type="button" id="part-after" class="near" aria-label="La parte siguiente" data-en-aria-label="The next part" title="La parte siguiente" data-en-title="The next part">›</button>
+            </div>
+            <h3 id="lesson-title"></h3>
+            <p id="lesson-lead"></p>
+            <section class="lesson-try" aria-labelledby="try-title">
+              <h4 id="try-title" data-en="Try it">Probá</h4>
+              <div id="try-figure"></div>
+              <div class="try-controls" id="try-controls"></div>
+              <p id="try-say" role="status"></p>
+              <p class="note" id="lesson-mind"></p>
+            </section>
+          </aside>
         </div>
         <div class="block">
           <div class="paint">
@@ -414,6 +475,17 @@
             </div>
           </div>
           <p class="note" id="plan-note"></p>
+        </div>
+        <div class="lesson-more" id="lesson-more" hidden>
+          <section aria-labelledby="physics-title">
+            <h4 id="physics-title" data-en="The physics behind it">La física que hay detrás</h4>
+            <p class="formula" id="lesson-formula"></p>
+            <p id="lesson-why"></p>
+          </section>
+          <section id="lesson-here" aria-labelledby="here-title" hidden>
+            <h4 id="here-title" data-en="What it did in this PC">Qué hizo en esta PC</h4>
+            <dl id="here-cells"></dl>
+          </section>
         </div>
         <div class="panel" id="panel" role="tabpanel">
           <h3 id="panel-title" data-en="Waiting for the first reading">Esperando la primera lectura</h3>
@@ -805,9 +877,9 @@
                   </label>
                   <ul class="options" id="psu-list" role="listbox" aria-label="Fuentes de alimentación" data-en-aria-label="Power supplies" hidden></ul>
                 </div>
-                <p class="sr" id="psu-count" role="status"></p>
-                <label class="field" id="psu-w-field" hidden><span data-en="Its power (W)">Su potencia (W)</span>
-                  <input id="psu-w" type="number" min="100" max="3000" inputmode="numeric">
+                <p class="sr psu-count" role="status"></p>
+                <label class="field" hidden><span data-en="Its power (W)">Su potencia (W)</span>
+                  <input class="psu-power" type="number" min="100" max="3000" inputmode="numeric">
                 </label>
               </div>
               <details class="why"><summary data-en="Where does the list come from?">¿De dónde sale la lista?</summary><p data-en="It has more than 11,000 supplies with the efficiency that the 80 PLUS laboratory measured. If yours is not there, its certification also helps: it is on its label.">Tiene más de 11.000 fuentes con la eficiencia que midió el laboratorio de 80 PLUS. Si la tuya no está, su certificación también sirve: figura en la etiqueta.</p></details>

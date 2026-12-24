@@ -33,9 +33,8 @@ $("hwinfo-close").addEventListener("click", () => { $("hwinfo-alert").hidden = t
 
 /* ---------- power supply picker ---------- */
 const RATINGS = { W: "80 Plus", B: "Bronze", S: "Silver", G: "Gold", P: "Platinum", T: "Titanium", R: "Ruby" };
-const psuInput = $("psu-search"), psuList = $("psu-list"), PSU_LIMIT = 40;
-let psuTier = ""; // the certification that was chosen, without a model
-let psuItems = null, psuShown = [], psuActive = -1, psuName = ""; // psuName: the one that is chosen
+const PSU_LIMIT = 40, ONLY_TIER = L("Solo sé que es ", "I only know it is ");
+let psuItems = null;
 async function loadPsus() {
   if (psuItems) return;
   const res = await fetch("/psus");
@@ -54,74 +53,95 @@ async function loadPsus() {
     });
   }
 }
-const ONLY_TIER = L("Solo sé que es ", "I only know it is ");
-function searchPsus() {
-  const words = psuInput.value.toLowerCase().split(/\s+/).filter(Boolean);
-  const tiers = [{ id: "", name: L("No sé cuál es", "I do not know"), about: "" }, ...meta.tiers.map(([id, name]) => ({ id, name: `${ONLY_TIER}${name}`, about: "" }))];
-  const found = words.length && psuItems ? psuItems.filter((p) => words.every((w) => p.search.includes(w))) : [];
-  psuShown = words.length ? [...found.slice(0, PSU_LIMIT), ...(found.length ? [] : tiers)] : tiers;
-  psuActive = -1;
-  psuList.replaceChildren(...psuShown.map((p, i) => {
-    const li = el("li", { id: `psu-${i}` }, el("span", {}, p.name), el("span", { className: "dim" }, p.about));
-    li.setAttribute("role", "option");
-    // mousedown comes before the input loses the focus and closes the list
-    li.addEventListener("mousedown", (e) => { e.preventDefault(); choosePsu(p); });
-    return li;
-  }));
-  const more = found.length - PSU_LIMIT;
-  const say = !words.length ? "" : !psuItems ? L("Cargando la lista", "Loading the list")
-    : more > 0 ? L(`Hay ${nf0.format(more)} más: agregá palabras para achicar la lista.`, `There are ${nf0.format(more)} more: add words to narrow the list.`)
-    : found.length ? "" : L("No está en la lista. Probá con otra parte del nombre o elegí solo la certificación.", "It is not on the list. Try another part of the name, or choose only the certification.");
-  setText($("psu-count"), say);
-  if (say) {
-    const li = el("li", { className: "say" }, say);
-    li.setAttribute("role", "presentation");
-    if (found.length) psuList.append(li);
-    else psuList.prepend(li);
+/** A field where a supply is looked for by its name, in `set`: it is on two pages. What was chosen is saved right there. */
+function psuPicker(set) {
+  const input = set.querySelector("[role=combobox]"), list = set.querySelector("[role=listbox]"), count = set.querySelector(".psu-count"), power = set.querySelector(".psu-power"), powerField = power.closest(".field");
+  let shown = [], active = -1, chosen = "", tier = ""; // `chosen`: the name of the one that is used now; `tier`: its certification, if that is all that is known
+  const open = (yes) => {
+    list.hidden = !yes;
+    input.setAttribute("aria-expanded", yes);
+    if (!yes) { input.removeAttribute("aria-activedescendant"); setText(count, ""); }
+  };
+  function search() {
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const tiers = [{ id: "", name: L("No sé cuál es", "I do not know"), about: "" }, ...meta.tiers.map(([id, name]) => ({ id, name: `${ONLY_TIER}${name}`, about: "" }))];
+    const found = words.length && psuItems ? psuItems.filter((p) => words.every((w) => p.search.includes(w))) : [];
+    shown = words.length ? [...found.slice(0, PSU_LIMIT), ...(found.length ? [] : tiers)] : tiers;
+    active = -1;
+    list.replaceChildren(...shown.map((p, i) => {
+      const li = el("li", { id: `${list.id}-${i}` }, el("span", {}, p.name), el("span", { className: "dim" }, p.about));
+      li.setAttribute("role", "option");
+      // mousedown comes before the input loses the focus and closes the list
+      li.addEventListener("mousedown", (e) => { e.preventDefault(); choose(p); });
+      return li;
+    }));
+    const more = found.length - PSU_LIMIT;
+    const say = !words.length ? "" : !psuItems ? L("Cargando la lista", "Loading the list")
+      : more > 0 ? L(`Hay ${nf0.format(more)} más: agregá palabras para achicar la lista.`, `There are ${nf0.format(more)} more: add words to narrow the list.`)
+      : found.length ? "" : L("No está en la lista. Probá con otra parte del nombre o elegí solo la certificación.", "It is not on the list. Try another part of the name, or choose only the certification.");
+    setText(count, say);
+    if (say) {
+      const li = el("li", { className: "say" }, say);
+      li.setAttribute("role", "presentation");
+      if (found.length) list.append(li);
+      else list.prepend(li);
+    }
+    open(true);
   }
-  openPsus(true);
-}
-function openPsus(open) {
-  psuList.hidden = !open;
-  psuInput.setAttribute("aria-expanded", open);
-  if (!open) { psuInput.removeAttribute("aria-activedescendant"); setText($("psu-count"), ""); }
-}
-function choosePsu(p) {
-  psuName = psuInput.value = p.id ? p.name.replace(ONLY_TIER, "") : "";
-  openPsus(false);
-  if (p.id !== meta.config.psu) savePsu(p.id);
-}
-psuInput.addEventListener("focus", () => {
-  psuInput.select();
-  loadPsus().then(() => { if (document.activeElement === psuInput && psuInput.value !== psuName) searchPsus(); })
-    .catch(() => setText($("psu-count"), L("No se pudo cargar la lista. Fijate si wattscope sigue abierto.", "The list could not be loaded. Check that wattscope is still open.")));
-  if (!psuInput.value && meta) searchPsus();
-});
-psuInput.addEventListener("input", (e) => { e.stopPropagation(); searchPsus(); });
-psuInput.addEventListener("blur", () => {
-  openPsus(false);
-  if (!psuInput.value && meta?.config.psu) choosePsu({ id: "", name: "" });
-  else psuInput.value = psuName; // what was typed but not chosen does not count
-});
-psuInput.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") return openPsus(false);
-  if (e.key === "Enter") {
-    e.preventDefault(); // choosing must not send the form
-    if (!psuList.hidden && psuShown[psuActive]) choosePsu(psuShown[psuActive]);
-    return;
+  function choose(p) {
+    chosen = input.value = p.id ? p.name.replace(ONLY_TIER, "") : "";
+    open(false);
+    if (p.id !== meta.config.psu) save(p.id);
   }
-  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-  if (!step) return;
-  e.preventDefault();
-  if (psuList.hidden) searchPsus();
-  const option = () => $(`psu-${psuActive}`);
-  option()?.removeAttribute("aria-selected");
-  psuActive = (psuActive + step + psuShown.length) % psuShown.length;
-  const li = option();
-  li.setAttribute("aria-selected", "true");
-  li.scrollIntoView({ block: "nearest" });
-  psuInput.setAttribute("aria-activedescendant", li.id);
-});
+  /** A model brings its power; a certification alone needs to be told. */
+  function save(id) {
+    tier = meta.tiers.some(([one]) => one === id) ? id : "";
+    powerField.hidden = !tier;
+    if (tier && !power.value) { sayOption(set, "wait", L("Escribí su potencia y se guarda.", "Type its power and it is saved.")); power.focus(); }
+    else saveSet(set, { psu: id, psu_w: tier ? power.value : "" });
+  }
+  power.addEventListener("change", () => { if (power.value && tier) save(tier); });
+  input.addEventListener("focus", () => {
+    input.select();
+    loadPsus().then(() => { if (document.activeElement === input && input.value !== chosen) search(); })
+      .catch(() => setText(count, L("No se pudo cargar la lista. Fijate si wattscope sigue abierto.", "The list could not be loaded. Check that wattscope is still open.")));
+    if (!input.value && meta) search();
+  });
+  input.addEventListener("input", (e) => { e.stopPropagation(); search(); });
+  input.addEventListener("blur", () => {
+    open(false);
+    if (!input.value && meta?.config.psu) choose({ id: "", name: "" });
+    else input.value = chosen; // what was typed but not chosen does not count
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") return open(false);
+    if (e.key === "Enter") {
+      e.preventDefault(); // choosing must not send the form
+      if (!list.hidden && shown[active]) choose(shown[active]);
+      return;
+    }
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    if (list.hidden) search();
+    const option = () => $(`${list.id}-${active}`);
+    option()?.removeAttribute("aria-selected");
+    active = (active + step + shown.length) % shown.length;
+    const li = option();
+    li.setAttribute("aria-selected", "true");
+    li.scrollIntoView({ block: "nearest" });
+    input.setAttribute("aria-activedescendant", li.id);
+  });
+  /** What the settings say, unless somebody is writing there. */
+  return () => {
+    if (set.contains(document.activeElement)) return;
+    chosen = input.value = meta.psu?.name ?? "";
+    power.value = meta.config.psu_w;
+    tier = meta.tiers.some(([id]) => id === meta.config.psu) ? meta.config.psu : "";
+    powerField.hidden = !tier; // a listed model has its own power
+  };
+}
+const psuPickers = [$("setup"), $("yours-setup")].map(psuPicker);
 
 /* ---------- on your phone ---------- */
 /** The QR code of a short text, as rows of dark and light squares: versions 1 to 5, which are a single block, at the lowest correction level. */
@@ -324,12 +344,7 @@ function renderForm() {
   $("cooling-field").hidden = $("plan-build").hidden = $("setup").hidden = !meta.desktop;
   setText($("form-auto"), L(`Lo que parece: ${FORMS[meta.seems]}`, `What it looks like: ${FORMS[meta.seems]}`));
   $("cpu-w").placeholder = meta.tdp ? meta.tdp[0] === meta.tdp[1] ? nf0.format(meta.tdp[0]) : L(`de ${meta.tdp.join(" a ")}`, `${meta.tdp.join(" to ")}`) : "";
-  if (!$("setup").contains(document.activeElement)) {
-    psuName = psuInput.value = meta.psu?.name ?? "";
-    $("psu-w").value = meta.config.psu_w;
-    psuTier = meta.tiers.some(([id]) => id === meta.config.psu) ? meta.config.psu : "";
-    $("psu-w-field").hidden = !psuTier; // a listed model has its own power
-  }
+  for (const fill of psuPickers) fill();
   if (!$("plug-field").contains(document.activeElement)) {
     $("plug").value = meta.config.plug;
     $("plug-ip").value = meta.config.plug_ip;
@@ -372,14 +387,6 @@ async function saveSet(set, values) {
   const error = await saveConfig(values).then(() => "", reasonOf);
   sayOption(set, error ? "error" : "ok", error || L("Guardado", "Saved"));
 }
-/** A model brings its power; a certification alone needs to be told. */
-function savePsu(id) {
-  psuTier = meta.tiers.some(([tier]) => tier === id) ? id : "";
-  $("psu-w-field").hidden = !psuTier;
-  if (psuTier && !$("psu-w").value) { sayOption($("setup"), "wait", L("Escribí su potencia y se guarda.", "Type its power and it is saved.")); $("psu-w").focus(); }
-  else saveSet($("setup"), { psu: id, psu_w: psuTier ? $("psu-w").value : "" });
-}
-$("psu-w").addEventListener("change", () => { if ($("psu-w").value && psuTier) savePsu(psuTier); });
 function savePlug() {
   const kind = $("plug").value, ip = $("plug-ip").value.trim();
   $("plug-ip").disabled = !kind;

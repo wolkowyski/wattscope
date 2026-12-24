@@ -204,6 +204,11 @@ const Pc3d = (() => {
    * `upright`: it shows its fans behind the glass.
    * `open` leaves room for the fans that could still be added.
    * Returns the pieces, the free places, how many fans fit in each wall and whether the video card could be upright.
+   *
+   * A piece belongs to the part of its `key`, or of its `part` if it is only its light. When the part
+   * is seen alone and opened, the ones with `opens` go that far, the ones with `lid` go away and the
+   * `inner` ones, which are not drawn otherwise, show up; `make` builds one of those the first time. `tags`: what has a name there, `[name, x, y, z]`.
+   * `far`: it belongs to the part but it is somewhere else, like a radiator. `face`: where its best side looks.
    */
   function layout(pc) {
     const made = { laptop, mini: smallPc, aio: allInOne }[pc.form]?.(pc) ?? tower(pc);
@@ -269,19 +274,33 @@ const Pc3d = (() => {
     if (dual) glass.box(W, 2, 2, 3, H - 4, D - 2, 1);
     put(null, glass, undefined, { glass: true });
     const strips = pc.strips && put(null, stripsOf(body.size, dual || mini ? 10 : 111), undefined, { shell: true });
-    put("board", boardOf(bw, bh, top, small), undefined, { pin: [14 + bw * 0.74, top - bh * (small ? 0.04 : 0.9), 12] });
+    put("board", boardOf(bw, bh, top, small), undefined, { face: [0, 0, 1], pin: [14 + bw * 0.74, top - bh * (small ? 0.04 : 0.9), 12], tags: [["coils", 14 + 60, top - 72, 17], ["socket", 14 + 105, top - 88, 14], ["slots", 14 + (small ? 146 : 176), top - 40, 21], ["power", 14 + bw - 8, top - 124, 24], ["ports", 14 - 4, top - 70, 28], ["pcie", 14 + 90, top - 167, 20], ...(small ? [] : [["chipset", 14 + 202, top - 212, 17], ["cell", 14 + 146, top - 200, 13]])] });
 
     // The processor itself: only seen when its cooler comes off.
     const lifted = [0, 14, 95];
-    put("cpu", new Solid().look("#b9bdbe", 0.9).box(cx - 22, cy - 22, 13, 44, 44, 4, 1.6), lifted, { die: true });
-    tiles(pc.cores, 38, 38).forEach(([x, y, w, h], i) => put("cpu", new Solid().look("#8c9092", 0.6).box(cx - 19 + x, cy + 19 - y - h, 17, w, h, 0.8, 0.2), lifted, { core: i }));
+    put("cpu", new Solid().look("#b9bdbe", 0.9).box(cx - 22, cy - 22, 13, 44, 44, 4, 1.6), lifted, { die: true, opens: [-60, 0, 6], tags: [["lid", cx - 12, cy + 15, 17.4]] });
+    tiles(pc.cores, 38, 38).forEach(([x, y, w, h], i) => put("cpu", new Solid().look("#8c9092", 0.6).box(cx - 19 + x, cy + 19 - y - h, 17, w, h, 0.8, 0.2), lifted, { core: i, lid: true }));
+    // Under its lid: a little board, the silicon and, on it, its cores.
+    const chip = new Solid().look("#1b3a30", 0.45).box(cx - 22, cy - 22, 11.4, 44, 44, 1.5, 0.3).look("#8f9497", 0.7);
+    for (let k = 0; k < 9; k++) for (const side of [-1, 1]) chip.box(cx - 17 + k * 4, cy + side * 16.4 - 1, 12.9, 2, 2, 0.8, 0.1);
+    chip.look("#39404a", 0.95).box(cx - 14, cy - 11.5, 12.9, 28, 23, 1, 0.15);
+    put("cpu", chip, lifted, { inner: true, bounds: [], tags: [["board", cx + 19, cy - 19, 13], ["silicon", cx + 13, cy - 11, 14]] });
+    tiles(pc.cores, 25, 20).forEach(([x, y, w, h], i) => put("cpu", new Solid().look("#6d757c", 0.7).box(cx - 12.5 + x + 0.4, cy + 10 - y - h, 13.9, w, h, 0.4, 0.1), lifted, { inner: true, bounds: [], tile: i, ...(i ? {} : { tags: [["core", cx - 12.5 + x + w / 2, cy + 10 - y - h / 2, 14.4]] }) }));
 
     pc.ram.slice(0, small ? 2 : 4).forEach((slot, i) => {
-      const n = small ? i : slot, s = new Solid(14 + (small ? 140 : 158) + n * 9.4 - 0.6, top - 152, 14).look("#33393c", 0.72).box(0.6, 0, 0, 6, 133, 33, 1);
-      s.look("#4a5154", 0.8); for (const x of [-0.4, 5.8]) { s.box(x, 0, 5, 1.6, 133, 30.5, 0.5); for (let k = 0; k < 5; k++) s.box(x - 0.2, 9 + k * 24, 8, 2, 19, 21, 0.7); }
-      s.look("#b8964a", 0.8).plug(1.5, 4, -3, 4, 125, 4, 0.2);
-      s.look(INK, 0.17, i * 0.08).bar(1.4, 1.5, 32, 4.4, 130, 6.2, 1, 0.5);
-      put("ram", s, [10 + n * 14, 60, 80], { i });
+      const n = small ? i : slot, o = [14 + (small ? 140 : 158) + n * 9.4 - 0.6, top - 152, 14], away = [10 + n * 14, 60, 80], own = () => new Solid(...o), add = (solid, more) => put("ram", solid, away, { i, ...more });
+      add(own().look("#33393c", 0.72).box(0.6, 0, 0, 6, 133, 33, 1), { lid: true });
+      for (const [x, side] of [[-0.4, -1], [5.8, 1]]) { const plate = own().look("#4a5154", 0.8).box(x, 0, 5, 1.6, 133, 30.5, 0.5); for (let k = 0; k < 5; k++) plate.box(x - 0.2, 9 + k * 24, 8, 2, 19, 21, 0.7); add(plate, { face: [1, 0, 0], opens: side > 0 ? [26, 0, 80] : [-20, 0, -44], ...(side > 0 ? { tags: [["plate", o[0] + 7.4, o[1] + 112, o[2] + 26]] } : {}) }); }
+      add(own().look("#b8964a", 0.8).plug(1.5, 4, -3, 4, 125, 4, 0.2), { bounds: [], tags: [["pins", o[0] + 3.5, o[1] + 20, o[2] - 3]] });
+      add(own().look(INK, 0.17, i * 0.08).bar(1.4, 1.5, 32, 4.4, 130, 6.2, 1, 0.5), { opens: [0, 0, 12] });
+      // Between its plates: the board, its chips on both sides and, in a DDR5 one, the regulator that also measures.
+      const make = () => {
+        const inside = own().look("#17302a", 0.45).box(2.9, 0, 0, 1.3, 133, 31, 0.2).look("#0b0d0f", 0.5);
+        for (let k = 0; k < 8; k++) for (const x of [1.8, 4.2]) inside.box(x, 6 + k * 14.4 + (k > 3 ? 8 : 0), 9, 1.1, 10.6, 14, 0.3);
+        if (pc.ddr5) inside.look("#4e5558", 0.8).box(4.2, 62.5, 10, 1.3, 7, 7, 0.3).look("#8f9497", 0.7).box(4.2, 61, 20, 1.4, 4, 4, 0.3).box(4.2, 67, 20, 1.4, 4, 4, 0.3);
+        return inside;
+      };
+      add(null, { make, inner: true, bounds: [], tags: [["dram", o[0] + 5.4, o[1] + 98, o[2] + 16], ...(pc.ddr5 ? [["pmic", o[0] + 5.6, o[1] + 66, o[2] + 13]] : [])] });
     });
 
     const cards = pc.gpus.slice(0, small ? 1 : 2);
@@ -312,8 +331,9 @@ const Pc3d = (() => {
       put("psu", leads, undefined, { fades: true });
     }
     const pulled = dual ? [-345, 44, 40] : mini ? [120, 40, 120] : [-50, -8, 210];
-    put("psu", supply, pulled, { pin: dual ? [p[0] + 130, p[1] + 128, -14] : mini ? [p[0] + 112, p[1] + 52, p[2] + 104.4] : [p[0] + 128, p[1] + 62, 174] });
-    if (pc.psu) put("psu", null, pulled, { label: { text: pc.psu, at: [p[0] + (mini ? 8 : 43), p[1] + (mini ? 6 : 12), p[2] + p[5] + (face ? 1 : 0.4)], w: mini ? 48 : 78, h: mini ? 15 : 24 } });
+    put("psu", supply, pulled, { lid: true, face: dual ? [0, 0, -1] : mini ? [0, 0, 1] : [0, 1, 0], pin: dual ? [p[0] + 130, p[1] + 128, -14] : mini ? [p[0] + 112, p[1] + 52, p[2] + 104.4] : [p[0] + 128, p[1] + 62, 174] });
+    supplyInside(put, p, pulled, dual ? [[1, 0, 0], [0, 0, -1], [0, 1, 0]] : mini ? [[1, 0, 0], [0, 0, 1], [0, -1, 0]] : [[1, 0, 0], [0, 1, 0], [0, 0, 1]]);
+    if (pc.psu) put("psu", null, pulled, { lid: true, label: { text: pc.psu, at: [p[0] + (mini ? 8 : 43), p[1] + (mini ? 6 : 12), p[2] + p[5] + (face ? 1 : 0.4)], w: mini ? 48 : 78, h: mini ? 15 : 24 } });
 
     drives(put, pc, body);
 
@@ -348,10 +368,10 @@ const Pc3d = (() => {
           way[axis] = out ? -into : into;
           vents.push({ at: at(walls[place], k, FAN / 2), way, kind: out ? "out" : "in", deep: place === cooled ? inside + RADIATOR + 2 * FAN : FAN, i });
         }
-        const { from, to, ...where } = spot(place, k), more = { ...where, i, place, unknown: g.unknown, colour: g.colour, bounds: [[...from, ...to]], hue: (pieces.length * 0.045) % 1 };
-        put("fans", null, where.away, { ...more, mesh: "frame", lit: g.lit });
-        put("fans", null, where.away, { ...more, mesh: "blades", bounds: [], spins: true });
-        if (g.lit) put(null, null, where.away, { ...more, mesh: "halo", bounds: [] });
+        const { from, to, ...where } = spot(place, k), more = { ...where, i, place, spot: pieces.length, unknown: g.unknown, colour: g.colour, bounds: [[...from, ...to]], hue: (pieces.length * 0.045) % 1 };
+        put("fans", null, where.away, { ...more, mesh: "frame", lit: g.lit, face: [...where.base.slice(8, 11)] });
+        motorOf(put, where, more);
+        if (g.lit) put(null, null, where.away, { ...more, part: "fans", mesh: "halo", bounds: [] });
       }
     });
     for (const place in room) for (let k = taken[place] ?? 0; k < room[place]; k++) { const { from, to, ...where } = spot(place, k); free.push({ ...where, place, bounds: [[...from, ...to]] }); }
@@ -364,8 +384,8 @@ const Pc3d = (() => {
       t.look("#1f2326", 0.5).box(cx - 28, cy - 62, 150, 56, 124, 5, 2.5).look("#2c3134", 0.7).prism([[cx - 22, cy - 56], [cx + 22, cy - 56], [cx + 22, cy + 40], [cx + 8, cy + 56], [cx - 22, cy + 56]], 2, 155, 1.6, 0.8);
       t.look("#0b0d0f", 0.95).box(cx - 18, cy - 14, 156.6, 36, 22, 0.8, 0.3).look(INK, 0.3, 0.1).box(cx - 18, cy - 20, 156.6, 36, 1.8, 0.8, 0.2);
       const pulled = [-20, 40, 215];
-      put("cpu", t, pulled, { pin: [cx - 6, cy + 34, 157] });
-      put("cpu", null, pulled, { live: true, label: { text: " ", at: [cx - 16, cy - 10, 157.6], w: 32, h: 14, middle: true } });
+      put("cpu", t, pulled, { opens: [0, 40, 130], lid: true, face: [0, 0, 1], pin: [cx - 6, cy + 34, 157] });
+      put("cpu", null, pulled, { opens: [0, 40, 130], lid: true, live: true, label: { text: " ", at: [cx - 16, cy - 10, 157.6], w: 32, h: 14, middle: true } });
     }
 
     const lamps = pieces.filter((p) => p.mesh === "halo").map((p) => ({ at: through(p.base, [0, 0, 24]), hue: p.hue, away: p.away, colour: p.colour, of: p }));
@@ -566,12 +586,15 @@ const Pc3d = (() => {
 
   /** A video card, whose name is the real one. `T`: its thickness. `long`: how long it is. `n`: its fans. `hole`: where its cable goes through the tray. `up`: `{ y, z }`, where it stands when it shows them behind the glass. */
   function card(put, name, i, y, away, T, long, n, hole, glow, up) {
-    const g = new Solid(26, y, 12), key = `gpu${i}`, fans = times(n, (k) => long * (0.5 + (k - (n - 1) / 2) * (n === 2 ? 0.44 : 0.33)));
-    // Its fins and the board they cool, between the plate at the back and the cover of the fans.
+    const key = `gpu${i}`, fans = times(n, (k) => long * (0.5 + (k - (n - 1) / 2) * (n === 2 ? 0.44 : 0.33))), own = () => new Solid(26, y, 12);
+    // In the pieces that come apart when it is opened. Its fins and the board they cool, between the plate at the back and the cover of the fans.
+    const board = own(), fins = own(), plate = own(), cover = own();
+    let g = fins;
     g.look("#0b0d0f", 0.3).box(4, 14 - T, 10, long - 8, T - 20, 108, 0);
     g.look("#727a7d", 0.8); for (let k = 0; k * 3.4 < long - 14; k++) g.box(7 + k * 3.4, 12 - T, 8, 1.1, T - 20, 112 + k % 2 * 3, 0);
     g.look("#b98a62", 0.95); for (const z of [26, 44, 84, 102]) g.round([long - 7, 10 - T / 2 + (z % 4 ? 5 : -5), z], 0, 3, 6, 0, 16);
-    g.look("#11181a", 0.5).box(2, -7.6, 6, long - 4, 1.8, 118, 0.3);
+    board.look("#11181a", 0.5).box(2, -7.6, 6, long - 4, 1.8, 118, 0.3);
+    g = plate;
     // The plate at the back, open at its end so that the air goes through.
     const flow = n > 1 ? 62 : 0;
     g.look("#383d40", 0.75).box(-2, -4, 4, long + 2 - flow, 3, 124, 1);
@@ -579,6 +602,7 @@ const Pc3d = (() => {
     g.look("#202427", 0.6).prism([[20, 18], [112, long * 0.18], [112, long * 0.24], [20, 34]], 1, -1.4, 0.8, 0.3);
     g.look("#a4a8aa", 0.85); for (const x of [12, long - flow - 10]) for (const z of [14, 118]) g.round([x, -1.2, z], 1, 2.6, 0.7, 0, 14);
     // The cover around the fans, with a lighter blade between each two.
+    g = cover;
     const span = n > 1 ? fans[1] - fans[0] : 124, start = fans[0] - span / 2, end = fans.at(-1) + span / 2;
     g.look("#22262a", 0.4); for (const x of fans) g.opening([x, -T, 65], 1, 45.6, [61, span / 2], 8, -1);
     for (const [x, X] of [[0, start], [end, long]]) if (X - x > 0.5) g.box(x, -T, 4, X - x, 7, 122, 0.4);
@@ -591,21 +615,39 @@ const Pc3d = (() => {
     g.look("#4a5154", 0.78).prism([[cut + slant * 0.25 + 20, low], [long - 2, low], [long - 2, high], [cut + slant + 20, high]], 2, 124.5, 3.6, 1.2);
     if (glow !== "off") g.look(INK, 0.3, 0.3).bar(12, -8.2, 125.6, long - 24, 3.4, 2.8, 0, 0.36);
     if (glow === "fans") for (const [k, x] of fans.entries()) g.look(INK, 0.3, 0.3 + k * 0.12).round([x, -T - 0.6, 65], 1, 48.6, 1, 46.4, 64, 0.35);
+    g = board;
     g.look("#b8964a", 0.8).plug(24, -3.5, -4, 90, 1.6, 6, 0.2);
     // The plate that shows at the back of the PC, with its connectors.
     g.look("#a4a8aa", 0.85).box(-15, -T - 2, -8, 2, T + 3, 134, 0.5);
     g.look("#0c0e10", 0.4); for (let k = 0; k < 4; k++) g.box(-16, -22, 14 + k * 26, 1, 9, 18, 0.3);
     const plug = n === 1 ? long - 40 : long * 0.62;
     g.look("#0d0f11", 0.4).box(plug, -4, 112, 34, 8, 14, 1);
-    if (up) g.stand([y, 12], [up.y, up.z]);
+    // Under the board, what the fins cool: the chip, its memory around it and the coils that feed them.
+    const middle = long * 0.44, stood = (solid) => up ? solid.stand([y, 12], [up.y, up.z]) : solid, make = () => {
+      const chips = own(), under = (color, gloss, x, z, w, d, h, r = 0.3) => chips.look(color, gloss).box(x, -7.6 - h, z, w, h, d, r);
+      under("#1b3a30", 0.45, middle - 24, 41, 48, 48, 1.6);
+      under("#39404a", 0.95, middle - 14, 51, 28, 28, 2.5, 0.15);
+      for (const z of [38, 57.5, 77]) for (const x of [middle - 42, middle + 28]) under("#0b0d0f", 0.5, x, z, 13, 15, 1.3);
+      for (const x of [middle - 20, middle + 7]) for (const z of [22, 94]) under("#0b0d0f", 0.5, x, z, 14, 13, 1.3);
+      for (let k = 0; k < 7; k++) for (const x of [middle - 58, middle + 47]) { under("#4a5154", 0.6, x, 14 + k * 14, 9, 9, 5, 0.8); under("#14181a", 0.4, x + (x < middle ? -8 : 11), 15.5 + k * 14, 6, 6, 1.2); }
+      for (let k = 0; k < 9; k++) chips.look("#8f9497", 0.8).round([middle + 72, -12.4, 18 + k * 11], 1, 3.4, 4.8, 0, 14);
+      return stood(chips);
+    };
+    [board, fins, plate, cover].forEach(stood);
+    /** What looks down looks to the front if it stands: the same for a way and for a place. */
+    const way = ([a, b, c]) => up ? [a, c, -b] : [a, b, c], spot = (name, a, b, c) => up ? [name, 26 + a, up.y + c, up.z - b] : [name, 26 + a, y + b, 12 + c], slides = way([0, -14, 156]);
     if (up) put(key, new Solid().look("#4a5053", 0.7).box(13, up.y, up.z + 4, long * 0.7, 3.4, T - 8, 1), away, { i }); // the support it rests on
-    put(key, g, away, { i, pin: up ? [26 + long * 0.93, up.y + 116, up.z + T + 0.6] : [26 + long * 0.93, y - T * 0.46, 140.6] });
-    put(key, null, away, { i, label: up ? { text: name, at: [26 + 12, up.y + 7.5, up.z + T + 0.8], w: 84, h: 9 } : { text: name, at: [26 + 16, y + 8 - T * 0.85, 140.8], w: long * 0.5 - 14, h: Math.min(T * 0.46, 26) } });
+    put(key, cover, away, { i, opens: slides, face: way([0, -1, 0]), pin: up ? [26 + long * 0.93, up.y + 116, up.z + T + 0.6] : [26 + long * 0.93, y - T * 0.46, 140.6], tags: [spot("fans", fans.at(-1), -T, 65)] });
+    put(key, fins, away, { i, opens: slides, tags: [spot("fins", long * 0.06, -T * 0.6, 100)] });
+    put(key, plate, away, { i, opens: way([0, 34, 0]) });
+    put(key, board, away, { i, tags: [spot("link", 60, -4, -3)] });
+    put(key, null, away, { i, make, inner: true, bounds: [], tags: [spot("chip", middle, -10.2, 65), spot("vram", middle - 36, -9, 45), spot("coils", middle + 51, -12.6, 32)] });
+    put(key, null, away, { i, opens: slides, label: up ? { text: name, at: [26 + 12, up.y + 7.5, up.z + T + 0.8], w: 84, h: 9 } : { text: name, at: [26 + 16, y + 8 - T * 0.85, 140.8], w: long * 0.5 - 14, h: Math.min(T * 0.46, 26) } });
     fans.forEach((x, k) => {
       // Smaller than the ones of the case, and looking down, or at the glass.
       const base = up ? basis([0.79, 0, 0], [0, 0.79, 0], [0, 0, 0.45], [26 + x, up.y + 65, up.z + T - 5]) : basis([0.79, 0, 0], [0, 0, 0.79], [0, -0.45, 0], [26 + x, y + 5 - T, 77]);
-      put(key, null, away, { i, mesh: "rotor", spins: true, bounds: [], base });
-      if (glow === "fans") put(null, null, away, { mesh: "halo", bounds: [], base, lit: true, hue: 0.3 + k * 0.12 });
+      put(key, null, away, { i, opens: slides, mesh: "rotor", spins: true, bounds: [], base });
+      if (glow === "fans") put(null, null, away, { part: key, opens: slides, mesh: "halo", bounds: [], base, lit: true, hue: 0.3 + k * 0.12 });
     });
     if (i) return; // between two cards there is no room for the cable
     const feed = new Solid(), x = 26 + plug + 3, short = n === 1; // a short one has its connector at the end, and its cable goes around the cooler
@@ -630,9 +672,10 @@ const Pc3d = (() => {
         s.o = [14 + x, top - down - 22, 11];
         s.look("#12201d", 0.5).box(0, 0, 0, 80, 22, 1.2, 0.2).look("#0b0d0f", 0.5);
         for (const [at, w] of [[8, 13], [25, 19], [50, 19]]) s.box(at, 3, 1.2, w, 16, 1.6, 0.4);
-        s.look("#b8964a", 0.8).box(-3, 1.5, 0, 3, 19, 1.2, 0.1).look("#2c3235", 0.6).box(24, 3.4, 2.8, 47, 15.2, 0.4, 0.1).look("#c9cccb", 0.3).box(27, 13.6, 3.2, 24, 2, 0.2, 0).box(27, 10.4, 3.2, 38, 0.9, 0.2, 0).box(27, 7.6, 3.2, 31, 0.9, 0.2, 0);
-        s.look("#a4a8aa", 0.85).round([77, 11, 1.2], 2, 2.6, 1.2, 0, 16);
-        put("disks", s, [0, -8 - i * 6, 62], { i, pin: [14 + x + 72, top - down - 8, 14] });
+        s.look("#b8964a", 0.8).box(-3, 1.5, 0, 3, 19, 1.2, 0.1).look("#a4a8aa", 0.85).round([77, 11, 1.2], 2, 2.6, 1.2, 0, 16);
+        const paper = new Solid(...s.o).look("#2c3235", 0.6).box(24, 3.4, 2.8, 47, 15.2, 0.4, 0.1).look("#c9cccb", 0.3).box(27, 13.6, 3.2, 24, 2, 0.2, 0).box(27, 10.4, 3.2, 38, 0.9, 0.2, 0).box(27, 7.6, 3.2, 31, 0.9, 0.2, 0), away = [0, -8 - i * 6, 62], name = (what, a, b) => [what, s.o[0] + a, s.o[1] + b, s.o[2] + 3];
+        put("disks", s, away, { i, face: [0, 0, 1], pin: [14 + x + 72, top - down - 8, 14], tags: [name("brain", 14, 11), name("flash", 34, 6), name("flash", 60, 6), name("contacts", -1.5, 11)] });
+        put("disks", paper, away, { i, opens: [0, 27, 4] });
       } else if (kind === "USB") {
         if (sticks === portsOf(pc)) return;
         s.o = [W - 54 - sticks++ * PORT, H + 1.6, 34];
@@ -645,7 +688,8 @@ const Pc3d = (() => {
           if (disk || shelf++) return;
           s.o = [276, 24, 4];
           s.look("#2f3639", 0.65).box(0, 0, 0, 70, 100, 7, 1.5).look("#c9cccb", 0.25).box(12, 20, 7, 46, 60, 0.4, 0.1);
-          return put("disks", s, [40, -20, 150], { i, pin: [330, 106, 11.6] });
+          driveInside(put, i, false, [40, -20, 150], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], s.o);
+          return put("disks", s, [40, -20, 150], { i, lid: true, face: [0, 0, 1], pin: [330, 106, 11.6] });
         }
         if (shelf + h > (dual ? H - 240 : 86)) return;
         s.o = dual ? [70, 204 + shelf, -8 - d] : [196, 9 + shelf, across ? 24 : 40]; // over the supply, or beside it
@@ -655,10 +699,65 @@ const Pc3d = (() => {
         if (flat) s.box(w * 0.16, h * 0.18, -0.4, w * 0.6, h * 0.6, 0.4, 0.1); else s.box(w * 0.16, h, d * 0.18, w * 0.6, 0.4, d * 0.6, 0.1);
         if (disk) s.look("#b3b7b9", 0.85).round(flat ? [w * 0.4, h * 0.5, -0.7] : [w * 0.4, h, d * 0.5], flat ? 2 : 1, 38, 0.7, 34);
         if (disk && !flat) s.look("#17302a", 0.4).box(4, -0.6, 6, w - 30, 0.6, d - 12, 0.1);
-        put("disks", s, dual ? [-345, 130, -40] : [70, -90, 190], { i, pin: add(s.o, [w * 0.6, h * 0.5, d]) });
+        const away = dual ? [-345, 130, -40] : [70, -90, 190];
+        // Its lid looks up, or to whoever sees the back of the case.
+        driveInside(put, i, disk, away, across ? [[0, 0, 1], [0, 1, 0], [1, 0, 0]] : flat ? [[1, 0, 0], [0, 0, -1], [0, 1, 0]] : [[1, 0, 0], [0, 1, 0], [0, 0, 1]], flat ? add(s.o, [0, 0, d]) : s.o);
+        put("disks", s, away, { i, lid: true, face: flat ? [0, 0, -1] : [0, 1, 0], pin: add(s.o, [w * 0.6, h * 0.5, d]) });
       }
     });
   }
+
+  /* What each part has inside. They are typical ones, and the page says so: they show how it works. */
+  /** The blades of a fan, which come out of it, and the motor that stays: four coils around its axle. */
+  function motorOf(put, { base, away }, more) {
+    const aside = add([...base.slice(8, 11)].map((v) => v * 34), [...base.slice(0, 3)], 104), at = (x, y, z) => through(base, [x, y, z]);
+    put("fans", null, away, { ...more, mesh: "blades", bounds: [], room: more.bounds, spins: true, opens: aside, tags: [["blades", ...at(38, 18, 0)]] });
+    put("fans", null, away, { ...more, mesh: "stator", bounds: [], inner: true, tags: [["coils", ...at(9, 9, 4)], ["bearing", ...at(0, 0, 9)]] });
+  }
+  /** A hard disk or a solid state one with its lid off. `axes`: where its length, its lid and its depth look. */
+  function driveInside(put, i, disk, away, axes, corner) {
+    const base = basis(...axes, corner), up = (mm) => axes[1].map((v) => v * mm), at = (name, x, y, z) => [name, ...through(base, [x, y, z])], more = { i, inner: true, bounds: [], room: [boxThrough(base, disk ? [0, 0, 0, 147, 26, 101] : [0, 0, 0, 100, 7, 70])], base };
+    const spinning = () => {
+      const s = new Solid();
+      s.look("#8f9497", 0.6).box(0, 0, 0, 147, 6, 101, 2).box(0, 6, 0, 4, 17, 101, 1).box(143, 6, 0, 4, 17, 101, 1).box(4, 6, 0, 139, 17, 3, 1).box(4, 6, 98, 139, 17, 3, 1);
+      for (const y of [9, 14]) s.look("#cdd2d4", 0.98).round([52, y, 50.5], 1, 47, 1.3, 13, 72);
+      s.look("#6a7275", 0.85).round([52, 6, 50.5], 1, 13, 13, 0, 40).look("#a4a8aa", 0.8).prism([[82, 118], [88, 124], [58, 66], [54, 63]], 1, 16.4, 1.4, 0.3).round([119, 6, 82], 1, 9, 13, 0, 28);
+      s.look("#3c4245", 0.5).prism([[66, 122], [96, 122], [96, 141], [70, 141]], 1, 6, 12, 1).look("#b98a62", 0.9).box(58, 15.6, 53, 7, 1.6, 4, 0.2);
+      return s;
+    }, flash = () => {
+      const s = new Solid();
+      s.look("#2f3639", 0.6).box(0, 0, 0, 100, 1.2, 70, 0.6).box(0, 1.2, 0, 1.4, 4.6, 70, 0.3).box(98.6, 1.2, 0, 1.4, 4.6, 70, 0.3).box(1.4, 1.2, 0, 97.2, 4.6, 1.4, 0.3).box(1.4, 1.2, 68.6, 97.2, 4.6, 1.4, 0.3);
+      s.look("#17302a", 0.4).box(4, 1.8, 6, 62, 1.2, 58, 0.2).look("#0b0d0f", 0.5);
+      for (const x of [10, 28]) for (const z of [12, 38]) s.box(x, 3, z, 14, 1.4, 19, 0.3);
+      s.box(46, 3, 24, 13, 1.4, 13, 0.3).look("#b8964a", 0.8).box(1.6, 2, 14, 3, 1, 42, 0.1);
+      return s;
+    };
+    put("disks", null, away, { ...more, make: disk ? spinning : flash, tags: disk ? [at("platter", 30, 15.4, 30), at("head", 61, 17.2, 55), at("pivot", 119, 19, 82)] : [at("flash", 17, 4.6, 20), at("brain", 52, 4.6, 30), at("contacts", 3, 3.2, 34)] });
+    put("disks", null, away, { ...more, make: () => disk ? new Solid().look("#8f9497", 0.7).box(0, 24, 0, 147, 1.6, 101, 0.6).look("#c9cccb", 0.25).box(24, 25.6, 18, 88, 0.4, 61, 0.1) : new Solid().look("#3a4246", 0.65).box(0, 5.8, 0, 100, 1.2, 70, 0.6), opens: add(up(disk ? 26 : 16), axes[2], (axes[2][1] > 0 ? 1 : -1) * (disk ? 112 : 80)) });
+  }
+  /** A supply without its cover. `p`: its corner and its size; `axes`: where its width, its fan and its depth look. */
+  function supplyInside(put, p, away, axes) {
+    const W = 160, H = 84, D = 150, sizes = axes.map((axis) => axis.reduce((sum, v, k) => sum + Math.abs(v) * p[3 + k], 0) ), scale = [W, H, D].map((mm, k) => sizes[k] / mm);
+    const corner = [0, 1, 2].map((k) => p[k] + (axes.some((axis) => axis[k] < 0) ? p[3 + k] : 0)), scaled = axes.map((axis, k) => axis.map((v) => v * scale[k])), base = basis(...scaled, corner), at = (name, x, y, z) => [name, ...through(base, [x, y, z])], more = { inner: true, bounds: [], base };
+    const make = () => {
+      const s = new Solid().look("#2b3033", 0.6).box(0, 0, 0, W, 1.6, D, 0.6).box(0, 1.6, 0, 1.6, 24, D, 0.4).box(W - 1.6, 1.6, 0, 1.6, 52, D, 0.4).look("#1b3a30", 0.4).box(6, 5, 6, W - 14, 1.8, D - 12, 0.3);
+      // From the outlet to the PC: the filter, the big capacitor, the transformer between two heatsinks, and what smooths the 12 V.
+      s.look("#c7a13a", 0.5).box(12, 6.8, 14, 14, 20, 22, 1.4).look("#b98a62", 0.9).round([24, 7, 62], 1, 12, 9, 5.5, 32).round([24, 17, 62], 1, 12, 5, 5.5, 32);
+      s.look("#20242c", 0.6).round([50, 7, 112], 1, 17, 46, 0, 40).look("#c9cccb", 0.6).round([50, 53, 112], 1, 15.6, 0.8, 0, 40);
+      for (const x of [46, 104]) { s.look("#9ea3a5", 0.8).box(x, 6.8, 16, 3, 50, 74, 0.4); for (let k = 0; k < 6; k++) s.box(x + 3, 14 + k * 7, 16, 8, 1.4, 74, 0.2); }
+      s.look("#0b0d0f", 0.5); for (let k = 0; k < 3; k++) s.box(43, 14, 24 + k * 22, 3, 18, 12, 0.6).box(101, 14, 24 + k * 22, 3, 18, 12, 0.6);
+      s.look("#d6b04a", 0.35).box(64, 7, 34, 30, 34, 36, 1.6).look("#2f3436", 0.4).box(60, 17, 46, 38, 14, 12, 1);
+      for (let k = 0; k < 4; k++) for (const x of [126, 141]) s.look("#1f2a44", 0.5).round([x, 7, 24 + k * 17], 1, 6.4, 22, 0, 24).look("#c9cccb", 0.6).round([x, 29, 24 + k * 17], 1, 5.6, 0.5, 0, 24);
+      s.look("#b98a62", 0.95).round([92, 7, 116], 1, 16, 14, 7, 40).look("#17302a", 0.4).box(150, 7, 14, 1.6, 44, 122, 0.3).look("#0c0e10", 0.4); for (let k = 0; k < 6; k++) s.box(151.6, 12 + (k % 2) * 18, 20 + (k >> 1) * 40, 7, 12, 30, 0.6);
+      return s;
+    };
+    put("psu", null, away, { ...more, make, room: [boxThrough(base, [0, 0, 0, W, H, D])], tags: [at("filter", 19, 27, 25), at("tank", 50, 54, 112), at("transformer", 79, 41, 52), at("sink", 110, 56, 70), at("smooth", 134, 30, 41)] });
+    const above = basis(scaled[0].map((v) => v * 1.12), scaled[2].map((v) => v * 1.12), scaled[1], through(base, [W / 2, H - 14, D / 2])), lifts = add(axes[1].map((v) => v * 24), axes[2], (axes[2][1] > 0 ? 1 : -1) * 132 * scale[2]);
+    put("psu", null, away, { ...more, room: [boxThrough(above, [-60, -60, -12, 60, 60, 12])], base: above, mesh: "frame", lit: false, hue: 0, opens: lifts, tags: [["fan", ...through(above, [40, 20, 8])]] });
+    put("psu", null, away, { ...more, base: above, mesh: "blades", opens: lifts });
+  }
+  /** A box after a turn, as the box that holds it. */
+  const boxThrough = (m, b) => { const corners = times(8, (i) => through(m, [b[i & 1 ? 3 : 0], b[i & 2 ? 4 : 1], b[i & 4 ? 5 : 2]])); return [0, 1, 2, 3, 4, 5].map((k) => Math[k < 3 ? "min" : "max"](...corners.map((c) => c[k % 3]))); };
 
   const PUMP_AWAY = [-10, 30, 200];
   /** The closed loop: a radiator on its wall, the pump on the processor and two hoses between them. In a `tight` case they go by the back, away from the supply. */
@@ -678,15 +777,15 @@ const Pc3d = (() => {
     pin[wall.axis] = wall.into > 0 ? o[wall.axis] + RADIATOR : o[wall.axis];
     pin[along] = o[along] + (place === "rear" ? long * 0.8 : tight ? -tank * 0.66 : long + tank * 0.66);
     if (place === "bottom") pin[over] = Math.min(pin[over] + 40, D - 60); // in front of the video card
-    put("cpu", r, wall.out);
+    put("cpu", r, wall.out, { far: true });
 
     const pump = new Solid().look("#282d30", 0.5).box(cx - 34, cy - 34, z, 68, 68, 9, 6).look("#8f9497", 0.85);
     for (const x of [-28, 28]) for (const y of [-28, 28]) pump.round([cx + x, cy + y, z + 9], 2, 4, 3, 0, 18);
     pump.look("#1f2326", 0.5).round([cx, cy, z + 9], 2, 31.5, 37, 0, 64).look("#33393c", 0.75).round([cx, cy, z + 14], 2, 33, 3, 0, 64).round([cx, cy, z + 40], 2, 33.6, 7, 30, 64);
     pump.look("#07090a", 0.97).round([cx, cy, z + 46], 2, 30, 2.4, 0, 64).look(INK, 0.26, 0).round([cx, cy, z + 46.6], 2, 32.4, 1.6, 29.6, 72, 0.6);
     pump.look(INK, 0.2, 0.1).box(cx - 11, cy - 13.4, z + 48.4, 22, 1.4, 0.4, 0);
-    put("cpu", pump, PUMP_AWAY, { pin: [cx - 16, cy + 18, z + 48.6] });
-    put("cpu", null, PUMP_AWAY, { live: true, label: { text: " ", at: [cx - 22, cy - 8, z + 49], w: 44, h: 19, middle: true } });
+    put("cpu", pump, PUMP_AWAY, { opens: [0, 40, 130], lid: true, face: [0, 0, 1], pin: [cx - 16, cy + 18, z + 48.6] });
+    put("cpu", null, PUMP_AWAY, { opens: [0, 40, 130], lid: true, live: true, label: { text: " ", at: [cx - 22, cy - 8, z + 49], w: 44, h: 19, middle: true } });
 
     const hoses = new Solid().look("#101214", 0.5), left = place === "rear" || tight;
     for (const k of [0, 1]) {
@@ -719,8 +818,8 @@ const Pc3d = (() => {
     put(null, pipes, rise(105));
     at.fans.forEach(([fx, fz], i) => {
       const s = new Solid().look("#1f2326", 0.5).round([fx, 5.6, fz], 1, 37, 10, 33.5, 48), g = pc.fans[i] ?? pc.fans[0], own = pc.fans[i] ? i : 0;
-      put("fans", s, rise(125), { i: own, unknown: !g, pin: [fx + (i ? 20 : -20), 15.6, fz - 22] });
-      put("fans", null, rise(125), { i: own, unknown: !g, mesh: "blades", spins: true, bounds: [], base: basis([0.6, 0, 0], [0, 0, -0.6], [0, 0.42, 0], [fx, 10, fz]) });
+      put("fans", s, rise(125), { i: own, spot: i, unknown: !g, pin: [fx + (i ? 20 : -20), 15.6, fz - 22] });
+      put("fans", null, rise(125), { i: own, spot: i, unknown: !g, mesh: "blades", spins: true, bounds: [], base: basis([0.6, 0, 0], [0, 0, -0.6], [0, 0.42, 0], [fx, 10, fz]) });
     });
     pc.ram.slice(0, 2).forEach((_, i) => {
       const s = new Solid(at.ram[i][0], 6, at.ram[i][1]).look("#17302a", 0.4).box(0, 0, 0, 68, 1.2, 30, 0.2).look("#0d0f11", 0.45);
@@ -840,6 +939,12 @@ const Pc3d = (() => {
     }
     return s;
   }
+  /** What makes a fan turn: four coils of copper on their irons, over a little board, and the axle. */
+  function fanStator() {
+    const s = new Solid().look("#17302a", 0.4).round([0, 0, -6], 2, 18, 1.4, 0, 40).look("#6a7275", 0.8).round([0, 0, -4.6], 2, 5, 12, 0, 28).look("#c9cccb", 0.95).round([0, 0, -4.6], 2, 1.8, 18, 0, 18);
+    for (const t of [0, 1, 2, 3]) { const [c, q] = [Math.cos(t * Math.PI / 2 + 0.78), Math.sin(t * Math.PI / 2 + 0.78)], at = (r) => [c * r, q * r, 0.4]; s.look("#8f9497", 0.7).hose(at(4), at(8), at(12), at(16.4), 2.2, 8, 4).look("#b98a62", 0.95); for (let k = 0; k < 5; k++) s.hose(at(7 + k * 1.6), at(7.4 + k * 1.6), at(7.8 + k * 1.6), at(8.3 + k * 1.6), 4.2, 12, 2); s.look("#5a6265", 0.7).box(c * 16 - 2.6, q * 16 - 2.6, -2.6, 5.2, 5.2, 6, 0.8); }
+    return s;
+  }
   /** A flat square whose colour carries its own coordinates, for what the shader draws on it. */
   function sheet(corners, uv) {
     const s = new Solid();
@@ -894,7 +999,7 @@ void main() { vec4 w = model * vec4(p, 1); at = w.xyz; own = p; normal = mat3(mo
 precision highp float; precision highp sampler2DShadow; precision highp sampler3D;
 in vec3 at, normal, own; in vec4 tone, shade; in float led; out vec4 color;
 const int GLASS = 1, HALO = 2, LABEL = 3, FLOOR = 4, GLOW = 5; const vec3 SUN = vec3(.3796, .6749, .6327);
-uniform vec3 eye, dye; uniform float time, alpha, hue0, dim, level, power; uniform int mode, lights, lampCount;
+uniform vec3 eye, dye; uniform float time, alpha, hue0, dim, level, power, there; uniform int mode, lights, lampCount;
 uniform vec4 heat, pick; uniform sampler2DShadow map; uniform sampler2D text; uniform vec4 lamps[8]; uniform vec3 dyes[8]; uniform vec2 ground;
 float shadow(vec3 n) { vec3 s = shade.xyz / shade.w * .5 + .5; s.z -= .0016 + .003 * (1. - max(dot(n, SUN), 0.)); float v = 0.; for (int i = 0; i < 9; i++) v += texture(map, s + vec3(vec2(i % 3 - 1, i / 3 - 1) / 1400., 0)); return v / 9.; }
 /* How much of a plate with holes is there: 0 in a hole. Far away, the same grey all over. */
@@ -904,7 +1009,9 @@ float plate() {
   vec2 a = mod(p, s) - s * .5, b = mod(p - s * .5, s) - s * .5; float w = length(fwidth(p)) * .6, r = -led * .39, d = min(length(a), length(b));
   return mix(smoothstep(r - w, r + w, d), .45, smoothstep(.25, .8, w / -led));
 }
-void label() { float t = texture(text, tone.xy).a * .92 * (1. - dim); color = vec4(vec3(.9) * t, t); }
+void label() { float t = texture(text, tone.xy).a * .92 * (1. - dim) * there; color = vec4(vec3(.9) * t, t); }
+/* What goes away does it grain by grain, so that nothing has to be drawn from the back to the front. */
+void crumble() { if (there < 1. && fract(sin(dot(floor(own / 2.6), vec3(12.9898, 78.233, 37.719))) * 43758.5453) >= there) discard; }
 `;
   // Each part in the colour of its figure, as on a plan.
   const FIGURES = `
@@ -931,9 +1038,10 @@ void main() {
   if (mode == FLOOR) {
     // The shadow of the PC, and its lights on the table.
     vec3 spill = vec3(0); for (int i = 0; i < lampCount; i++) spill += lampAt(i, vec3(0, 1, 0), 14000.);
-    float fade = smoothstep(1., .35, length((at.xz - ground) / vec2(620., 480.)));
+    float fade = smoothstep(1., .35, length((at.xz - ground) / vec2(620., 480.))) * there;
     color = vec4((1. - exp(-spill * .55 * (1. - dim))) * fade * fade, (1. - shadow(vec3(0, 1, 0))) * .5 * fade); return;
   }
+  if (mode != GLASS) crumble();
   vec3 v = normalize(eye - at), n = normalize(normal); if (dot(n, v) < 0.) n = -n;
   vec3 base = tone.rgb; float gloss = tone.a;
   vec3 l2 = normalize(vec3(-.7, .25, .5)), h = normalize(SUN + v);
@@ -981,17 +1089,18 @@ vec3 shine(vec3 n, vec3 v, vec3 l, float rough, vec3 f0) {
 }
 void main() {
   if (mode == LABEL) { label(); return; }
-  if (mode == HALO) { float r = length(tone.xy), g = (exp(-pow((r - .74) * 8., 2.)) + .3 * exp(-pow((r - .74) * 3.4, 2.))) * smoothstep(1., .86, r); color = vec4(lamp(hue0 + (tone.y / max(r, .01) * .5 + .5) * .35) * g * .42, 0); return; }
+  if (mode == HALO) { float r = length(tone.xy), g = (exp(-pow((r - .74) * 8., 2.)) + .3 * exp(-pow((r - .74) * 3.4, 2.))) * smoothstep(1., .86, r); color = vec4(lamp(hue0 + (tone.y / max(r, .01) * .5 + .5) * .35) * g * .42 * there, 0); return; }
   vec3 v = normalize(eye - at);
   if (mode == FLOOR) {
     vec3 spill = vec3(0); for (int i = 0; i < lampCount; i++) { vec3 d = lamps[i].xyz - at; float q = dot(d, d); spill += dyes[i] * d.y * inversesqrt(q) * 3600. / (q + 16000.); }
     // Alpha is how much of a dark room there is around: on paper only the shadow and the squares show.
-    float fade = smoothstep(1., .3, length((at.xz - ground) / vec2(660., 600.))), dark = 1. - open(vec3(0, 1, 0)) * mix(.45, 1., shadow(vec3(0, 1, 0)));
+    float fade = smoothstep(1., .3, length((at.xz - ground) / vec2(660., 600.))) * there, dark = 1. - open(vec3(0, 1, 0)) * mix(.45, 1., shadow(vec3(0, 1, 0)));
     // A square every ten centimetres, to see how big it is.
     vec2 g = at.xz / 100., w = fwidth(g), e = abs(fract(g - .5) - .5); vec2 mark = 1. - smoothstep(w * .6, w * 1.6, e);
     vec3 c = (vec3(.006, .0065, .007) + spill * .3) * (1. + max(mark.x, mark.y) * .9) * (1. - dim) * fade * fade * (1. - dark * .5) * alpha;
     color = vec4(raw ? c : develop(c), mix(dark * .55 + max(mark.x, mark.y) * .07, mix(.5, .8, dark), alpha) * fade); return; // in the dark it also covers some of the relief behind
   }
+  if (mode != GLASS) crumble();
   vec3 n = normalize(normal); if (dot(n, v) < 0.) n = -n;
   float facing = max(dot(n, v), .001), graze = pow(1. - facing, 5.);
   vec3 r = reflect(-v, n);
@@ -1072,7 +1181,7 @@ void main() {
   function start(canvas) {
     const gl = canvas.getContext("webgl2", { antialias: false, depth: false, alpha: true, powerPreference: "low-power", failIfMajorPerformanceCaveat: true }); // it smooths its edges by itself
     if (!gl) return null;
-    let figures, studio, flat, airy, soften, finish, air = null, meshes, shadows, live, stage = null, shines, scene = null, moved = true, shadowed = 1, view = STILL, eye = [0, 0, 0], aim = eye;
+    let figures, studio, flat, airy, soften, finish, air = null, meshes, shadows, live, stage = null, shines, scene = null, moved = true, shadowed = "", view = STILL, eye = [0, 0, 0], aim = eye;
 
     function program(vs, fs) {
       const p = gl.createProgram();
@@ -1099,7 +1208,7 @@ void main() {
       finish = program(CORNERS, FINISH);
       shines = !!(gl.getExtension("EXT_color_buffer_float") ?? gl.getExtension("EXT_color_buffer_half_float")); // to keep how bright a light is, beyond white
       air = stage = null;
-      meshes = { frame: upload(fanFrame()), ring: upload(fanRing()), blades: upload(fanBlades(7, 0.86)), rotor: upload(fanBlades(11, 0.5, true)), halo: upload(halo()), glow: upload(sheet([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], [[-1, -1], [1, -1], [1, 1], [-1, 1]])), floor: null };
+      meshes = { frame: upload(fanFrame()), ring: upload(fanRing()), blades: upload(fanBlades(7, 0.86)), rotor: upload(fanBlades(11, 0.5, true)), stator: upload(fanStator()), halo: upload(halo()), glow: upload(sheet([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], [[-1, -1], [1, -1], [1, 1], [-1, 1]])), floor: null };
       live = [];
       const map = gl.createTexture(), target = gl.createFramebuffer();
       gl.bindTexture(gl.TEXTURE_2D, map);
@@ -1231,6 +1340,7 @@ void main() {
       for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
       return texture;
     }
+    const own = (solid) => { const m = upload(solid); live.push(m); return m; };
     /** Takes what `layout` decided and leaves the drawing ready. */
     function build(next) {
       for (const m of live.splice(0)) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.buffer); if (m.texture) gl.deleteTexture(m.texture); }
@@ -1238,7 +1348,6 @@ void main() {
       if (scene?.cells) { scene.cells.textures.forEach((texture) => gl.deleteTexture(texture)); scene.cells = null; }
       scene = next;
       scene.beams = beamsOf(scene.lamps);
-      const own = (solid) => { const m = upload(solid); live.push(m); return m; };
       for (const p of scene.pieces) {
         p.heat ??= [0, 0, 0, 0, 0];
         if (p.solid) { p.drawn = own(p.solid); p.solid.v = null; } // the graphics card has them now
@@ -1246,16 +1355,18 @@ void main() {
           const { at: [x, y, z], w, h } = p.label;
           p.drawn = own(sheet([[x, y, z], [x + w, y, z], [x + w, y + h, z], [x, y + h, z]], [[0, 1], [1, 1], [1, 0], [0, 0]]));
           p.drawn.texture = written(p.label);
-        } else p.drawn = meshes[p.mesh];
+        } else p.drawn = p.make ? null : meshes[p.mesh]; // the first ones are built when somebody opens their part
       }
       const [[x, , z], [X, , Z]] = scene.box, y = scene.floor;
       meshes.floor = own(sheet([[x - 500, y, z - 400], [X + 500, y, z - 400], [X + 500, y, Z + 400], [x - 500, y, Z + 400]], [[0, 0], [0, 0], [0, 0], [0, 0]]));
       moved = true;
     }
+    /** How far a piece is from its place, with the PC taken apart and its own part opened so much. */
+    const movedBy = (p, apart, opened = 0) => p.away.map((v, i) => v * eased(apart) + (p.opens?.[i] ?? 0) * eased(opened));
     /** Where a piece is now: its own turn, and how far it went from its place. */
-    function place(p, apart, turned = true) {
+    function place(p, apart, turned = true, opened = 0) {
       let m = turned && p.turn ? mul(p.base, spun(p.turn)) : p.base;
-      if (apart) { m = m.slice(); for (const i of [0, 1, 2]) m[12 + i] += p.away[i] * eased(apart); }
+      if (apart || (opened && p.opens)) { const far = movedBy(p, apart, opened); m = m.slice(); for (const i of [0, 1, 2]) m[12 + i] += far[i]; }
       return m;
     }
     /** The nearest the camera can be with everything inside its part of the window, and how far it has to look aside for the PC to be in its middle: `[distance, x, y]`. */
@@ -1272,18 +1383,21 @@ void main() {
     }
     /** Where the light of each painted part is, from the highest figure: `{ at, reach, level, colour }`. */
     function glows(open) {
-      const own = scene.pieces.filter((p) => p.key && p.heat[3] > 0 && p.heat[4] > 0.05 && !p.fades && !p.die && p.core == null && extent(p).length);
+      const own = scene.pieces.filter((p) => p.key && !p.inner && p.heat[3] > 0 && p.heat[4] > 0.05 && !p.fades && !p.die && p.core == null && extent(p).length);
       return own.map((p) => { const [b] = extent(p), size = [0, 1, 2].map((k) => b[k + 3] - b[k]); return { at: size.map((v, k) => b[k] + v / 2 + p.away[k] * open), reach: Math.hypot(...size) / 2, level: p.heat[4] * Math.min(p.heat[3], 1), colour: p.heat.slice(0, 3) }; })
         .sort((a, b) => b.level * b.reach - a.level * a.reach).slice(0, 8);
     }
     /** What lets the rest show through. */
     const clear = (p) => p.glass || p.cover && eye[2] < 0;
     const extent = (p) => p.extent ??= (() => { const all = p.bounds ?? p.solid?.boxes ?? []; return all.length ? [[0, 1, 2, 3, 4, 5].map((i) => Math[i < 3 ? "min" : "max"](...all.map((b) => b[i])))] : []; })();
-    /** The box of a part, where its pieces are now: of the ones that matter most, if it has some. */
-    function boundsOf(key, open) {
-      const pieces = scene.pieces.filter((p) => p.key === key && !p.fades), main = pieces.filter((p) => p.pin);
-      const all = (main.length ? main : pieces).flatMap((p) => extent(p).map((b) => b.map((v, i) => v + p.away[i % 3] * open)));
-      return all.length ? [0, 1, 2, 3, 4, 5].map((i) => Math[i < 3 ? "min" : "max"](...all.map((b) => b[i]))) : null;
+    /** The box that some pieces take up, where they are now: of the ones that matter most, if there are some. An opened part shows also what it has inside. */
+    function boxOf(mine, apart = 0, opened = 0) {
+      const pieces = scene.pieces.filter((p) => !p.fades && !p.far && mine(p)), main = pieces.filter((p) => p.pin && !p.inner), boxes = (list, much) => {
+        const all = list.flatMap((p) => { const far = movedBy(p, apart, much); return (p.room ?? (p.inner && p.solid ? p.solid.boxes : extent(p))).map((b) => b.map((v, i) => v + far[i % 3])); });
+        return all.length ? [0, 1, 2, 3, 4, 5].map((i) => Math[i < 3 ? "min" : "max"](...all.map((b) => b[i]))) : null;
+      };
+      const shut = boxes(main.length ? main : pieces.filter((p) => !p.inner), 0), wide = opened ? boxes(pieces.filter((p) => !p.lid && (p.inner || p.opens || !main.length || p.pin)), 1) : null;
+      return shut && wide ? shut.map((v, i) => v + (wide[i] - v) * eased(opened)) : shut;
     }
     const seenFrom = (yaw, pitch) => { const [sy, cy, sp, cp] = [Math.sin(yaw), Math.cos(yaw), Math.sin(pitch), Math.cos(pitch)]; return { right: [cy, 0, -sy], up: [-sy * sp, cp, -cy * sp], out: [sy * cp, sp, cy * cp] }; };
 
@@ -1291,7 +1405,8 @@ void main() {
      * `look`: `{ yaw, pitch, zoom, apart, area: [left, top, right, bottom], lights, dye, time, hot, tint, open, air, focus }`, with the area in fractions of the canvas.
      * `lights`: 0 none, 1 the colour `dye`, 2 all of them, 3 each part shines with the colour of its figure, `heat`: `[r, g, b, how much, height]`.
      * `power`: how much a piece is on, from 0 to 1, without which all of them are.
-     * `air`: `{ alpha, gone, heats, tones }`. `focus`: `{ key, near }`, the part that the camera is going to and how much of the way it has gone.
+     * `air`: `{ alpha, gone, heats, tones }`. `focus`: `{ box, near, keep, lone, fill }`: what the camera is going to, as `boxOf` tells it, how much of the way it has gone, how much each piece keeps its light, how much the others have gone away, and the share of its room that it takes.
+     * `opened`: how much of the way the pieces of the part in sight have gone when it is opened.
      * `table`: how much of the lights shows around the PC, 0 where it is on something as light as paper.
      * Without `quality`, 1, it draws with all the detail of the screen. Without `glow` the lights are flat, which is less work.
      */
@@ -1300,23 +1415,30 @@ void main() {
       const { clientWidth, clientHeight } = canvas, dpr = Math.min(devicePixelRatio, 1.5) * quality, W = Math.round(clientWidth * dpr), H = Math.round(clientHeight * dpr);
       if (!W || !H) return;
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
-      const { apart } = look, [l, t, r, b] = look.area, aspect = W / H, open = eased(apart);
+      const { apart, opened = 0 } = look, [l, t, r, b] = look.area, aspect = W / H, open = eased(apart);
+      const { box: all = null, near: approach = 0, keep = () => 1, lone = 0, fill = 0.7 } = look.focus ?? {}, dimOf = (p) => approach * 0.72 * (1 - keep(p));
+      /** How much of a piece is there: the ones around a part that is alone go away, and what is inside only shows when it is opened. */
+      const thereOf = (p) => { const mine = 1 - lone * (1 - keep(p)); return p.inner ? (keep(p) && lone ? Math.min(opened * 5, 1) : 0) : p.lid && keep(p) && lone ? mine * Math.max(1 - opened * 1.6, 0) : mine; };
+      const here = scene.pieces.filter((p) => thereOf(p) > 0);
+      for (const p of here) if (!p.drawn) { p.drawn = own(p.make()); moved = true; }
       // The room comes from the first point of view, so that turning it does not change its size.
       const at = seenFrom(...scene.home), wide = aspect * (r - l), high = b - t;
       const key = [wide, high].join();
       if (scene.fitted !== key) { scene.fitted = key; scene.fits = [fit(at, wide, high, false), fit(at, wide, high, true)]; }
       let [near, aside, above] = [0, 1, 2].map((i) => scene.fits[0][i] + (scene.fits[1][i] - scene.fits[0][i]) * open), middle = scene.middle;
-      const { right, up, out } = seenFrom(look.yaw, look.pitch), { key: chosen, near: approach } = look.focus, all = approach > 0 ? boundsOf(chosen, open) : null;
-      if (all) { // half of its part of the window for the chosen one, in the middle
-        const size = [0, 1, 2].map((k) => all[k + 3] - all[k]), reach = Math.hypot(...size) / 2, k = eased(approach), close = Math.min(Math.max(reach * FOCUS / (0.7 * Math.min(wide, high)), 560), near);
+      const { right, up, out } = seenFrom(look.yaw, look.pitch);
+      let front = NEAR; // where the picture begins: up close, nearer
+      if (all && approach > 0) { // a good part of its room for the chosen one, in the middle
+        const size = [0, 1, 2].map((k) => all[k + 3] - all[k]), reach = Math.hypot(...size) / 2, k = eased(approach), close = Math.min(Math.max(reach * FOCUS / (fill * Math.min(wide, high)), 560 - 380 * lone), near);
         near *= (close / near) ** k;
+        front = Math.min(NEAR, Math.max(near / look.zoom - reach * 2, 30));
         [aside, above] = [aside * (1 - k), above * (1 - k)];
         middle = add(middle, sub([0, 1, 2].map((i) => (all[i] + all[i + 3]) / 2), middle), k);
       }
       const far = near * 1.03 / look.zoom;
       eye = add(middle, out, far);
       aim = middle;
-      const lens = new Float32Array([FOCUS / aspect, 0, 0, 0, 0, FOCUS, 0, 0, 1 - l - r + aside / aspect, t + b - 1 + above, (FAR + NEAR) / (NEAR - FAR), -1, 0, 0, 2 * FAR * NEAR / (NEAR - FAR), 0]);
+      const lens = new Float32Array([FOCUS / aspect, 0, 0, 0, 0, FOCUS, 0, 0, 1 - l - r + aside / aspect, t + b - 1 + above, (FAR + front) / (front - FAR), -1, 0, 0, 2 * FAR * front / (front - FAR), 0]);
       const towards = (x, y, z, from) => new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, from), -dot(y, from), -dot(z, from), 1]);
       view = mul(lens, towards(right, up, out, eye));
       const sz = unit([0.45, 0.8, 0.75]), sx = unit(cross([0, 1, 0], sz)), sy = cross(sz, sx), S = 620, deep = 2300;
@@ -1329,14 +1451,15 @@ void main() {
       gl.bindTexture(gl.TEXTURE_2D, shadows.map);
       const send = (use, mesh, m) => { gl.uniformMatrix4fv(use.at("model"), false, m); gl.bindVertexArray(mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, mesh.count); };
       const faded = (p) => p.fades && apart > 0.05, solid = (p) => !clear(p) && !p.sheer && !p.label && p.mesh !== "halo" && !faded(p);
-      if (moved || shadowed !== apart) { // the shadows only change when something moves
-        [moved, shadowed] = [false, apart];
+      const still = [apart, opened, lone, lone && all].join();
+      if (moved || shadowed !== still) { // the shadows only change when something moves
+        [moved, shadowed] = [false, still];
         flat.use();
         gl.bindFramebuffer(gl.FRAMEBUFFER, shadows.target);
         gl.viewport(0, 0, SHADOW, SHADOW);
         gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.uniformMatrix4fv(flat.at("view"), false, sun);
-        for (const p of scene.pieces) if (solid(p) || p.cover) send(flat, p.drawn, place(p, apart, false));
+        for (const p of here) if ((solid(p) || p.cover) && thereOf(p) > 0.5) send(flat, p.drawn, place(p, apart, false, opened));
       }
       const real = look.lights !== 3, main = real ? studio : figures, bright = stageOf(W, H, real && glow && shines).small.length > 0;
       if (real && !scene.cells) shade();
@@ -1357,19 +1480,20 @@ void main() {
       gl.uniform1i(u("map"), 0);
       gl.uniform1i(u("text"), 1);
       gl.uniform1f(u("hue0"), 0);
+      gl.uniform1f(u("there"), 1);
       gl.uniform2f(u("ground"), scene.middle[0], scene.middle[2]);
       if (real) {
         const { low, span, textures } = scene.cells;
         textures.forEach((texture, i) => { gl.activeTexture(gl.TEXTURE2 + i); gl.bindTexture(gl.TEXTURE_3D, texture); gl.uniform1i(u(["cells", "beamsA", "beamsB"][i]), 2 + i); });
         gl.uniform3fv(u("low"), low);
         gl.uniform3fv(u("span"), span);
-        gl.uniform1f(u("whole"), Math.max(1 - open * 4, 0)); // what was in the way moves
-        gl.uniform1f(u("day"), scene.lamps.length ? 1 : 1.7); // without lights of its own it needs more of the ones of the room
+        gl.uniform1f(u("whole"), Math.max(1 - open * 4, 0) * (1 - lone)); // what was in the way moves
+        gl.uniform1f(u("day"), scene.lamps.length ? 1 + 0.7 * lone : 1.7); // without lights of its own it needs more of the ones of the room
         gl.uniform1i(u("raw"), bright);
       }
       const scaled = real ? [] : glows(open), powerOf = (p) => look.power && p ? look.power(p) : 1;
-      const colourOf = (lamp) => (lamp.colour ? linear(lamp.colour) : look.lights === 1 ? linear(look.dye) : rainbow(lamp.hue - look.time * 0.07)).map((v) => v * powerOf(lamp.of));
-      const lit = real ? (look.lights ? scene.beams : []).map(({ at, away, own }) => [add(at, away, open), own.map(colourOf).reduce((a, b) => add(a, b))]) : scaled.map(({ at, level, colour }) => [at, colour.map((v) => v * level * 1.6)]);
+      const colourOf = (lamp) => (lamp.colour ? linear(lamp.colour) : look.lights === 1 ? linear(look.dye) : rainbow(lamp.hue - look.time * 0.07)).map((v) => v * powerOf(lamp.of) * (lamp.of ? thereOf(lamp.of) : 1));
+      const lit = real ? (look.lights ? scene.beams : []).map(({ at, away, own }) => [add(at, away, open), own.map(colourOf).reduce((a, b) => add(a, b))]) : scaled.map(({ at, level, colour }) => [at, colour.map((v) => v * level * 1.6 * (1 - lone))]);
       gl.uniform1i(u("lampCount"), lit.length);
       if (lit.length) {
         gl.uniform4fv(u("lamps[0]"), lit.flatMap(([at]) => [...at, 0]));
@@ -1384,12 +1508,13 @@ void main() {
         gl.uniform4f(u("heat"), p.heat[0], p.heat[1], p.heat[2], p.heat[3]);
         gl.uniform1f(u("level"), p.heat[4]);
         gl.uniform4f(u("pick"), ...tint, Number(look.hot?.(p) ?? 0) * (look.open ? 0.4 : 1));
-        gl.uniform1f(u("dim"), p.key === chosen ? 0 : approach * 0.72);
+        gl.uniform1f(u("dim"), dimOf(p));
+        gl.uniform1f(u("there"), thereOf(p));
         gl.uniform1f(u("power"), powerOf(p));
       };
-      for (const p of scene.pieces) {
+      for (const p of here) {
         if (!solid(p)) continue;
-        const m = place(p, apart);
+        const m = place(p, apart, true, opened);
         dress(p);
         send(main, p.drawn, m);
         if (p.mesh === "frame") { gl.uniform1f(u("hue0"), p.hue); lightUp(p); send(main, meshes.ring, m); lightUp({}); gl.uniform1f(u("hue0"), 0); }
@@ -1399,14 +1524,16 @@ void main() {
       gl.enable(gl.BLEND);
       gl.depthMask(false);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      for (const p of scene.pieces) if (p.sheer) { dress(p); send(main, p.drawn, place(p, apart)); }
+      for (const p of here) if (p.sheer) { dress(p); send(main, p.drawn, place(p, apart)); }
       gl.uniform1f(u("dim"), 0);
       plain();
-      if (eye[1] > scene.floor) { mode(4, look.table ?? 1); gl.uniform1f(u("dim"), approach * 0.72); send(main, meshes.floor, STILL); gl.uniform1f(u("dim"), 0); }
+      gl.uniform1f(u("there"), 1 - lone);
+      if (eye[1] > scene.floor && lone < 1) { mode(4, look.table ?? 1); gl.uniform1f(u("dim"), approach * 0.72); send(main, meshes.floor, STILL); }
       mode(3);
       gl.activeTexture(gl.TEXTURE1);
-      for (const p of scene.pieces) if (p.label) { gl.uniform1f(u("dim"), p.key === chosen ? 0 : approach * 0.72); gl.bindTexture(gl.TEXTURE_2D, p.drawn.texture); send(main, p.drawn, place(p, apart)); }
+      for (const p of here) if (p.label) { gl.uniform1f(u("dim"), dimOf(p)); gl.uniform1f(u("there"), thereOf(p)); gl.bindTexture(gl.TEXTURE_2D, p.drawn.texture); send(main, p.drawn, place(p, apart, true, opened)); }
       gl.uniform1f(u("dim"), 0);
+      gl.uniform1f(u("there"), 1);
       if (look.open) { mode(0, 0.24); gl.uniform4f(u("heat"), ...tint, 1); for (const spot of scene.free) send(main, meshes.frame, spot.base); plain(); }
       if (scaled.length) { // a glow around the ones with the highest figures
         gl.blendFunc(gl.ONE, gl.ONE);
@@ -1414,16 +1541,16 @@ void main() {
         for (const { at, reach, level, colour } of scaled) { mode(5, 0.34 * level * (1 - approach)); gl.uniform3fv(u("dye"), colour); send(main, meshes.glow, basis(right.map((v) => v * reach * 1.7), up.map((v) => v * reach * 1.7), out, at)); }
         gl.enable(gl.DEPTH_TEST);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      } else if (look.lights && !bright && approach < 0.5) { mode(2); gl.blendFunc(gl.ONE, gl.ONE); for (const p of scene.pieces) if (p.mesh === "halo") { gl.uniform1f(u("hue0"), p.hue); gl.uniform1f(u("power"), powerOf(p)); lightUp(p); send(main, p.drawn, place(p, apart)); } lightUp({}); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(u("hue0"), 0); }
-      if (open < 0.98 && !look.open) { mode(1, 1 - open); for (const p of scene.pieces) if (clear(p)) send(main, p.drawn, place(p, apart)); }
-      if (look.air && open < 0.5) {
+      } else if (look.lights && !bright && approach < 0.5) { mode(2); gl.blendFunc(gl.ONE, gl.ONE); for (const p of here) if (p.mesh === "halo") { gl.uniform1f(u("hue0"), p.hue); gl.uniform1f(u("power"), powerOf(p)); gl.uniform1f(u("there"), thereOf(p)); lightUp(p); send(main, p.drawn, place(p, apart, true, opened)); } gl.uniform1f(u("there"), 1); lightUp({}); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(u("hue0"), 0); }
+      if (open < 0.98 && !look.open && lone < 1) { mode(1, (1 - open) * (1 - lone)); for (const p of here) if (clear(p)) send(main, p.drawn, place(p, apart)); }
+      if (look.air && open < 0.5 && lone < 1) {
         air ??= prepareAir();
         airy.use();
         gl.uniformMatrix4fv(airy.at("view"), false, view);
         gl.uniform1fv(airy.at("gone[0]"), look.air.gone);
         gl.uniform1f(airy.at("aspect"), aspect);
         gl.uniform1i(airy.at("raw"), bright);
-        gl.uniform1f(airy.at("alpha"), look.air.alpha * (1 - 2 * open) * (1 - 0.7 * approach)); // near a part it would cover it
+        gl.uniform1f(airy.at("alpha"), look.air.alpha * (1 - 2 * open) * (1 - 0.7 * approach) * (1 - lone)); // near a part it would cover it
         gl.uniform2fv(airy.at("heats"), look.air.heats);
         gl.uniform3fv(airy.at("tones[0]"), look.air.tones);
         gl.bindVertexArray(air.vao);
@@ -1448,7 +1575,7 @@ void main() {
     function hit(from, way, apart, pieces = scene.pieces) {
       let best = null, near = Infinity;
       for (const p of pieces) {
-        if (clear(p) || p.sheer || p.label || (p.fades && apart > 0.05)) continue;
+        if (p.inner || clear(p) || p.sheer || p.label || (p.fades && apart > 0.05)) continue;
         const shift = apart ? p.away.map((v) => v * eased(apart)) : [0, 0, 0], o = sub(from, shift);
         const all = p.bounds ?? p.solid?.boxes ?? [];
         if (all.length > 1 && cut(extent(p)[0], o, way) == null) continue;
@@ -1458,7 +1585,7 @@ void main() {
     }
     canvas.addEventListener("webglcontextlost", (e) => e.preventDefault()); // the driver restarted
     canvas.addEventListener("webglcontextrestored", () => { prepare(); api.onback?.(); });
-    const api = { build, write, draw, project, ray, hit, extent, eye: () => eye, onback: null };
+    const api = { build, write, draw, project, ray, hit, extent, boxOf, movedBy, eye: () => eye, onback: null };
     return api;
   }
   /** How far along the way a box begins, or null if it is not there. */

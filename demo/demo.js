@@ -74,6 +74,11 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
   function trend(span) {
     const step = Math.max(Math.round(span / 360 / 10) * 10, 10), points = [], end = Math.floor(now() / step) * step;
     for (let t = end - span; t < end; t += step) {
+      if (t >= end - HOUR) { // the last hour goes on from what is being shown
+        const few = Array.from({ length: 10 }, (_, i) => data.readings[(Math.floor(t / step) * 10 + i) % data.readings.length][0]), mean = (pick) => few.reduce((sum, s) => sum + pick(s), 0) / few.length, sums = few.map((s) => s.measured + 42);
+        points.push([t, ...[(s) => s.cpu[0], (s) => s.gpus[0][0], (s) => s.ram[0]].map((pick) => round(mean(pick))), 42, round(Math.min(...sums)), round(Math.max(...sums)), Math.round(mean((s) => s.heat[0])), Math.round(mean((s) => s.heat[1]))]);
+        continue;
+      }
       const one = habit(Math.floor(t / HOUR) * HOUR) ?? { watts: [36, 34, 3, 26], busy: false }, shake = 0.85 + 0.3 * chance(t / step), values = one.watts.map((w, i) => round(i > 1 ? w : w * shake)), all = values.reduce((a, b) => a + b, 0);
       points.push([t, ...values, round(all * 0.92), round(all * 1.09), one.busy ? 68 : 52, one.busy ? 63 : 44]);
     }
