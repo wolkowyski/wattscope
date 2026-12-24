@@ -1,0 +1,1010 @@
+/* ---------- a few figures in sight ---------- */
+/* As it is, it fits in the small window; with more room, the same figures grow. */
+.glance {
+  container: glance / size;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  gap: 0.25rem 1rem;
+  width: 100%;
+  height: 100%;
+  padding: 0.75rem 1rem;
+  overflow: hidden;
+}
+.g-watts {
+  font-size: 3.5rem;
+  font-weight: 300;
+  font-stretch: semi-condensed;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.g-watts b {
+  font-weight: inherit;
+}
+.g-watts span {
+  margin-left: 0.12em;
+  font-size: 0.45em;
+  letter-spacing: 0;
+}
+.g-main {
+  display: grid;
+  align-content: center;
+  gap: 0.125rem;
+}
+.g-main > p:not(.g-watts) {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.g-main > p:empty {
+  display: none;
+}
+.g-parts {
+  display: grid;
+  align-content: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.g-parts li {
+  display: grid;
+  grid-template-columns: 1.25rem 1fr auto;
+  align-items: center;
+  gap: 0 0.5rem;
+  white-space: nowrap;
+}
+.g-parts .icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--c);
+}
+.g-name {
+  display: none;
+}
+.g-parts li > b {
+  font-weight: 400;
+  font-size: var(--t-h3);
+}
+.g-parts li > span:not(.g-name) {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.g-bar {
+  grid-column: 1 / -1;
+  height: 0.1875rem;
+  background: var(--wash);
+  overflow: hidden;
+}
+.g-bar i {
+  display: block;
+  height: 100%;
+  background: var(--c);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.6s ease-out;
+}
+.glance > :is(.slot, .g-line) {
+  display: none;
+}
+[data-view="mini"] body {
+  height: 100vh;
+  overflow: hidden;
+}
+[data-view="mini"] .slot {
+  display: block;
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.5rem;
+  border-radius: 0;
+}
+:is([data-view="screen"], [data-view="obs"]) :is(header, main, footer) {
+  display: none !important;
+}
+:is([data-view="screen"], [data-view="obs"]) .wrap {
+  max-width: none;
+  padding: 0;
+}
+[data-view="obs"],
+[data-view="obs"] body {
+  background: transparent;
+}
+[data-view="obs"] .ground {
+  display: none;
+}
+#screen {
+  position: relative;
+  height: 100svh;
+  min-height: 0;
+  cursor: none;
+  transition: translate 2s;
+}
+#screen.moved {
+  cursor: auto;
+}
+#screen-out {
+  position: absolute;
+  z-index: 1;
+  top: 1.5rem;
+  right: 1.5rem;
+  font-size: var(--t-base);
+  background: var(--paper);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+#screen.moved #screen-out,
+#screen-out:focus-visible {
+  opacity: 1;
+}
+#screen-out:hover {
+  background: var(--ink);
+}
+@media (hover: none) {
+  #screen-out {
+    opacity: 0.5;
+  }
+}
+#screen .glance {
+  grid-template: minmax(0, 1.8fr) auto minmax(0, 1fr) / minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 0;
+  padding: 0;
+}
+#screen .g-main {
+  align-self: end;
+  gap: 1vmin;
+  padding: 0 0 5vmin 6vw;
+}
+#screen .g-watts {
+  font-size: min(27vw, 38vh);
+}
+#screen .g-main > p:not(.g-watts) {
+  font-size: max(1rem, 3.6vmin);
+}
+#screen .g-parts {
+  align-self: end;
+  gap: 3.5vmin;
+  padding: 0 6vw 7vmin 0;
+}
+#screen .g-parts li {
+  grid-template-columns: 6vmin auto 1fr auto;
+  gap: 1vmin 2.5vmin;
+}
+#screen .g-parts .icon {
+  width: 6vmin;
+  height: 6vmin;
+}
+#screen .g-name {
+  display: block;
+  font-size: max(1rem, 3.6vmin);
+  color: var(--ink-2);
+}
+#screen .g-parts li > b {
+  font-size: 7vmin;
+  font-weight: 300;
+  text-align: right;
+}
+#screen .g-parts li > span:last-of-type {
+  min-width: 11vmin;
+  font-size: max(1rem, 3.6vmin);
+  text-align: right;
+}
+#screen .g-bar {
+  height: max(0.25rem, 0.8vmin);
+}
+#screen .slot {
+  display: block;
+  grid-column: 1 / -1;
+  height: 2.5rem;
+  border-radius: 0;
+}
+#screen .rim {
+  top: 0.625rem;
+  bottom: 0.625rem;
+  width: calc(100vw + var(--rim));
+}
+#screen .g-line {
+  display: block;
+  grid-column: 1 / -1;
+  align-self: stretch;
+  width: 100%;
+  height: 100%;
+}
+.g-line path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+@media (max-aspect-ratio: 1) {
+  #screen .glance {
+    grid-template: auto auto auto 1fr / minmax(0, 1fr);
+  }
+  #screen .g-main {
+    padding: 12vh 7vw 3vh;
+  }
+  #screen .g-watts {
+    font-size: 38vw;
+  }
+  #screen .g-parts {
+    padding: 0 7vw 6vh;
+    gap: 3vh;
+  }
+  #screen .g-parts li {
+    grid-template-columns: 9vw auto 1fr auto;
+    gap: 1vh 4vw;
+  }
+  #screen .g-parts .icon {
+    width: 9vw;
+    height: 9vw;
+  }
+  #screen .g-parts li > b {
+    font-size: 11vw;
+  }
+  #screen .g-parts li > span:last-of-type {
+    min-width: 15vw;
+  }
+}
+/* The first thing on a phone, with the same figures. */
+.board .glance {
+  container-type: normal;
+  grid-template-columns: 1fr;
+  height: auto;
+  gap: var(--s3);
+  padding: var(--s3);
+}
+.board .g-watts {
+  font-size: 5.5rem;
+}
+.board .g-main > p:not(.g-watts) {
+  font-size: var(--t-base);
+}
+.board .g-parts li {
+  grid-template-columns: 1.75rem auto 1fr auto;
+  gap: 0.25rem 0.75rem;
+}
+.board .g-parts .icon {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.board .g-name {
+  display: block;
+  color: var(--ink-2);
+}
+.board .g-parts li > b {
+  font-size: var(--t-lg);
+  font-weight: 300;
+  text-align: right;
+}
+.board .g-parts li > span:last-of-type {
+  min-width: 3.25rem;
+  font-size: var(--t-md);
+  font-weight: 300;
+  text-align: right;
+  color: var(--ink);
+}
+.board .g-bar {
+  height: 0.3125rem;
+}
+.pocket .page > section:first-child {
+  margin-top: var(--s3);
+}
+/* A drawing that waits to be opened: only its title, which is the button. */
+.folded > :not(.edge, .title),
+.folded .edge > :not(h2) {
+  display: none;
+}
+.folded .edge {
+  border-bottom: 0;
+}
+.fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  text-align: left;
+}
+.fold:hover {
+  background: none;
+  color: inherit;
+}
+.fold::after {
+  content: "";
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  background:
+    linear-gradient(currentColor 0 0) center / 100% 2px no-repeat,
+    linear-gradient(currentColor 0 0) center / 2px 100% no-repeat;
+}
+.fold[aria-expanded="true"]::after {
+  background-size:
+    100% 2px,
+    2px 0;
+}
+.pocket :is(.edge h2, #inside h2) {
+  flex: 1;
+}
+
+/* On a stream, one line over whatever is behind: the plate of the meter keeps it readable. */
+:is(#obs, #stream) .glance {
+  --ink: var(--plate-ink);
+  --ink-2: var(--plate-ink-2);
+  --wash: #40474b;
+  --cpu: #7cbcff;
+  --gpu: #ff9d6b;
+  --ram: #4fd8b6;
+  container-type: normal;
+  display: inline-flex;
+  align-items: center;
+  gap: 1.25rem;
+  width: auto;
+  height: auto;
+  padding: 0.625rem 1.25rem;
+  border-radius: var(--radius-m);
+  background: var(--plate);
+  color: var(--ink);
+  font-size: 1rem;
+}
+:is(#obs, #stream) .g-watts {
+  font-size: 2.75rem;
+}
+:is(#obs, #stream) .g-main {
+  grid-template-columns: auto auto;
+  column-gap: 1rem;
+  align-items: center;
+}
+:is(#obs, #stream) .g-watts {
+  grid-row: span 2;
+}
+:is(#obs, #stream) .g-main > p:only-of-type {
+  grid-row: auto;
+}
+:is(#obs, #stream) .g-parts {
+  display: flex;
+  gap: 1.25rem;
+}
+:is(#obs, #stream) .g-parts li {
+  grid-template-columns: 1.25rem auto auto;
+}
+#obs {
+  min-height: 0;
+  padding: 0.25rem;
+}
+[data-view="obs"] {
+  font-size: 16px;
+}
+.stream {
+  padding: var(--s4);
+  overflow-x: auto;
+  border-radius: var(--radius-m);
+  background: repeating-conic-gradient(var(--wash) 0 25%, transparent 0 50%) 0 0 / 1.25rem 1.25rem;
+}
+.stream-parts,
+.radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+}
+.copy {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.copy code {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s2) 0.75rem;
+  overflow-x: auto;
+  white-space: nowrap;
+  font: inherit;
+  font-size: var(--t-sm);
+  background: var(--wash);
+  border-radius: var(--radius-s);
+}
+.edge-do {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  margin-left: var(--s4);
+  padding-right: 0.75rem;
+}
+.edge .key {
+  margin-left: auto;
+  padding-right: 0;
+}
+.edge-do button {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border-color: transparent;
+}
+.edge-do button:hover {
+  border-color: var(--ink);
+}
+.edge-do .icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* One line that waits: what is it for, how it goes and what to do. */
+.finish {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  margin-top: var(--s4);
+  padding: var(--s3) var(--s4);
+  border-block: 1px solid var(--rule);
+  background: var(--sheet);
+  --paper: var(--sheet);
+}
+.finish > .icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  color: var(--ink-2);
+}
+.finish h2 {
+  font-size: var(--t-base);
+}
+.finish p {
+  max-width: 74ch;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.finish-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: var(--s2) var(--s3);
+  flex-direction: row-reverse;
+}
+.finish[data-state="armed"] {
+  border-color: var(--ink);
+}
+.finish[data-state="armed"] > .icon {
+  color: var(--ink);
+}
+.finish[data-state="done"] > .icon {
+  color: var(--ok);
+}
+.finish:is([data-state="armed"], [data-state="done"]) p {
+  color: var(--ink);
+}
+/* What changed: how much, and what it is about. */
+.changed {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--s5);
+  margin: var(--s4) 0 0;
+  overflow: hidden;
+  list-style: none;
+}
+.changed li {
+  display: grid;
+  grid-template-columns: 11.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--s3);
+  margin-bottom: -1px;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.changed b {
+  font-size: var(--t-md);
+  font-weight: 400;
+  line-height: 1.2;
+}
+.changed span {
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+/* The other PCs: the same rows as the programs, with what each one tells. */
+.peers {
+  margin-top: var(--s4);
+}
+.peers li {
+  grid-template-columns: minmax(6rem, 12rem) minmax(3rem, 1fr) 6.5rem 11rem 8rem auto;
+}
+.peers span,
+.peers a {
+  font-size: var(--t-sm);
+}
+.peers .p-watts {
+  font-size: var(--t-base);
+}
+.peers .gone {
+  color: var(--ink-2);
+}
+/* When it was on: a day is a strip, from midnight to midnight. */
+.times {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: var(--s4) var(--s5);
+  margin-top: var(--s4);
+  padding: var(--s4);
+}
+/* A month is a tall column of days, with the rest beside it; a week is as tall as the map, and a day is one long strip. */
+#times-on {
+  grid-area: 1 / 1 / span 2;
+}
+#habits {
+  grid-area: 1 / 2;
+}
+#times-say {
+  grid-area: 2 / 2;
+}
+.times[data-kind="week"] #times-on {
+  grid-area: 1 / 1;
+}
+.times[data-kind="week"] #times-say {
+  grid-area: 2 / 1;
+}
+.times[data-kind="week"] #habits {
+  grid-row: span 2;
+}
+.times[data-kind="day"] #times-on {
+  grid-area: 1 / 1 / auto / span 2;
+}
+.times[data-kind="day"] #times-say {
+  grid-area: 2 / 1;
+}
+.times[data-kind="day"] #habits {
+  grid-area: 2 / 2;
+}
+.times[data-kind=""] {
+  row-gap: 0;
+}
+.times[data-kind=""] #habits {
+  grid-column: 1 / -1;
+}
+.times-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1) var(--s3);
+  min-height: 1.75rem;
+}
+.times h3 {
+  font-size: var(--t-h3);
+}
+.times .plain {
+  margin-top: 0;
+}
+.awake {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: var(--s3);
+}
+.awake-row,
+.awake-hours {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr) 5.5rem;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.single :is(.awake-row, .awake-hours) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.awake-row span:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.awake-bar {
+  position: relative;
+  height: 1rem;
+  background: var(--wash);
+  border-radius: 1px;
+  overflow: hidden;
+}
+.single .awake-bar {
+  height: 3rem;
+}
+.awake-row {
+  line-height: 1;
+}
+.awake-row button {
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+.awake-row button:hover {
+  background: none;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.1875rem;
+}
+[data-kind="month"] .awake-bar {
+  height: 0.8125rem;
+}
+[data-kind="week"] .awake-bar {
+  height: 1.5rem;
+}
+.awake-bar i {
+  position: absolute;
+  inset-block: 0;
+}
+.awake-bar i:hover {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.awake-bar .on {
+  background: color-mix(in oklab, var(--ink) var(--k), var(--wash));
+}
+:is(.awake-bar, .awake-key) .blind {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ink-2) 60%, transparent) 0 1.5px,
+    transparent 1.5px 0.375rem
+  );
+}
+#awake-scale i {
+  background: linear-gradient(90deg in oklab, color-mix(in oklab, var(--ink) 18%, var(--wash)), var(--ink));
+}
+:is(.awake-bar, .awake-key) .asleep {
+  background: linear-gradient(var(--ink) 0 0) center / 100% 2px no-repeat;
+}
+.awake-bar .cut::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: -0.125rem;
+  width: 0.25rem;
+  background: var(--critical);
+  box-shadow: 0 0 0 1.5px var(--paper);
+}
+.awake-bar .unknown {
+  background: repeating-linear-gradient(90deg, var(--rule) 0 1px, transparent 1px 0.5rem);
+}
+.awake-key i {
+  width: 1.25rem;
+  height: 0.75rem;
+  border: 0;
+}
+.awake-key .down {
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--ink-2);
+}
+.awake-key .cut {
+  width: 0.25rem;
+  background: var(--critical);
+}
+.awake-key {
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+}
+.awake-key li {
+  white-space: nowrap;
+}
+.awake-hours p {
+  position: relative;
+  height: 1.25rem;
+  font-size: var(--t-xs);
+}
+.awake-hours p span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.awake-hours p span:first-child {
+  transform: none;
+}
+.awake-hours p span:last-child {
+  transform: translateX(-100%);
+}
+#awake .note {
+  margin-top: var(--s2);
+}
+/* A day up close: the same inks as the bars, and the degrees below on the same hours. */
+.day-plot {
+  height: 25rem;
+  margin-top: var(--s3);
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+}
+.day-plot.empty {
+  height: 12rem;
+  cursor: default;
+}
+#day .verdict:empty {
+  display: none;
+}
+.warmth {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.warmth-0 {
+  stroke: var(--cpu);
+}
+.warmth-1 {
+  stroke: var(--gpu);
+}
+.day-plot .part-3:not(.sure) {
+  fill: url(#hatch-day);
+}
+#hatch-day rect {
+  fill: var(--others);
+}
+#blind rect {
+  fill: var(--rule);
+}
+.hole > rect {
+  fill: none;
+}
+.hole.blind > rect {
+  fill: url(#blind);
+}
+#blind-bars rect {
+  fill: var(--rule);
+}
+.bar.blind .back {
+  fill: url(#blind-bars);
+}
+.sw.blind {
+  background: repeating-linear-gradient(135deg, var(--rule) 0 1.5px, transparent 1.5px 0.375rem);
+}
+.peak {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.plot .peak-say {
+  fill: var(--ink);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.cursor {
+  fill: none;
+  stroke: var(--ink);
+}
+.chosen {
+  fill: var(--ink);
+  opacity: 0.16;
+}
+.flag.still {
+  cursor: inherit;
+}
+#day-hint,
+#day .stretch {
+  margin-top: var(--s3);
+}
+/* If it slept by itself: what it costs, and the days when it happened. Green is only what would be saved. */
+.left-box {
+  --paper: var(--sheet);
+  display: grid;
+  grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+  gap: var(--s4) var(--s5);
+  margin-top: var(--s4);
+  padding: var(--s4);
+  background: var(--paper);
+  border-block: 1px solid var(--rule);
+}
+.left-box > .note {
+  grid-column: 1 / -1;
+  max-width: 100ch;
+}
+.left-box h3 {
+  font-size: var(--t-h3);
+}
+.left-box p + p {
+  margin-top: var(--s2);
+}
+.left-box .amount + p {
+  margin-top: 0;
+}
+#left-price:empty,
+#left-windows:empty {
+  display: none;
+}
+.left-plot {
+  height: 14rem;
+  margin-top: var(--s2);
+  border: 0;
+}
+.left-bar .used,
+.left-key .used {
+  fill: var(--ink);
+  background: var(--ink);
+}
+.left-bar .wait,
+.left-key .wait {
+  fill: var(--ink-2);
+  background: var(--ink-2);
+  opacity: 0.55;
+}
+.left-bar .slept,
+.left-key .slept {
+  fill: var(--ok);
+  background: var(--ok);
+}
+.left-bar .back {
+  fill: transparent;
+}
+.left-bar:hover .back {
+  fill: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.left-key {
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+}
+.left-key i {
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 0;
+}
+/* The bill: a bar is all of it, and the share of the PC is the part with ink. */
+.house {
+  --paper: var(--sheet);
+  display: grid;
+  grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+  gap: var(--s4) var(--s5);
+  margin-top: var(--s4);
+  padding: var(--s4);
+  background: var(--paper);
+  border-block: 1px solid var(--rule);
+}
+.house h3 {
+  font-size: var(--t-h3);
+  margin-bottom: var(--s2);
+}
+.house .field {
+  flex-basis: 9rem;
+}
+.house .note {
+  margin-top: var(--s2);
+}
+.house .plain {
+  margin-top: 0;
+}
+#house-price {
+  margin-top: var(--s3);
+}
+#house-price:empty {
+  display: none;
+}
+.house .save {
+  margin-top: var(--s2);
+}
+.remote .house {
+  grid-template-columns: minmax(0, 1fr);
+}
+.house-bar {
+  display: flex;
+  height: 2.75rem;
+  margin-top: var(--s3);
+  background: var(--wash);
+  border: 2px solid var(--ink);
+}
+.house-bar i,
+.house-key i {
+  background: var(--ink);
+}
+.house-bar i {
+  min-width: 2px;
+}
+.house-bar i + i {
+  min-width: 0;
+}
+:is(.house-bar, .house-key) .guess {
+  background: repeating-linear-gradient(135deg, var(--ink) 0 2px, transparent 2px 0.375rem);
+}
+.house-key {
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin-top: var(--s2);
+}
+.house-key i {
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 0;
+}
+.house-key .rest {
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--ink-2);
+}
+.alert-do {
+  display: flex;
+  flex: none;
+  gap: var(--s2);
+  align-items: center;
+}
+.bands {
+  display: grid;
+  gap: var(--s3);
+}
+.bands ul,
+.step-list {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bands ul:empty {
+  display: none;
+}
+.bands li {
+  padding-top: var(--s3);
+  border-top: 1px dashed var(--rule);
+}
+.bands li > button {
+  margin-left: auto;
+}
+.bands .fields {
+  align-items: end;
+}
+.bands .field {
+  flex: 1 1 6rem;
+}
+.bands .check {
+  height: 2.25rem;
+}
+#steps-form {
+  display: grid;
+  gap: var(--s3);
+  margin-top: var(--s2);
+  padding: var(--s3);
+  background: var(--wash);
+}
+#steps-form p {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#peer-add {
+  align-items: end;
+}
+#peer-add button {
+  height: 2.25rem;
+}
+#peers-list li {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+#peers-list:empty {
+  display: none;
+}
+
+/* What was spent of the budget. */
+.budget {
+  width: 100%;
+  margin-top: var(--s2);
+  font-size: var(--t-sm);
+}
+.budget i {
+  display: block;
+  width: 0;
+  height: 0.5rem;
+  background: var(--ink);
+  transition: width 0.4s ease-out;
+  box-shadow: 0 0 0 1px var(--rule);
+}
+.budget[data-level="near"] i {
+  background: var(--warn);
+}
+.budget[data-level="over"] i {
+  background: var(--critical);
+}
+.budget p {
+  margin-top: var(--s1);
+}

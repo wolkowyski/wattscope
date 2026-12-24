@@ -1,39 +1,108 @@
 /* ---------- when the PC goes away ---------- */
 // The last reading is not the current one: when they stop coming, the figures turn into dashes, the
 // PC of the drawing turns off, and a notice says what happened, when, and what comes next.
-const REMAINS = remote ? L("Cuando la prendas y wattscope se abra, esta página sigue sola. Si la reiniciaste, es cuestión de un momento.", "When you turn it on and wattscope opens, this page goes on by itself. If you restarted it, it is a matter of a moment.") : L("Cuando wattscope se abra, esta página sigue sola.", "When wattscope opens, this page goes on by itself.");
+const REMAINS = remote
+  ? L(
+      "Cuando la prendas y wattscope se abra, esta página sigue sola. Si la reiniciaste, es cuestión de un momento.",
+      "When you turn it on and wattscope opens, this page goes on by itself. If you restarted it, it is a matter of a moment.",
+    )
+  : L("Cuando wattscope se abra, esta página sigue sola.", "When wattscope opens, this page goes on by itself.");
 /** Why the readings stopped: the icon, a few words for the top, what happened and what comes next. */
 const FAREWELLS = {
   off: ["off", L("PC apagada", "PC off"), L("La PC se apagó", "The PC was turned off"), REMAINS],
-  session: ["off", L("Sesión cerrada", "Signed out"), L("Se cerró la sesión de Windows", "Somebody signed out of Windows"), REMAINS],
-  asleep: ["asleep", L("PC suspendida", "PC asleep"), L("La PC se suspendió", "The PC went to sleep"), remote
-    ? L("Cuando la despiertes, tocá «Reintentar». Esta página no la llama sola porque eso podría despertarla.", "When you wake it up, press “Try again”. This page does not call it by itself because that could wake it up.")
-    : L("Al despertar, esta página sigue sola.", "When it wakes up, this page goes on by itself.")],
-  closed: ["away", L("wattscope cerrado", "wattscope closed"), remote ? L("wattscope se cerró en la PC", "wattscope was closed on the PC") : L("wattscope está cerrado", "wattscope is closed"), remote
-    ? L("La PC puede seguir prendida, pero nadie la está midiendo. Cuando wattscope se abra, esta página sigue sola.", "The PC may still be on, but nobody is measuring it. When wattscope opens, this page goes on by itself.")
-    : L("Abrilo y esta página sigue sola.", "Open it and this page goes on by itself.")],
-  silent: ["away", L("Sin conexión", "Not connected"), remote ? L("La PC dejó de responder", "The PC stopped answering") : L("wattscope dejó de responder", "wattscope stopped answering"), remote
-    ? L("Puede ser un corte de luz, que esté apagada, suspendida o en otra red, o el wifi. Esta página la sigue buscando.", "It may be a power cut, that it is off, asleep or on another network, or the wifi. This page keeps looking for it.")
-    : L("Puede que se haya cerrado. Abrilo y esta página sigue sola.", "It may have closed. Open it and this page goes on by itself.")],
-  renewing: ["away", L("Actualizando", "Updating"), L("Se está abriendo la versión nueva", "The new version is opening"), L("Son unos segundos, y esta página sigue sola.", "It takes a few seconds, and this page goes on by itself.")],
-  network: ["away", L("Sin red", "No network"), L("Este equipo se quedó sin red", "This device has no network"), L("La PC puede estar bien: lo que falta es la conexión de acá. Esta página sigue sola cuando vuelva.", "The PC may be fine: what is missing is the connection here. This page goes on by itself when it comes back.")],
+  session: [
+    "off",
+    L("Sesión cerrada", "Signed out"),
+    L("Se cerró la sesión de Windows", "Somebody signed out of Windows"),
+    REMAINS,
+  ],
+  asleep: [
+    "asleep",
+    L("PC suspendida", "PC asleep"),
+    L("La PC se suspendió", "The PC went to sleep"),
+    remote
+      ? L(
+          "Cuando la despiertes, tocá «Reintentar». Esta página no la llama sola porque eso podría despertarla.",
+          "When you wake it up, press “Try again”. This page does not call it by itself because that could wake it up.",
+        )
+      : L("Al despertar, esta página sigue sola.", "When it wakes up, this page goes on by itself."),
+  ],
+  closed: [
+    "away",
+    L("wattscope cerrado", "wattscope closed"),
+    remote
+      ? L("wattscope se cerró en la PC", "wattscope was closed on the PC")
+      : L("wattscope está cerrado", "wattscope is closed"),
+    remote
+      ? L(
+          "La PC puede seguir prendida, pero nadie la está midiendo. Cuando wattscope se abra, esta página sigue sola.",
+          "The PC may still be on, but nobody is measuring it. When wattscope opens, this page goes on by itself.",
+        )
+      : L("Abrilo y esta página sigue sola.", "Open it and this page goes on by itself."),
+  ],
+  silent: [
+    "away",
+    L("Sin conexión", "Not connected"),
+    remote
+      ? L("La PC dejó de responder", "The PC stopped answering")
+      : L("wattscope dejó de responder", "wattscope stopped answering"),
+    remote
+      ? L(
+          "Puede ser un corte de luz, que esté apagada, suspendida o en otra red, o el wifi. Esta página la sigue buscando.",
+          "It may be a power cut, that it is off, asleep or on another network, or the wifi. This page keeps looking for it.",
+        )
+      : L(
+          "Puede que se haya cerrado. Abrilo y esta página sigue sola.",
+          "It may have closed. Open it and this page goes on by itself.",
+        ),
+  ],
+  renewing: [
+    "away",
+    L("Actualizando", "Updating"),
+    L("Se está abriendo la versión nueva", "The new version is opening"),
+    L("Son unos segundos, y esta página sigue sola.", "It takes a few seconds, and this page goes on by itself."),
+  ],
+  network: [
+    "away",
+    L("Sin red", "No network"),
+    L("Este equipo se quedó sin red", "This device has no network"),
+    L(
+      "La PC puede estar bien: lo que falta es la conexión de acá. Esta página sigue sola cuando vuelva.",
+      "The PC may be fine: what is missing is the connection here. This page goes on by itself when it comes back.",
+    ),
+  ],
 };
-const farewellOf = () => renewing ? FAREWELLS.renewing : FAREWELLS[gone.why === "silent" && remote && !navigator.onLine ? "network" : gone.why] ?? FAREWELLS.silent;
+const farewellOf = () =>
+  renewing
+    ? FAREWELLS.renewing
+    : (FAREWELLS[gone.why === "silent" && remote && !navigator.onLine ? "network" : gone.why] ?? FAREWELLS.silent);
 const agoFormat = new Intl.RelativeTimeFormat(LOCALE);
 function ago(ms) {
   const minutes = Math.floor((Date.now() - ms) / 60_000);
-  return minutes < 1 ? L("recién", "just now") : minutes < 60 ? agoFormat.format(-minutes, "minute") : minutes < 48 * 60 ? agoFormat.format(-Math.floor(minutes / 60), "hour") : agoFormat.format(-Math.floor(minutes / 1440), "day");
+  return minutes < 1
+    ? L("recién", "just now")
+    : minutes < 60
+      ? agoFormat.format(-minutes, "minute")
+      : minutes < 48 * 60
+        ? agoFormat.format(-Math.floor(minutes / 60), "hour")
+        : agoFormat.format(-Math.floor(minutes / 1440), "day");
 }
 function renderAway() {
   $("away").hidden = !gone;
   if (!gone) return;
-  const [sign, short, what, next] = farewellOf(), { at, watts: last } = gone;
+  const [sign, short, what, next] = farewellOf(),
+    { at, watts: last } = gone;
   setStatus("lost", short);
   document.title = `${short}, wattscope`;
   $("away").dataset.sign = sign;
   $("away").querySelector("use").setAttribute("href", `#i-${sign}`);
   setText($("away-what"), what);
-  setText($("away-when"), !at ? "" : `${upper(momentSince(at))}, ${ago(at)}.${last > 0 ? L(` Lo último que midió fueron ${nf0.format(last)} W.`, ` The last thing it measured was ${nf0.format(last)} W.`) : ""}`);
+  setText(
+    $("away-when"),
+    !at
+      ? ""
+      : `${upper(momentSince(at))}, ${ago(at)}.${last > 0 ? L(` Lo último que midió fueron ${nf0.format(last)} W.`, ` The last thing it measured was ${nf0.format(last)} W.`) : ""}`,
+  );
   setText($("away-next"), next);
   // Even if the answer is no at once, it shows that it was tried.
   const looking = searching || performance.now() - searchedAt < 900;
@@ -55,7 +124,8 @@ function blankFigures() {
 /** `why`: one of `FAREWELLS`. `at`: when, if it is known. */
 function goAway(why, at) {
   if (gone && (gone.why !== "silent" || why === "silent")) return renderAway(); // the first reason is the good one
-  const last = samples.at(-1), first = !gone;
+  const last = samples.at(-1),
+    first = !gone;
   gone = { why, at: at ?? last?.t ?? gone?.at, watts: last ? last.measured || last.guess : gone?.watts };
   renderAway();
   if (!first) return;

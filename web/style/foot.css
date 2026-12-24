@@ -1,0 +1,181 @@
+/* ---------- help ---------- */
+.help {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: var(--s4);
+}
+.help details {
+  --paper: var(--sheet);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
+  transition: border-color 0.2s;
+}
+.help details:is([open], :hover) {
+  border-color: var(--ink);
+}
+.help summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: 1.125rem var(--s4);
+  cursor: pointer;
+  font-size: var(--t-h3);
+  font-weight: 600;
+  list-style: none;
+}
+.help summary::-webkit-details-marker {
+  display: none;
+}
+/* A plus that turns into a minus. */
+.help summary::after {
+  content: "";
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  background:
+    linear-gradient(currentColor 0 0) center / 100% 2px no-repeat,
+    linear-gradient(currentColor 0 0) center / 2px 100% no-repeat;
+  transition:
+    rotate 0.3s,
+    background-size 0.3s;
+}
+.help [open] > summary::after {
+  rotate: 180deg;
+  background-size:
+    100% 2px,
+    2px 0;
+}
+.help summary:active {
+  color: var(--ink-2);
+}
+.help p {
+  max-width: 74ch;
+  padding: 0 var(--s4) var(--s4);
+}
+.help details::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition:
+    height 0.35s ease-out,
+    opacity 0.35s ease-out,
+    content-visibility 0.35s allow-discrete;
+}
+.help details[open]::details-content {
+  height: auto;
+  opacity: 1;
+}
+
+/* ---------- footer: the plate of the instrument ---------- */
+footer {
+  --ink: var(--plate-ink);
+  --ink-2: var(--plate-ink-2);
+  --rule: #465157;
+  --focus: #ffffff;
+  margin-top: 6.5rem;
+  background: var(--plate);
+  color: var(--ink);
+}
+.foot {
+  display: grid;
+  grid-template-columns: 1.7fr 1fr 1fr;
+  gap: var(--s5);
+  max-width: 70rem;
+  margin: 0 auto;
+  padding: var(--s6) var(--s4) var(--s4);
+}
+.plate-name {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s2) var(--s4);
+  align-items: center;
+}
+.plate-name svg {
+  width: 6.5rem;
+  height: 6.5rem;
+}
+.plate-name strong {
+  display: block;
+  font-size: 3.75rem;
+  font-weight: 700;
+  font-stretch: condensed;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.plate-name p {
+  color: var(--ink-2);
+  max-width: 34ch;
+}
+footer h2 {
+  margin-bottom: var(--s2);
+  font-size: var(--t-base);
+}
+footer ul {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+footer li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+footer .icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--ink-2);
+}
+.foot-end {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--rule);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.foot-end a {
+  color: var(--ink);
+}
+/* Text that is a button is as tall as one, and with a finger, more. */
+.foot-end button,
+.why summary,
+.as-table summary,
+.peers a,
+#programs th button,
+footer li a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+}
+@media (pointer: coarse) {
+  .foot-end button,
+  .why summary,
+  .as-table summary,
+  .peers a,
+  #programs th button,
+  footer li a {
+    min-height: 2.75rem;
+  }
+  footer ul {
+    gap: 0;
+  }
+}
+.foot-end button {
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.1875rem;
+}
+.foot-end button:hover {
+  background: none;
+  color: var(--ink);
+  text-decoration-thickness: 2px;
+}

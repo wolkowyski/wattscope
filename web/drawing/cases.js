@@ -44,7 +44,19 @@ const CASE_MODELS = {
     "Thermaltake View 71": [592, 577, 274],
   },
   mini: {
-    "Cooler Master NR200": null, "Cooler Master NR200P": null, "DeepCool CH160": null, "Fractal Design Era 2": null, "Fractal Design Ridge": null, "Fractal Design Terra": null, "Lian Li A4-H2O": null, "Lian Li Q58": null, "NZXT H1": null, "NZXT H210": null, "Phanteks Evolv Shift 2": null, "SSUPD Meshlicious": null, "SSUPD Meshroom S": null,
+    "Cooler Master NR200": null,
+    "Cooler Master NR200P": null,
+    "DeepCool CH160": null,
+    "Fractal Design Era 2": null,
+    "Fractal Design Ridge": null,
+    "Fractal Design Terra": null,
+    "Lian Li A4-H2O": null,
+    "Lian Li Q58": null,
+    "NZXT H1": null,
+    "NZXT H210": null,
+    "Phanteks Evolv Shift 2": null,
+    "SSUPD Meshlicious": null,
+    "SSUPD Meshroom S": null,
   },
   "": {
     "ASUS TUF Gaming GT301": [426, 482, 214],
@@ -90,8 +102,10 @@ const CASE_MODELS = {
 };
 /** The kind of a model, however it is written, and what it measures, `[kind, size]`, or null if it is not one of these. */
 function modelOf(name) {
-  const plain = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, ""), wanted = plain(name ?? "");
-  for (const [kind, all] of Object.entries(CASE_MODELS)) for (const [one, size] of Object.entries(all)) if (plain(one) === wanted) return [kind, size];
+  const plain = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, ""),
+    wanted = plain(name ?? "");
+  for (const [kind, all] of Object.entries(CASE_MODELS))
+    for (const [one, size] of Object.entries(all)) if (plain(one) === wanted) return [kind, size];
   return null;
 }
 /** What the case of this PC measures, if its model is known and its shape is still the one of that model. */
@@ -102,10 +116,37 @@ function caseSize() {
 const sizeText = (size) => `${size.join(" × ")} mm`;
 // The video cards that NVIDIA itself sells, the only ones that the name is enough for: how long they are, and their slots.
 const FOUNDERS = {
-  "RTX 5090": [304, 2], "RTX 5080": [304, 2], "RTX 5070": [242, 2],
-  "RTX 4090": [304, 3], "RTX 4080": [304, 3], "RTX 4080 SUPER": [304, 3], "RTX 4070": [244, 2], "RTX 4070 SUPER": [244, 2], "RTX 4060 TI": [244, 2],
-  "RTX 3090": [313, 3], "RTX 3080 TI": [285, 2], "RTX 3080": [285, 2], "RTX 3070": [242, 2], "RTX 3060 TI": [242, 2],
-  "RTX 2080 TI": [267, 2], "RTX 2080 SUPER": [267, 2], "RTX 2080": [267, 2], "RTX 2070 SUPER": [229, 2], "RTX 2070": [229, 2], "RTX 2060 SUPER": [229, 2], "RTX 2060": [229, 2],
-  "GTX 1080 TI": [267, 2], "GTX 1080": [267, 2],
+  "RTX 5090": [304, 2],
+  "RTX 5080": [304, 2],
+  "RTX 5070": [242, 2],
+  "RTX 4090": [304, 3],
+  "RTX 4080": [304, 3],
+  "RTX 4080 SUPER": [304, 3],
+  "RTX 4070": [244, 2],
+  "RTX 4070 SUPER": [244, 2],
+  "RTX 4060 TI": [244, 2],
+  "RTX 3090": [313, 3],
+  "RTX 3080 TI": [285, 2],
+  "RTX 3080": [285, 2],
+  "RTX 3070": [242, 2],
+  "RTX 3060 TI": [242, 2],
+  "RTX 2080 TI": [267, 2],
+  "RTX 2080 SUPER": [267, 2],
+  "RTX 2080": [267, 2],
+  "RTX 2070 SUPER": [229, 2],
+  "RTX 2070": [229, 2],
+  "RTX 2060 SUPER": [229, 2],
+  "RTX 2060": [229, 2],
+  "GTX 1080 TI": [267, 2],
+  "GTX 1080": [267, 2],
 };
-document.body.append(el("datalist", { id: "case-models" }, ...Object.values(CASE_MODELS).flatMap(Object.keys).sort((a, b) => a.localeCompare(b)).map((value) => el("option", { value }))));
+document.body.append(
+  el(
+    "datalist",
+    { id: "case-models" },
+    ...Object.values(CASE_MODELS)
+      .flatMap(Object.keys)
+      .sort((a, b) => a.localeCompare(b))
+      .map((value) => el("option", { value })),
+  ),
+);

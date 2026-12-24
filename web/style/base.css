@@ -1,0 +1,714 @@
+/*
+ * Identity: a live single-line electrical diagram drawn in drafting ink, plus a
+ * household Ferraris meter as the one loud element. Line style carries meaning
+ * everywhere: solid = measured, dashed = estimated, dotted = no sensor.
+ * Behind it, a relief map: around the PC its hills are the parts, as high as what they use.
+ */
+/* The colours are also given by the name of their palette, so that each sample can show its own. */
+:root,
+[data-palette="ink"] {
+  --paper: #e8ebe9;
+  --ink: #18283a;
+  --ink-2: #4c5a68;
+  --rule: #b6c0c2;
+  --wash: #dce2e0;
+  --chart-grid: #d5dcda;
+  --plate: #262b2e;
+  --plate-ink: #eceeec;
+  --plate-ink-2: #a9b2b7;
+  --window: #121517;
+  --sheet: #f5f7f4; /* paper that lies on the desk: the diagram, the recorder, the bill */
+  --desk-solid: #e8ebe9; /* the same as --paper, for what overrides it */
+  --drum: #f3f3ef;
+  --drum-ink: #1b1f22;
+  --signal: #b3261e;
+  --on-signal: #ffffff;
+  --rim-lo: #7c858a;
+  --rim-hi: #d8dcde;
+  --rim-tick: #3a4246;
+  --cpu: #2f7fd8;
+  --gpu: #d9601f;
+  --ram: #00957a;
+  --others: #66727d;
+  --ok: #1f7a35;
+  --warn: #8a6200; /* what is close to a limit: orange is only the video card */
+  --critical: #b3261e;
+  --focus: #1757ac;
+  --den: #17191a; /* around the PC in three dimensions, dark in every theme */
+  --den-ink-2: #a9b0b2;
+}
+:root {
+  --gold: #b8964a; /* the contacts of a memory or a disk */
+  color-scheme: light;
+  --font: "Bahnschrift", "DIN Alternate", "Arial Narrow", system-ui, sans-serif;
+  /* The small sizes grow with what each one chose; the big ones are big already. */
+  --text: 1;
+  --t-xxs: calc(0.6875rem * var(--text));
+  --t-xs: calc(0.75rem * var(--text));
+  --t-sm: calc(0.8125rem * var(--text));
+  --t-base: calc(1rem * var(--text));
+  --t-md: calc(1.25rem * var(--text));
+  --t-h3: calc(1.125rem * (0.5 + 0.5 * var(--text)));
+  --t-lg: calc(1.625rem * (0.5 + 0.5 * var(--text)));
+  --t-fig: 1.75rem;
+  --t-xl: 2.625rem;
+  --t-xxl: 4.25rem;
+  --s1: 0.25rem;
+  --s2: 0.5rem;
+  --s3: 1rem;
+  --s4: 1.5rem;
+  --s5: 2.5rem;
+  --s6: 4rem;
+  --radius-s: 2px;
+  --radius-m: 0.375rem;
+  --shade: rgba(0, 0, 0, 0.4);
+
+  --rim: 60rem; /* one disc revolution, mirrored by RIM_PX in the script */
+}
+[data-size="2"] {
+  --text: 1.15;
+}
+[data-size="3"] {
+  --text: 1.3;
+}
+/* Only on the screen: paper is always light, and with the usual ink. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+  }
+  :root[data-theme="dark"],
+  [data-theme="dark"] [data-palette="ink"] {
+    --paper: #12181d;
+    --ink: #dde4e8;
+    --ink-2: #98a6b1;
+    --rule: #33404a;
+    --wash: #1d2830;
+    --chart-grid: #26323b;
+    --plate: #2c3337;
+    --sheet: #182129;
+    --desk-solid: #12181d;
+    --cpu: #338ced;
+    --gpu: #e76624;
+    --ram: #00a888;
+    --others: #7d8b96;
+    --ok: #3fb35a;
+    --warn: #dcb041;
+    --critical: #ef5b52;
+    --focus: #84b9f3;
+  }
+  [data-palette="blueprint"] {
+    --paper: #dde7f1;
+    --sheet: #eef4fa;
+    --desk-solid: #dde7f1;
+    --ink: #12386b;
+    --ink-2: #3f5e87;
+    --rule: #a9bfd8;
+    --wash: #cddceb;
+    --chart-grid: #cbdaea;
+    --plate: #123a6e;
+    --plate-ink: #eef4fc;
+    --plate-ink-2: #b3cae6;
+    --cpu: #2471cf;
+    --gpu: #cf5413;
+    --ram: #00856c;
+    --others: #5f7288;
+    --ok: #1d7335;
+    --warn: #7d5a00;
+    --critical: #b3261e;
+    --focus: #0b57b8;
+    --den: #0b1d38;
+  }
+  [data-palette="sepia"] {
+    --paper: #e9dfcb;
+    --sheet: #f4ecdc;
+    --desk-solid: #e9dfcb;
+    --ink: #3a281a;
+    --ink-2: #6a5541;
+    --rule: #c3b297;
+    --wash: #dccfb6;
+    --chart-grid: #ddd0b8;
+    --plate: #3b2d22;
+    --plate-ink: #f3e9d8;
+    --plate-ink-2: #c9b79e;
+    --cpu: #2a6db5;
+    --gpu: #c2501a;
+    --ram: #12835c;
+    --others: #766a5c;
+    --ok: #2f6b27;
+    --warn: #7a5600;
+    --critical: #a8261c;
+    --focus: #1d4f91;
+    --den: #1a140f;
+  }
+  [data-palette="contrast"] {
+    --paper: #ffffff;
+    --sheet: #f4f4f4;
+    --desk-solid: #ffffff;
+    --ink: #000000;
+    --ink-2: #2e2e2e;
+    --rule: #6b6b6b;
+    --wash: #e6e6e6;
+    --chart-grid: #c4c4c4;
+    --plate: #000000;
+    --plate-ink: #ffffff;
+    --plate-ink-2: #d6d6d6;
+    --cpu: #0a62c9;
+    --gpu: #bf4a0c;
+    --ram: #007a62;
+    --others: #4d4d4d;
+    --ok: #00601c;
+    --warn: #6b4a00;
+    --critical: #a80000;
+    --focus: #0043b0;
+    --den: #000000;
+    --den-ink-2: #d6d6d6;
+  }
+  :is([data-theme="dark"], [data-theme="dark"] *)[data-palette="blueprint"] {
+    --paper: #0d2a52;
+    --sheet: #123361;
+    --desk-solid: #0d2a52;
+    --ink: #eef4fc;
+    --ink-2: #a9c3e4;
+    --rule: #3a5f93;
+    --wash: #1c427a;
+    --chart-grid: #21477d;
+    --plate: #091e3c;
+    --plate-ink-2: #a9c3e4;
+    --cpu: #6fb4ff;
+    --gpu: #ff9a5c;
+    --ram: #3fd0aa;
+    --others: #93a9c4;
+    --ok: #5fd08a;
+    --warn: #ffd479;
+    --critical: #ff9189;
+    --focus: #ffd479;
+  }
+  :is([data-theme="dark"], [data-theme="dark"] *)[data-palette="sepia"] {
+    --paper: #1c1611;
+    --sheet: #261e17;
+    --desk-solid: #1c1611;
+    --ink: #ecdfc9;
+    --ink-2: #b5a389;
+    --rule: #4a3c2e;
+    --wash: #33281d;
+    --chart-grid: #342a20;
+    --plate: #2f251b;
+    --cpu: #4f97e6;
+    --gpu: #e8702f;
+    --ram: #1fae90;
+    --others: #95887a;
+    --ok: #5dbb62;
+    --warn: #e3b85a;
+    --critical: #f3766c;
+    --focus: #e9c27c;
+  }
+  :is([data-theme="dark"], [data-theme="dark"] *)[data-palette="contrast"] {
+    --paper: #000000;
+    --sheet: #141414;
+    --desk-solid: #000000;
+    --ink: #ffffff;
+    --ink-2: #d0d0d0;
+    --rule: #8c8c8c;
+    --wash: #242424;
+    --chart-grid: #3a3a3a;
+    --plate: #1a1a1a;
+    --cpu: #5ca8ff;
+    --gpu: #ff8640;
+    --ram: #28c9a2;
+    --others: #b8b8b8;
+    --ok: #5fe07f;
+    --warn: #ffd84d;
+    --critical: #ff8078;
+    --focus: #ffe14d;
+  }
+  /* Every kind of colour blindness tells these apart, also by how light they are. */
+  [data-colours="safe"] {
+    --cpu: #1c62d8;
+    --gpu: #d65f0e;
+    --ram: #71073a;
+  }
+  :is([data-theme="dark"], [data-theme="dark"] *)[data-colours="safe"],
+  [data-colours="safe"] .bench {
+    --cpu: #6f9bff;
+    --gpu: #e0661c;
+    --ram: #ffd0e4;
+  }
+  [data-colours="safe"] .bench {
+    --cold: #2a5fa8;
+    --warm: #9a9384;
+    --glow: #ffe14d;
+  }
+  [data-colours="safe"] .view {
+    --cpu: #8fb2ff;
+    --gpu: #ff8a3d;
+    --ram: #ffd0e4;
+  }
+}
+/* Graph paper: a blueprint is drawn on a grid. */
+[data-palette="blueprint"] body {
+  background-image:
+    linear-gradient(var(--chart-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--chart-grid) 1px, transparent 1px);
+  background-size: 2rem 2rem;
+  background-attachment: fixed;
+}
+
+* {
+  box-sizing: border-box;
+}
+/* Everything is measured in rem, and the rem grows with the window: the page fills it the same
+   on a laptop and on a big monitor. Mirrored by U in the script. */
+html {
+  font-size: clamp(16px, 1.37vw, 25px);
+  scroll-behavior: smooth;
+  overflow-x: clip;
+  interpolate-size: allow-keywords;
+}
+html[lang="en"] body:not(.ready) {
+  visibility: hidden;
+} /* until its texts are in place */
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: var(--t-base);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+p,
+h1,
+h2,
+h3 {
+  margin: 0;
+}
+a {
+  color: inherit;
+  text-underline-offset: 0.1875rem;
+  text-decoration-color: var(--ink-2);
+}
+a:hover {
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 2px;
+}
+a:active {
+  color: var(--ink-2);
+}
+[hidden] {
+  display: none !important;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.remote .only-pc,
+.remote:not(.control) .only-control {
+  display: none !important;
+}
+.ground {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.wrap {
+  max-width: 70rem;
+  margin: 0 auto;
+  padding: 0 var(--s4);
+}
+section {
+  margin-top: 5.5rem;
+  scroll-margin-top: 5rem;
+}
+.page > section:first-child {
+  margin-top: var(--s4);
+}
+.page {
+  min-height: 70vh;
+} /* so that the footer does not jump from one to another */
+h2 {
+  font-size: var(--t-lg);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+h3 {
+  font-size: var(--t-base);
+  font-weight: 600;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.note {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.note,
+.plain {
+  max-width: 78ch;
+  text-wrap: pretty;
+} /* longer lines are hard to follow */
+
+/* ---------- header ---------- */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 3.625rem;
+  border-image: linear-gradient(var(--paper) calc(100% - 2px), var(--ink) 0) fill 0 / /0 100vmax; /* as wide as the window */
+}
+.brand a {
+  text-decoration: none;
+}
+.brand a:hover {
+  color: var(--ink-2);
+}
+.brand,
+.brand a {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--t-lg);
+  font-weight: 700;
+  font-stretch: condensed;
+  letter-spacing: -0.01em;
+}
+.brand svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+#menu {
+  position: relative;
+  display: flex;
+  align-self: stretch;
+  margin-left: var(--s3);
+}
+nav a {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--s3);
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+nav a:hover {
+  color: var(--ink);
+  background: var(--wash);
+}
+nav a:active {
+  background: var(--rule);
+}
+nav a:focus-visible {
+  outline-offset: -0.25rem;
+}
+nav a[aria-current] {
+  color: var(--ink);
+}
+/* One mark that slides to the current page. */
+#menu::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 0.375rem;
+  background: var(--ink);
+  transform-origin: 0 0;
+  transform: translateX(var(--mark-x, 0px)) scaleX(var(--mark-w, 0));
+  transition: transform 0.35s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.status {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.status p {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.status p::before {
+  content: "";
+  flex: none;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border-radius: 50%;
+  background: var(--ink-2);
+}
+.status[data-state="live"] p::before {
+  background: var(--ok);
+}
+.status[data-state="lost"] p::before {
+  background: var(--critical);
+}
+.bar-watts {
+  font-size: var(--t-md);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.bar-watts:empty {
+  display: none;
+}
+.prefs {
+  display: flex;
+  gap: var(--s1);
+}
+.pref {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border-color: transparent;
+  color: var(--ink-2);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.pref:hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+.pref:active {
+  background: var(--rule);
+}
+.pref svg {
+  width: 1.375rem;
+  height: 1.375rem;
+  overflow: visible;
+}
+/* The sun shrinks and puts its rays out; the moon is the same disc with a bite. */
+.pref :is(.orb, .bite, .rays, .half) {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 0.5s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.3s;
+}
+.orb {
+  fill: currentColor;
+}
+.rays {
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.half circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+.half path {
+  fill: currentColor;
+}
+.pref:not([data-mode="dark"]) .bite {
+  transform: translate(70%, -70%);
+}
+.pref:not([data-mode="light"]) .rays {
+  transform: rotate(-60deg) scale(0.3);
+  opacity: 0;
+}
+.pref[data-mode="light"] .orb {
+  transform: scale(0.56);
+}
+.pref[data-mode="auto"] .orb {
+  opacity: 0;
+}
+.pref:not([data-mode="auto"]) .half {
+  transform: rotate(180deg) scale(0.6);
+  opacity: 0;
+}
+/* What was chosen, for a moment: an icon alone does not say that it follows Windows. */
+.said {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  right: 0;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-s);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--t-xs);
+  font-weight: 400;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.said.shows {
+  opacity: 1;
+}
+button,
+.button {
+  display: inline-block;
+  text-decoration: none;
+  line-height: 1.45;
+  font: inherit;
+  font-size: var(--t-sm);
+  color: var(--ink);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-s);
+  padding: var(--s1) var(--s2);
+}
+:is(button, .button):hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+:is(button, .button):active {
+  transform: translateY(1px);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+  background: transparent;
+  color: var(--ink);
+  transform: none;
+}
+
+button.danger {
+  border-color: var(--critical);
+  color: var(--critical);
+}
+button.danger:hover {
+  background: var(--critical);
+  color: var(--on-signal);
+}
+button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+:is(button, .button).primary {
+  font-size: var(--t-base);
+  padding: var(--s2) var(--s4);
+  background: var(--ink);
+  color: var(--paper);
+}
+:is(button, .button).primary:hover {
+  background: var(--ink-2);
+}
+button.primary:disabled {
+  background: var(--ink);
+  color: var(--paper);
+}
+.choice {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+  font-size: var(--t-sm);
+}
+.choice label {
+  position: relative;
+}
+/* It draws nothing by itself. With opacity 0, Chrome painted the chosen one over the name of the next. */
+:is(.choice, .palettes) input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  appearance: none;
+  outline: none;
+  pointer-events: none;
+}
+.choice span {
+  display: block;
+  padding: var(--s1) var(--s2);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.choice span:hover {
+  color: var(--ink);
+}
+.choice span:active {
+  transform: translateY(1px);
+}
+.choice input:checked + span {
+  background: var(--ink);
+  color: var(--paper);
+}
+.choice input:focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---------- line-style key ---------- */
+.sheet {
+  --paper: var(--sheet);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+}
+/* Its title runs along the edge, like in a drawing. */
+.edge {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--ink);
+}
+.edge h2 {
+  padding: var(--s2) var(--s4);
+  font-size: var(--t-md);
+}
+.edge .key {
+  padding: 0 var(--s4);
+  align-items: center;
+}
+.sheet .diagram {
+  padding: var(--s4);
+}
+.sheet .notice {
+  margin: var(--s4) var(--s4) 0;
+}
+.key {
+  display: flex;
+  gap: var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.key li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.key i {
+  width: 1.75rem;
+  border-top: 0.1875rem solid var(--ink);
+}
+.key i.est {
+  border-top-style: dashed;
+}
+.key i.none {
+  border-top: 2px dotted var(--ink-2);
+}
+.notice {
+  margin-top: var(--s4);
+  padding: var(--s3) var(--s4);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-m);
+  max-width: 72ch;
+}

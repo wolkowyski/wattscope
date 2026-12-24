@@ -1,8 +1,12 @@
 "use strict";
-const L = (es, en) => navigator.language.startsWith("es") ? es : en, $ = (id) => document.getElementById(id);
+const L = (es, en) => (navigator.language.startsWith("es") ? es : en),
+  $ = (id) => document.getElementById(id);
 document.documentElement.lang = L("es", "en");
 $("title").textContent = L("Falta la clave", "The key is missing");
-$("how").textContent = L("En la PC, abrí wattscope, andá a «En tu celular» y escaneá el código. También podés escribir la clave que aparece debajo.", "On the PC, open wattscope, go to “On your phone” and scan the code. You can also type the key shown under it.");
+$("how").textContent = L(
+  "En la PC, abrí wattscope, andá a «En tu celular» y escaneá el código. También podés escribir la clave que aparece debajo.",
+  "On the PC, open wattscope, go to “On your phone” and scan the code. You can also type the key shown under it.",
+);
 $("label").textContent = L("Clave", "Key");
 $("enter").textContent = L("Entrar", "Come in");
 async function pair(key) {
@@ -11,9 +15,15 @@ async function pair(key) {
   try {
     const res = await fetch("/pair", { method: "POST", body: key });
     if (res.ok) return location.replace("/");
-    $("say").textContent = L("Esa clave ya se usó o cambió. Cada una deja entrar a un solo equipo: fijate en la PC cuál es la de ahora.", "That key was already used or it changed. Each one lets a single device in: check on the PC which one it is now.");
+    $("say").textContent = L(
+      "Esa clave ya se usó o cambió. Cada una deja entrar a un solo equipo: fijate en la PC cuál es la de ahora.",
+      "That key was already used or it changed. Each one lets a single device in: check on the PC which one it is now.",
+    );
   } catch {
-    $("say").textContent = L("La PC no responde. Fijate si wattscope sigue abierto.", "The PC does not answer. Check that wattscope is still open.");
+    $("say").textContent = L(
+      "La PC no responde. Fijate si wattscope sigue abierto.",
+      "The PC does not answer. Check that wattscope is still open.",
+    );
   }
   $("enter").disabled = false;
 }
@@ -27,5 +37,9 @@ readCode();
 addEventListener("hashchange", readCode); // scanned again with this page open
 $("form").addEventListener("submit", (e) => {
   e.preventDefault();
-  pair($("key").value.toLowerCase().replace(/[^a-z0-9]/g, ""));
+  pair(
+    $("key")
+      .value.toLowerCase()
+      .replace(/[^a-z0-9]/g, ""),
+  );
 });

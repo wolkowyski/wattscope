@@ -1,0 +1,1152 @@
+/* ---------- each part from the inside ---------- */
+/* Dark in both themes, like the plate of the meter: heat only shows on something dark. */
+.bench {
+  --paper: var(--den);
+  --ink: #e8eaea;
+  --ink-2: var(--den-ink-2);
+  --rule: color-mix(in srgb, var(--den) 82%, #cfe0e6);
+  --hover: color-mix(in srgb, var(--den) 90%, #ffffff);
+  --plate-ink: var(--ink);
+  --plate-ink-2: var(--ink-2);
+  --window: #0b0c0d;
+  --solid: #4b5356;
+  --land: #7d8a86;
+  --cold: #1f7c8c;
+  --warm: #e8742c;
+  --glow: #ffe07a;
+  --focus: #ffffff;
+  --cpu: #338ced;
+  --gpu: #e76624;
+  --ram: #00a888;
+  --others: #a7b0b3;
+  margin-top: var(--s4);
+  border: 2px solid var(--solid);
+  border-radius: var(--radius-m);
+  background: var(--paper);
+  color: var(--ink);
+  overflow: hidden;
+}
+/* Each scale has its own colours, from dark to light, so that one view is not taken for another. */
+.bench[data-paint="temp"] {
+  --cold: #2e6fb8;
+  --warm: #dc5a4e;
+  --glow: #ffd9a0;
+}
+.bench[data-paint="use"] {
+  --cold: #2b6f78;
+  --warm: #3fb489;
+  --glow: #e4f58a;
+}
+.view {
+  /* Lighter steps of the same hues: here they are thin lines. */
+  --cpu: #7cbcff;
+  --gpu: #ff9d6b;
+  --ram: #4fd8b6;
+  --others: #c3cacc;
+  position: relative;
+  height: clamp(27.5rem, 78vh, 40rem);
+}
+.view {
+  isolation: isolate;
+}
+.view .relief {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#plan {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.turning #plan {
+  cursor: grabbing !important;
+}
+#plan:focus {
+  outline: none;
+}
+#plan:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -0.375rem;
+}
+#leaders {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.leaders {
+  fill: none;
+  transition: opacity 0.2s;
+}
+.leaders.waiting {
+  opacity: 0;
+  transition: none;
+}
+.leaders path {
+  stroke: var(--c);
+  stroke-width: 1.5;
+}
+.leaders circle {
+  fill: var(--c);
+  stroke: var(--paper);
+  stroke-width: 1.5;
+}
+.leaders [data-kind="est"] path {
+  stroke-dasharray: 6 4;
+}
+.leaders [data-kind="none"] path {
+  stroke-dasharray: 1 4;
+  stroke-linecap: round;
+}
+.leaders .hot path {
+  stroke-width: 2.5;
+}
+.leaders .aside {
+  opacity: 0.2;
+}
+.leaders .behind circle {
+  fill: var(--paper);
+  stroke: var(--c);
+} /* something covers the part */
+
+.tabs {
+  position: absolute;
+  inset: 2.5rem 2rem 1.75rem;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.column {
+  width: calc(11.75rem * var(--text));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.tabs button {
+  display: grid;
+  padding: var(--s2) var(--s2) var(--s1);
+  text-align: left;
+  color: var(--ink);
+  pointer-events: auto;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--c);
+  border-radius: 0;
+  transition: background 0.2s;
+}
+.tabs button b {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 600;
+  font-size: var(--t-base);
+}
+.tabs button .icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--c);
+}
+.tabs button span {
+  white-space: nowrap;
+}
+.tabs button .w {
+  font-size: var(--t-md);
+  font-weight: 300;
+  line-height: 1.2;
+}
+.tabs button .dim {
+  font-size: var(--t-sm);
+  min-height: 1.45em;
+}
+.tabs button {
+  background: color-mix(in srgb, var(--paper) 72%, transparent);
+} /* to read over the relief */
+.tabs button:is(:hover, .hot) {
+  color: var(--ink);
+  background: var(--hover);
+}
+.tabs button:active {
+  background: var(--rule);
+}
+.tabs button[aria-selected="true"] {
+  background: var(--hover);
+  box-shadow: inset 0 -0.1875rem var(--c);
+}
+.bench .dim {
+  color: var(--ink-2);
+}
+.bench .tip {
+  background: var(--window);
+  color: var(--ink);
+  border: 1px solid var(--ink-2);
+  max-width: 17.5rem;
+  top: 0;
+}
+.bench .tip b {
+  font-weight: 600;
+}
+
+/* A part on its own: the drawing at the left, and beside it what is told about it. */
+.lesson {
+  position: relative;
+  z-index: 2;
+  width: 27rem;
+  margin-left: auto;
+  min-height: 100%;
+  display: grid;
+  align-content: start;
+  gap: var(--s3);
+  padding: var(--s4);
+  background: color-mix(in srgb, var(--paper) 84%, transparent);
+  border-left: 1px solid var(--rule);
+}
+.lesson[hidden] {
+  display: none;
+}
+.alone .view {
+  height: auto;
+  min-height: clamp(27.5rem, 78vh, 40rem);
+}
+.alone .view:not(.flat) :is(.tabs, .leaders) {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.3s,
+    visibility 0s 0.3s;
+}
+.view:not(.flat) .tabs {
+  transition: opacity 0.5s 0.3s;
+}
+.alone .moves :is(#plan-build, #plan-apart, #plan-air, #plan-desk, #plan-photo) {
+  display: none;
+}
+#part-open {
+  position: absolute;
+  z-index: 2;
+  left: 1.5rem;
+  bottom: 1.25rem;
+}
+.lesson {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 1.25rem;
+  gap: 0.75rem;
+}
+.lesson-try {
+  margin: 0;
+  display: grid;
+  gap: var(--s2);
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+}
+.lesson h3 {
+  font-size: var(--t-lg);
+}
+:is(.lesson, .lesson-more) h4 {
+  margin: 0;
+  font-size: var(--t-base);
+  font-weight: 600;
+}
+:is(.lesson, .lesson-more) p {
+  text-wrap: pretty;
+}
+#lesson-lead {
+  font-size: calc(0.9375rem * var(--text));
+}
+#try-say {
+  min-height: 2.9em;
+}
+.lesson-more {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: var(--s4) var(--s5);
+  padding: var(--s4) var(--s4) 0;
+}
+.lesson-more[hidden] {
+  display: none;
+}
+.lesson-more section {
+  margin: 0;
+  display: grid;
+  gap: var(--s2);
+  align-content: start;
+}
+#lesson-why {
+  max-width: 62ch;
+}
+.lesson-nav button {
+  flex: none;
+  white-space: nowrap;
+}
+.lesson-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.lesson-nav .near {
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  font-size: var(--t-md);
+  line-height: 1;
+}
+#part-back {
+  margin-right: auto;
+  padding: 0.375rem 0.75rem;
+}
+#lesson-which {
+  flex: 0 1 9rem;
+  min-width: 0;
+}
+#lesson-which select {
+  width: 100%;
+  height: 2.25rem;
+  padding: 0 var(--s2);
+  background: var(--paper);
+  border: 1px solid var(--ink-2);
+  border-radius: var(--radius-s);
+  text-overflow: ellipsis;
+}
+.formula {
+  font-size: 1.75rem;
+  font-weight: 300;
+  white-space: pre;
+}
+#here-cells {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s3);
+  margin: 0;
+}
+#here-cells dt {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+#here-cells dd {
+  margin: 0;
+  font-size: var(--t-md);
+  font-weight: 300;
+  line-height: 1.25;
+}
+#here-cells small {
+  display: block;
+  font-size: var(--t-xs);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+#here-cells small:empty {
+  display: none;
+}
+.slide {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--s1) var(--s3);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.slide output {
+  color: var(--ink);
+}
+.slide input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--c);
+  cursor: pointer;
+}
+.try-controls {
+  display: grid;
+  gap: var(--s2);
+}
+.try-fig {
+  display: block;
+  width: 100%;
+  background: var(--window);
+  border-radius: var(--radius-m);
+}
+.try-fig text {
+  fill: var(--ink-2);
+  font-size: 15px;
+}
+.try-fig .strong {
+  fill: var(--ink);
+}
+.try-fig .big {
+  fill: var(--ink);
+  font-size: 34px;
+  font-weight: 300;
+}
+.cube {
+  stroke: var(--window);
+  stroke-width: 1.5;
+  fill: var(--c);
+}
+.cube.top {
+  fill: color-mix(in oklab, var(--c) 72%, #ffffff);
+}
+.cube.end {
+  fill: color-mix(in oklab, var(--c) 62%, #000000);
+}
+.ghost {
+  fill: none;
+  stroke: var(--ink);
+  stroke-dasharray: 5 4;
+}
+.axis {
+  fill: none;
+  stroke: var(--ink-2);
+}
+.trace {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 3;
+}
+.drop {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-dasharray: 3 4;
+}
+.dot {
+  fill: var(--ink);
+  stroke: var(--window);
+  stroke-width: 2;
+}
+.cell rect:first-child {
+  fill: none;
+  stroke: var(--solid);
+}
+.cell .charge {
+  fill: var(--c);
+}
+.cell.lost rect:first-child {
+  stroke: var(--critical);
+  stroke-width: 2;
+}
+.bench {
+  --critical: #ff7a70;
+}
+.sweep {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.lane-back {
+  fill: rgba(255, 255, 255, 0.09);
+}
+.race {
+  fill: var(--c);
+}
+.out {
+  fill: var(--c);
+}
+.lost:is(path) {
+  fill: var(--glow);
+}
+.wire {
+  fill: none;
+  stroke: var(--solid);
+  stroke-width: 2;
+}
+.bus {
+  stroke: var(--ink-2);
+  stroke-width: 4;
+}
+.coil .warm {
+  fill: var(--glow);
+}
+.coil:not(.on) .wire {
+  opacity: 0.3;
+}
+.coil.on .lane-back {
+  fill: var(--c);
+}
+/* The names of what an opened part has inside. */
+.tags {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-size: var(--t-sm);
+}
+.tags[hidden] {
+  display: none;
+}
+.tags svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.tags path {
+  fill: none;
+  stroke: var(--ink-2);
+}
+.tags circle {
+  fill: var(--ink);
+  stroke: var(--paper);
+  stroke-width: 1.5;
+}
+.tags text {
+  display: none;
+  fill: var(--paper);
+  font-size: 12px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+.tags span {
+  position: absolute;
+  max-width: 12rem;
+  padding: 0.125rem 0.5rem;
+  background: var(--window);
+  border-radius: var(--radius-s);
+  line-height: 1.3;
+  transform: translateY(-50%);
+}
+
+/* Without WebGL there is no drawing: the parts themselves fill its place. */
+.flat {
+  height: auto;
+}
+.flat :is(#plan, #leaders, .relief) {
+  display: none;
+}
+.flat .lesson {
+  width: auto;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+.flat + .block :is(.paint, #part-open, #plan-apart, #plan-air, #plan-desk, #plan-photo, .near, #plan-home) {
+  display: none;
+}
+.flat .builder-box {
+  position: static;
+  width: auto;
+  border: 0;
+}
+.flat.building .tabs {
+  display: none;
+}
+.flat .tabs {
+  position: static;
+  padding: var(--s4);
+  gap: var(--s4);
+}
+.flat .column {
+  flex: 1;
+  width: auto;
+  gap: var(--s2);
+  justify-content: start;
+}
+
+/* The photo: what is inside the frame is what is saved. */
+.photo-frame {
+  position: absolute;
+  pointer-events: none;
+  outline: 1px solid var(--ink-2);
+  box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--window) 72%, transparent);
+}
+.photo-frame p {
+  position: absolute;
+  left: 1rem;
+  bottom: 0.75rem;
+  font-size: var(--t-sm);
+  white-space: pre-line;
+}
+.photo-frame[data-back="none"] {
+  outline-style: dashed;
+}
+.photo:is([data-back="plain"], [data-back="none"]) .relief {
+  visibility: hidden;
+}
+.photo-box {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2) var(--s3);
+  padding: 0.75rem var(--s3);
+}
+.photo-box .choice,
+.photo-box button {
+  background: var(--paper);
+}
+.photo-box button:hover {
+  background: var(--ink);
+}
+#photo-say {
+  font-size: var(--t-sm);
+}
+#photo-say:empty {
+  display: none;
+}
+/* What is chosen to build the PC, beside the drawing. */
+:is(.building, .photo) :is(.tabs, .leaders) {
+  visibility: hidden;
+}
+.builder-box {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 22rem;
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  border-left: 1px solid var(--rule);
+}
+.builder {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: var(--s3);
+  padding: var(--s3) 1.25rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+#builder-say {
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--rule);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.pick {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pick legend {
+  padding: 0 0 0.375rem;
+  font-weight: 600;
+  font-size: var(--t-sm);
+}
+.pick .choice label {
+  flex: 1;
+}
+.pick .choice span {
+  text-align: center;
+  white-space: nowrap;
+}
+.step {
+  display: grid;
+  grid-template-columns: 1fr 2rem 2rem 2rem;
+  align-items: center;
+  text-align: center;
+  font-size: var(--t-sm);
+}
+.step > span {
+  text-align: left;
+  line-height: 1.25;
+}
+.step small {
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+}
+.step b {
+  font-size: var(--t-base);
+  font-weight: 400;
+}
+.step small {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.5rem;
+}
+.step .flow {
+  height: auto;
+  padding: 0 0.5rem;
+  font-size: var(--t-xs);
+  line-height: 1.375rem;
+}
+.step .flow::before {
+  content: "→ ";
+}
+.step .flow[data-way="out"]::before {
+  content: "← ";
+}
+#builder .aside {
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.step button {
+  height: 2rem;
+  padding: 0;
+  font-size: var(--t-base);
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--t-sm);
+}
+.check input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.check input[type="color"] {
+  width: 2.5rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1px solid var(--ink-2);
+  background: none;
+}
+
+.block {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  margin: 0 0.75rem;
+  border: 1px solid var(--rule);
+}
+.block > * {
+  padding: var(--s3);
+}
+.block > * + * {
+  border-left: 1px solid var(--rule);
+}
+.paint {
+  display: grid;
+  gap: var(--s2);
+}
+.paint {
+  align-content: center;
+}
+.paint .choice {
+  flex-wrap: wrap;
+}
+.paint .choice span {
+  padding-inline: 0.75rem;
+}
+.scale {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+}
+.scale-parts {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 1.125rem;
+}
+.scale-parts .icon {
+  position: absolute;
+  width: 1.125rem;
+  height: 1.125rem;
+  transform: translateX(-50%);
+  color: var(--ink);
+}
+.scale > svg {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 0.5rem;
+  overflow: visible;
+}
+.scale > svg path {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.scale span:last-of-type {
+  text-align: right;
+}
+.scale i {
+  grid-column: 1 / -1;
+  height: 0.5rem;
+  margin-bottom: 2px;
+  background: linear-gradient(90deg in oklab, var(--cold), var(--warm), var(--glow));
+}
+.scale p {
+  grid-column: 1 / -1;
+}
+.moves {
+  display: grid;
+  gap: var(--s2);
+  align-content: center;
+}
+.moves > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.moves button {
+  padding: 0.375rem 0.625rem;
+}
+.moves .near {
+  width: 2.25rem;
+  font-size: var(--t-base);
+  line-height: 1;
+}
+.moves button:disabled {
+  opacity: 0.4;
+}
+.block .note {
+  align-self: center;
+  max-width: 62ch;
+}
+
+.panel {
+  min-width: 0;
+  padding: var(--s4);
+  display: grid;
+  gap: var(--s4);
+  align-content: start;
+}
+.panel h3 {
+  margin: 0;
+  font-size: var(--t-md);
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: var(--s3) var(--s4);
+  margin: 0;
+}
+.facts dt {
+  font-size: var(--t-sm);
+  color: var(--plate-ink-2);
+}
+.facts dd {
+  margin: 0;
+  font-size: var(--t-lg);
+  font-weight: 300;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.stage {
+  min-height: 12.5rem;
+  display: grid;
+  gap: var(--s3);
+  align-content: center;
+}
+.stage-label {
+  font-size: var(--t-sm);
+  color: var(--plate-ink-2);
+}
+.stage-label:empty {
+  display: none;
+}
+
+.die {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 0.375rem;
+  padding: 0.625rem;
+  background: var(--window);
+  border-radius: var(--radius-m);
+}
+.core {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  min-height: 5.75rem;
+  overflow: hidden;
+  border-radius: var(--radius-s);
+  background: rgba(255, 255, 255, 0.06);
+}
+.core .fill {
+  position: absolute;
+  inset: 0;
+  background: var(--cpu);
+  opacity: 0.75;
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 0.5s ease-out;
+}
+.core-text {
+  position: relative;
+  z-index: 1;
+  order: -1;
+  display: grid;
+  align-content: space-between;
+  padding: var(--s2);
+  font-size: var(--t-xs);
+  color: var(--plate-ink);
+}
+.core-text b {
+  font-size: var(--t-md);
+  font-weight: 400;
+}
+/* With many cores, smaller blocks; the efficient ones have less ink. */
+.die.dense {
+  grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
+}
+.dense .core {
+  min-height: 4.25rem;
+}
+.dense .core-text {
+  padding: 0.375rem;
+}
+.dense .core-text b {
+  font-size: var(--t-base);
+}
+.dense .lanes {
+  padding: 0.375rem;
+}
+.core.slow .fill {
+  opacity: 0.45;
+}
+.lanes {
+  position: relative;
+  display: flex;
+  gap: 0.1875rem;
+  padding: var(--s2);
+}
+.lane {
+  width: 0.375rem;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 1px;
+}
+.lane i {
+  display: block;
+  height: 100%;
+  background: var(--plate-ink);
+  border-radius: 1px;
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 0.5s ease-out;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s5);
+  align-items: center;
+}
+.gauges {
+  display: grid;
+  gap: var(--s2);
+}
+.gauge {
+  display: grid;
+  grid-template-columns: 9.25rem minmax(3.75rem, 1fr) auto;
+  gap: var(--s3);
+  align-items: center;
+  font-size: var(--t-sm);
+}
+.gauge > :last-child {
+  min-width: 2.75rem;
+  text-align: right;
+}
+.track {
+  height: 0.625rem;
+  overflow: hidden;
+  border-radius: 1px;
+  background: rgba(0, 0, 0, 0.4);
+}
+.track i {
+  display: block;
+  height: 100%;
+  background: var(--c);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.5s ease-out;
+}
+.vram {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 0.25rem;
+  margin: var(--s2) 0 var(--s3);
+}
+.vram i {
+  height: 1.625rem;
+  overflow: hidden;
+  border-radius: 1px;
+  background: rgba(0, 0, 0, 0.4);
+}
+.vram b {
+  display: block;
+  height: 100%;
+  background: var(--gpu);
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 0.5s ease-out;
+}
+
+.sticks {
+  display: grid;
+  gap: var(--s3);
+}
+.stick {
+  display: grid;
+  grid-template-columns: minmax(11.25rem, 1.2fr) 1fr;
+  gap: var(--s3);
+  align-items: center;
+}
+.chips {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.375rem;
+  padding: 0.5rem 0.625rem 0.875rem;
+  border-radius: 2px;
+  border-bottom: 0.3125rem solid var(--gold);
+  background: color-mix(in srgb, var(--ram) 45%, var(--window));
+}
+.chips i {
+  flex: 1;
+  height: 1.625rem;
+  max-width: 1.875rem;
+  border-radius: 1px;
+  background: var(--window);
+  overflow: hidden;
+}
+.chips b {
+  display: block;
+  height: 100%;
+  background: var(--ram);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.5s ease-out;
+}
+.stick p {
+  display: grid;
+  font-size: var(--t-sm);
+}
+.stick p b,
+.drive b {
+  font-size: var(--t-base);
+  font-weight: 600;
+}
+
+.drives {
+  display: grid;
+  gap: var(--s3);
+}
+.drive {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(7.5rem, 1fr) minmax(12.5rem, 1.2fr) minmax(9.375rem, auto) 3rem;
+  gap: var(--s3);
+  align-items: center;
+  font-size: var(--t-sm);
+}
+.drive > div:nth-child(2) {
+  display: grid;
+}
+.drive .gauge {
+  grid-template-columns: auto minmax(3.125rem, 1fr) auto;
+  gap: var(--s2);
+}
+.drive > :last-child {
+  text-align: right;
+}
+.drive .art {
+  display: grid;
+  place-items: center;
+}
+.disk {
+  width: 5.5rem;
+  max-height: 2.75rem;
+}
+.disk .card {
+  fill: var(--solid);
+}
+.disk .chip {
+  fill: var(--window);
+  transition: fill 0.3s;
+}
+.disk .pins {
+  fill: var(--gold);
+}
+.disk .arm {
+  stroke: var(--plate-ink-2);
+  stroke-width: 4;
+}
+.working .chip {
+  fill: var(--c);
+}
+
+.rotors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4) var(--s5);
+}
+.rotors > div {
+  display: grid;
+  justify-items: center;
+  font-size: var(--t-sm);
+}
+.rotor {
+  width: 6.5rem;
+  height: 6.5rem;
+  margin-bottom: var(--s2);
+}
+.rotor .frame {
+  fill: color-mix(in srgb, var(--solid) 45%, var(--window));
+  stroke: var(--solid);
+  stroke-width: 1.5;
+}
+.rotor .screws {
+  fill: var(--window);
+  stroke: var(--solid);
+}
+.rotor .ring {
+  fill: var(--window);
+  stroke: var(--led, var(--solid));
+  stroke-width: 1.5;
+}
+.rotor .blades {
+  fill: color-mix(in srgb, var(--ink-2) 62%, var(--window));
+}
+.rotor .lead {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+.rotor .hub {
+  fill: var(--solid);
+  stroke: var(--window);
+  stroke-width: 1.5;
+}
+.rotor .cap {
+  fill: color-mix(in srgb, var(--ink-2) 45%, var(--window));
+}
+
+.curve {
+  display: grid;
+  gap: var(--s2);
+}
+.curve svg {
+  display: block;
+  width: 100%;
+  height: 13.75rem;
+}
+.curve text {
+  fill: var(--ink-2);
+  font-size: var(--t-xs);
+}
+.curve .line {
+  fill: none;
+  stroke: var(--rule);
+}
+.curve .band {
+  fill: var(--ink-2);
+  opacity: 0.35;
+}
+.curve .middle {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.curve .now {
+  fill: var(--ink);
+  opacity: 0.3;
+}
+.curve .at {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}

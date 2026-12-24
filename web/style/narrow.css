@@ -1,0 +1,854 @@
+/* ---------- narrow screens: the diagram turns vertical, top to bottom ---------- */
+/* Half of a screen is not enough for the diagram to lie down: it stands up, from the outlet to the parts. */
+@media (max-width: 1100px) {
+  .diagram {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .src {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    padding: 0;
+  }
+  .src p {
+    padding: 0;
+  }
+  .screen {
+    margin-left: auto;
+    grid-template-columns: auto auto;
+    gap: 0 var(--s2);
+    justify-items: start;
+  }
+  .screen .icon {
+    grid-row: span 2;
+  }
+  .src svg {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .seg {
+    grid-template-columns: 4.5rem 1fr;
+    grid-template-rows: auto auto;
+    align-items: center;
+    text-align: left;
+  }
+  .seg .fig,
+  .seg .note {
+    grid-column: 2;
+    padding: 0;
+  }
+  .seg .fig {
+    align-self: end;
+  }
+  .seg .note {
+    align-self: start;
+    min-height: 0;
+  }
+  .seg .run {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    height: 6.5rem;
+    margin: 0;
+  }
+  .diagram > * {
+    animation-name: draw-down;
+  }
+  [data-hero="outlet"] #ac-fig,
+  [data-hero="parts"] #dc-fig {
+    font-size: 3.5rem;
+  }
+  .seg .unmeasured {
+    grid-column: 2;
+    padding: 0;
+  }
+  .tree {
+    padding-top: 0;
+  }
+  .br {
+    grid-template-columns: 2.125rem minmax(0, 1fr) minmax(8.75rem, 30%);
+    margin-left: 4.125rem;
+  }
+  .br .icon {
+    width: 2.125rem;
+    height: 2.125rem;
+  }
+}
+@media (max-width: 860px) {
+  /* Only the menu stays on top: one tab for each page. */
+  header {
+    display: contents;
+  }
+  .wrap {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .brand,
+  .status,
+  .prefs {
+    padding-block: var(--s3);
+  }
+  #menu {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    order: 1;
+    grid-column: 1 / -1;
+    height: 3rem;
+    margin: 0;
+    border-image: linear-gradient(var(--paper) calc(100% - 2px), var(--ink) 0) fill 0 / /0 100vmax;
+  }
+  #menu a {
+    flex: 1;
+    justify-content: center;
+  }
+  .status {
+    justify-content: end;
+    margin-left: var(--s2);
+  }
+  .prefs {
+    align-items: center;
+    margin-left: var(--s2);
+  }
+  main {
+    order: 2;
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .foot {
+    grid-template-columns: 1fr 1fr;
+  }
+  .plate-name {
+    grid-column: 1 / -1;
+  }
+  section {
+    margin-top: var(--s6);
+    scroll-margin-top: 4rem;
+  }
+  .phone {
+    grid-template-columns: 1fr;
+  }
+  .handset {
+    justify-self: center;
+  }
+  .left-box,
+  .house {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--s3);
+  }
+  .day-plot {
+    height: 22rem;
+  }
+  .marks {
+    grid-template-columns: 1fr 1fr;
+  }
+  .marks div:nth-child(3) {
+    border-left: 0;
+  }
+  .marks div:nth-child(n + 3) {
+    border-top: 1px solid var(--rule);
+  }
+  /* First what it costs, and the meter below. */
+  .today {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: none;
+  }
+  .today .meter {
+    order: 1;
+    grid-column: 1 / -1;
+    border-radius: 0 0 var(--radius-m) var(--radius-m);
+    padding: var(--s3);
+  }
+  .today #disc {
+    order: 2;
+  }
+  .today > div {
+    padding: var(--s3);
+    border: 1px solid var(--rule);
+    border-bottom: 0;
+  }
+  .today > div + div {
+    border-left: 0;
+  }
+  .today > div:nth-last-of-type(1) {
+    grid-column: 1 / -1;
+    border-left: 1px solid var(--rule);
+  }
+  .when {
+    order: 1;
+    width: 100%;
+    justify-content: space-between;
+    margin: 0;
+  }
+  .when b {
+    min-width: 0;
+  }
+  :is(#told, #trial-alert) {
+    top: 3.375rem;
+  }
+  .period-bar {
+    position: relative;
+    top: 0;
+  }
+  [data-page="history"] section {
+    scroll-margin-top: 4rem;
+  }
+  .period {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .period .bill {
+    grid-area: auto;
+    margin: var(--s4) 0 var(--s3);
+  }
+  .plot {
+    height: 18rem;
+  }
+  .times {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: var(--s3);
+  }
+  #working {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--s3);
+  }
+  .guide {
+    grid-template-columns: 1fr;
+    padding: var(--s3);
+  }
+  .guide-do {
+    justify-content: space-between;
+  }
+  .guide li {
+    flex: 1;
+  }
+  .with-guide footer {
+    padding-bottom: 14rem;
+  }
+  /* The groups go in two columns on top, and each setting under its explanation. */
+  .plate {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plate-figure > div {
+    height: 20rem;
+  }
+  .pc-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side-box {
+    position: static;
+  }
+  .side {
+    grid-template-columns: 1fr 1fr;
+  }
+  .side a {
+    border: 0 solid var(--rule);
+    border-width: 0 1px 1px 0;
+  }
+  .side a + a {
+    border-top: 0;
+  }
+  .whatif {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .whatif form {
+    border-right: 0;
+  }
+  .whatif > * {
+    padding: var(--s3);
+  }
+  .set {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s3);
+  }
+  .sources li {
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+  }
+  .sources li > span {
+    grid-column: 2;
+  }
+  .figures summary {
+    grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  }
+  .figures .whence {
+    grid-column: 2 / -1;
+  }
+  .own {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s3);
+  }
+  .pane .phone {
+    grid-template-columns: 1fr;
+  }
+  /* The PC takes the upper part of the window and the text goes by below it. */
+  .tour {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin: 0;
+  }
+  .tour-pc {
+    grid-column: 1;
+    grid-row: auto;
+    top: 3rem;
+    z-index: 1;
+    height: 42svh;
+    background: linear-gradient(var(--desk-solid) 88%, transparent);
+  }
+  .tour-text {
+    grid-row: auto;
+  }
+  .stop.first {
+    min-height: 58svh;
+    align-content: start;
+    padding-top: var(--s4);
+  }
+  .stop:not(.first) {
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    gap: var(--s3);
+    min-height: 64svh;
+    align-items: start;
+    padding-top: var(--s4);
+  }
+  .stop:not(.first)::before {
+    left: calc(1.25rem - 1px);
+  }
+  .stop.first + .stop::before {
+    top: 3rem;
+  }
+  .stop:last-child::before {
+    bottom: calc(100% - 3rem);
+  }
+  .stop-node {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .stop-node :is(.icon, .hwinfo-logo) {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .stop-head,
+  .stop-body,
+  .stop-live {
+    padding-inline: var(--s3);
+  }
+  .stop h3 {
+    font-size: var(--t-md);
+  }
+  .hello-watts {
+    font-size: 5rem;
+  }
+  .stop h2 {
+    font-size: var(--t-lg);
+  }
+  .tour:not(.flat) .stop:not(.now, .first) {
+    opacity: 0;
+  }
+  .stop {
+    transition: opacity 0.4s;
+  }
+  .tour:not(.flat) .stop.first:not(.now) > * {
+    opacity: 0;
+  }
+  .stop.first > * {
+    transition: opacity 0.4s;
+  }
+  .steps > li {
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    gap: var(--s3);
+  }
+  .win {
+    grid-column: 2;
+    max-width: 19rem;
+    width: 100%;
+  }
+  .yours {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s3);
+  }
+  .mine,
+  .mine.wide {
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    padding: var(--s3);
+  }
+  .mine.wide > :is(.fields, .set-status) {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    margin-top: var(--s2);
+  }
+  .check-box {
+    grid-template-columns: 1fr;
+  }
+  .check-box button {
+    justify-self: start;
+    margin-top: var(--s2);
+  }
+  .horizon {
+    height: 4rem;
+  }
+  .finish {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: var(--s3);
+  }
+  .finish-do {
+    grid-column: 1 / -1;
+    justify-content: start;
+    flex-direction: row;
+  }
+  .finish > .icon {
+    align-self: start;
+  }
+  .peers li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--s1) var(--s3);
+  }
+  .peers .bar-line {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .peers li > span:not(.p-watts) {
+    text-align: left;
+  }
+  .peers li > a {
+    justify-self: end;
+  }
+  .changed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .changed li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .log li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .flags li {
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+  }
+  .flags :is(.flag-effect, .log-do) {
+    grid-column: 2;
+  }
+  .log dl {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    grid-template-columns: 1fr 1fr;
+    text-align: left;
+  }
+  /* No room for names around the drawing: they go below it, in a strip that slides. */
+  .view {
+    height: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  #plan {
+    position: relative;
+    height: 24rem;
+  }
+  .builder-box {
+    position: relative;
+    inset: auto;
+    width: auto;
+    border: 0;
+    border-top: 1px solid var(--rule);
+  }
+  :is(.building, .photo) .tabs {
+    display: none;
+  }
+  .photo-box {
+    position: relative;
+    border-top: 1px solid var(--rule);
+    background: var(--paper);
+  }
+  #part-open {
+    position: relative;
+    left: 0;
+    bottom: 0;
+    margin: 0 var(--s3) var(--s3);
+  }
+  .lesson-more {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--s3) var(--s3) 0;
+  }
+  .lesson {
+    width: auto;
+    margin: 0;
+    padding: var(--s3);
+    background: var(--paper);
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+  .alone .view:not(.flat) .tabs {
+    opacity: 1;
+    visibility: visible;
+  }
+  #plan {
+    order: -2;
+  }
+  .tags {
+    order: -1;
+    position: relative;
+    inset: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s1) var(--s3);
+    padding: var(--s2) var(--s3);
+    counter-reset: tag;
+  }
+  .tags svg {
+    inset: auto 0 100%;
+    height: 24rem;
+  }
+  .tags path {
+    display: none;
+  }
+  .tags text {
+    display: block;
+    transform: translateY(0.25rem);
+  }
+  .tags span {
+    position: static;
+    max-width: none;
+    padding: 0;
+    background: none;
+    transform: none;
+    counter-increment: tag;
+  }
+  .tags span::before {
+    content: counter(tag) ". ";
+    font-weight: 600;
+  }
+  .tabs {
+    position: relative;
+    inset: auto;
+    gap: 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule) transparent;
+    justify-content: start;
+    pointer-events: auto;
+    border-top: 1px solid var(--rule);
+  }
+  .column {
+    display: contents;
+  }
+  .tabs button {
+    flex: none;
+    min-width: 7.75rem;
+    border-bottom: 0;
+    border-right: 1px solid var(--rule);
+  }
+  .tabs :is([data-part="board"], [data-part="psu"], [data-part="fans"]) {
+    order: 1;
+  }
+
+  .block {
+    grid-template-columns: 1fr;
+    margin: 0;
+    border-width: 1px 0;
+  }
+  .block > * + * {
+    border-left: 0;
+  }
+  .block > :not(:first-child) {
+    padding-top: 0;
+  }
+  .panel {
+    padding: var(--s3);
+  }
+  .split {
+    grid-template-columns: 1fr;
+    gap: var(--s4);
+  }
+  .drive {
+    grid-template-columns: 4rem 1fr 3rem;
+  }
+  .drive .disk {
+    width: 4rem;
+  }
+  .drive .gauge,
+  .drive > :nth-child(4) {
+    grid-column: 1 / -1;
+  }
+  .drive > :last-child {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+@media (max-width: 480px) {
+  /* While it goes well the dot is enough: the words are still there for who listens to the page. */
+  .status[data-state="live"] p {
+    width: 0.5625rem;
+    gap: 1rem;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .today .amount {
+    font-size: var(--t-lg);
+  }
+  .when button {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .week {
+    grid-template-columns: 1.75rem repeat(24, minmax(0, 1fr));
+    gap: 1px;
+  }
+  .as-table {
+    overflow-x: auto;
+  }
+  .as-table :is(td, th) {
+    white-space: nowrap;
+  }
+  .pane .edge {
+    padding: 0;
+  }
+  .pane .edge p {
+    padding: 0 var(--s3) var(--s2);
+  }
+  .card,
+  .plate,
+  .set,
+  .pane .phone,
+  .trial-run,
+  #trial-result {
+    padding: var(--s3);
+  }
+  .row {
+    grid-template-columns: 1fr;
+    gap: var(--s1);
+  }
+  .chores p {
+    grid-template-columns: 1fr;
+    gap: var(--s1);
+  }
+  .palettes,
+  .blocks-lists {
+    grid-template-columns: 1fr 1fr;
+  }
+  .blocks-lists {
+    grid-template-columns: 1fr;
+  }
+  .wrap {
+    padding: 0 var(--s3) var(--s5);
+  }
+  section {
+    margin-top: var(--s5);
+  }
+  .key {
+    gap: var(--s3);
+  }
+  .equals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .meter {
+    justify-self: stretch;
+  }
+  .drum {
+    width: 1.75rem;
+  }
+  .compare {
+    padding: var(--s3);
+  }
+  .session-auto {
+    padding-inline: var(--s3);
+  }
+  .chart {
+    height: 13.75rem;
+  }
+  .chart.warm {
+    height: 20rem;
+  }
+  .gauge {
+    grid-template-columns: 7.375rem 1fr auto;
+    gap: var(--s2);
+  }
+  .stick {
+    grid-template-columns: 1fr;
+    gap: var(--s2);
+  }
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s3);
+  }
+  .edge .key {
+    padding: 0 var(--s3) var(--s2);
+  }
+  .edge h2 {
+    padding: var(--s2) var(--s3);
+  }
+  .sheet .diagram {
+    padding: var(--s3);
+  }
+  /* The instrument goes below its part: side by side they do not fit. */
+  .br {
+    grid-template-columns: 2.125rem minmax(0, 1fr);
+    margin-left: 4.875rem;
+    column-gap: 0.5rem;
+  }
+  .br-head {
+    flex-wrap: wrap;
+    gap: 0 var(--s2);
+    font-size: 1.125rem;
+  }
+  /* Two columns and their difference do not fit beside the names: each name goes over its own. */
+  .compare :is(table, thead, tbody) {
+    display: block;
+  }
+  .compare tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: var(--s2) 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .compare :is(th, td) {
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+  .compare tbody th {
+    grid-column: 1 / -1;
+    font-size: var(--t-sm);
+    color: var(--ink-2);
+  }
+  .compare tbody td {
+    width: auto;
+  }
+  .compare thead td {
+    display: none;
+  }
+  .bill {
+    padding-inline: var(--s3);
+  }
+  @media (max-width: 22em) {
+    .bill th small {
+      display: none;
+    }
+  }
+  .mini {
+    grid-column: 2;
+    margin-top: var(--s2);
+  }
+  .plate-name svg {
+    width: 4.5rem;
+    height: 4.5rem;
+  }
+  .plate-name strong {
+    font-size: 2.75rem;
+  }
+  .session-head {
+    flex-wrap: wrap;
+  }
+  .marks div,
+  .session-head {
+    padding: var(--s3);
+  }
+  .marks dd {
+    font-size: 1.5rem;
+  }
+  .records {
+    width: calc(100% - 2 * var(--s3));
+    margin-inline: var(--s3);
+  }
+  .help summary {
+    padding: var(--s3);
+    font-size: var(--t-base);
+  }
+  .help p {
+    padding: 0 var(--s3) var(--s3);
+  }
+  .records td small {
+    display: block;
+    margin: 0;
+  }
+}
+/* The new colours open as a circle from the button that was pressed. Both ends are written: a circle
+   and nothing have no steps between them, and it would change at once. */
+@keyframes unveil {
+  from {
+    clip-path: circle(0 at var(--x) var(--y));
+  }
+  to {
+    clip-path: circle(var(--reach) at var(--x) var(--y));
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: unveil 0.7s cubic-bezier(0.45, 0, 0.25, 1);
+}
+/* Reduced, not removed: the disc steps once per second and the drums still turn briefly, but
+   nothing loops or draws itself. Wire thickness keeps telling how much power flows. */
+@media (prefers-reduced-motion: reduce) {
+  .strip,
+  .core .fill,
+  .lane i,
+  .track i,
+  .vram b,
+  .chips b,
+  .mini i,
+  .load i,
+  #menu::after,
+  .title::after {
+    transition-duration: 0.15s;
+    transition-timing-function: linear;
+  }
+  .help details::details-content {
+    transition: none;
+  }
+  .br:hover .icon {
+    transform: none;
+  }
+  .diagram > *,
+  .stack {
+    animation: none;
+  }
+  ::view-transition-new(root) {
+    animation: appear 0.2s linear;
+  }
+  .pref * {
+    transition: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+  .fig,
+  .page,
+  .stop,
+  .stop * {
+    transition: none;
+  }
+}
+
+/* With the colours of Windows, what is drawn with backgrounds would vanish: there each thing keeps its own. */
+@media (forced-colors: active) {
+  :is(
+    .sheet,
+    .bench,
+    .meter,
+    .plot,
+    .bill,
+    .recorder,
+    .legend,
+    .week,
+    .week-scale,
+    .glance,
+    .sample,
+    .budget,
+    .bar-line,
+    .trial-plan,
+    .plate,
+    .choice input:checked + span
+  ) {
+    forced-color-adjust: none;
+  }
+}

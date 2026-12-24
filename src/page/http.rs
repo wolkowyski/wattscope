@@ -65,10 +65,23 @@ const APP_JS: &str = concat!(
     include_str!("../../web/shared/away.js"),
     include_str!("../../web/shared/live.js"),
 );
+/// Its style, in the order in which the last word counts: the small screens and the paper go at the end.
+const STYLE: &str = concat!(
+    include_str!("../../web/style/base.css"),
+    include_str!("../../web/style/diagram.css"),
+    include_str!("../../web/style/inside.css"),
+    include_str!("../../web/style/history.css"),
+    include_str!("../../web/style/glance.css"),
+    include_str!("../../web/style/setup.css"),
+    include_str!("../../web/style/chart.css"),
+    include_str!("../../web/style/foot.css"),
+    include_str!("../../web/style/narrow.css"),
+    include_str!("../../web/style/print.css"),
+);
 /// Path, type and content of what the page is made of.
 const PAGE: [(&str, &str, &str); 4] = [
     ("/", HTML, include_str!("../../web/index.html")),
-    ("/style.css", CSS, include_str!("../../web/style.css")),
+    ("/style.css", CSS, STYLE),
     ("/boot.js", SCRIPT, include_str!("../../web/boot.js")),
     ("/app.js", SCRIPT, APP_JS),
 ];
