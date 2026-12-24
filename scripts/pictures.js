@@ -1,7 +1,9 @@
 // The pictures of the README, in both languages, taken from the demo: `node scripts/pictures.js`
 // takes all of them, and `node scripts/pictures.js when phone` only those. Look at them before
 // saving them in the repository.
-const { mkdirSync, writeFileSync } = require("node:fs");
+const { execFileSync } = require("node:child_process");
+const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { start, stop, open, wait } = require("./browser.js");
 
@@ -55,16 +57,6 @@ const month = () => {
 };
 
 const PICTURES = {
-  flow: (tab, slugs) => section(tab, slugs.now, ["flow"], 0),
-  parts: (tab, slugs) => section(tab, slugs.now, ["view"], 0),
-  part: (tab) =>
-    section(tab, "parte-gpu0", ["view"], 0, async () => {
-      await new Promise((done) => setTimeout(done, 300));
-      $("part-open").click();
-      const slide = $("try-controls").querySelector("input");
-      slide.value = 75;
-      slide.dispatchEvent(new Event("input"));
-    }),
   // How it works, at its second step.
   how: (tab) =>
     section(tab, "parte-psu", ["how"], 12, async () => {
@@ -123,6 +115,72 @@ const PICTURES = {
     return tab.picture([0, 0, 1320, 760]);
   },
 };
+/** From closed to open and back, with a rest at both ends, for a turn that goes from 0 to 1. */
+const thereAndBack = (turn) => Math.min(Math.max(0.5 - 0.72 * Math.cos(2 * Math.PI * turn), 0), 1);
+/** The ones that move: how many frames, how long each one lasts, how wide it ends up, and what changes in each. */
+const MOVING = {
+  // The energy of the diagram and its figures, as they go in the demo.
+  flow: { frames: 40, ms: 100, wide: 960, live: true, slug: (slugs) => slugs.now, id: "flow" },
+  // The PC turns to the front as it comes apart and goes back together, while its lights go round once.
+  parts: {
+    frames: 48,
+    ms: 110,
+    wide: 880,
+    slug: (slugs) => slugs.now,
+    id: "view",
+    draw: (open, turn) => {
+      const [yaw, pitch] = scene.layout.home;
+      Object.assign(scene, { power: 1, apart: open, time: turn / 0.07, yaw: yaw * (1 - open), pitch });
+      animate();
+    },
+  },
+  // The video card opens, with its power limit to try beside it.
+  part: {
+    frames: 36,
+    ms: 110,
+    wide: 880,
+    slug: () => "parte-gpu0",
+    id: "view",
+    before: async () => {
+      await new Promise((done) => setTimeout(done, 300));
+      showOpen(true);
+      const slide = $("try-controls").querySelector("input");
+      slide.value = 75;
+      slide.dispatchEvent(new Event("input"));
+    },
+    draw: (open, turn) => {
+      Object.assign(scene, { power: 1, opened: open, time: turn / 0.07 });
+      [scene.yaw, scene.pitch] = bestSide();
+      animate();
+    },
+  },
+};
+async function moving(tab, slugs, out, { frames, ms, wide, live, slug, id, before, draw }) {
+  await tab.go(slug(slugs));
+  await tab.run(bare, false);
+  if (before) await tab.run(before);
+  await tab.run(show, id);
+  await wait(2000);
+  await tab.run(show, id);
+  const area = await tab.run(around, [id], 0),
+    folder = mkdtempSync(join(tmpdir(), "wattscope-frames-"));
+  try {
+    for (let i = 0; i < frames; i++) {
+      const next = wait(live ? ms : 0);
+      if (draw) {
+        await tab.run(draw, thereAndBack(i / frames), i / frames);
+        await tab.run(show, id); // what is above may have grown
+        await tab.run(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      }
+      writeFileSync(join(folder, `${String(i).padStart(3, "0")}.webp`), await tab.picture(area));
+      await next;
+    }
+    execFileSync("py", [join(__dirname, "moving.py"), folder, out, wide, ms].map(String));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
 /** Two of them side by side, as in two phones. */
 async function phones(lang) {
   const sides = [];
@@ -164,7 +222,9 @@ async function phones(lang) {
 
 (async () => {
   const wanted = process.argv.slice(2),
-    names = [...Object.keys(PICTURES), "phone"].filter((name) => !wanted.length || wanted.includes(name));
+    names = [...Object.keys(MOVING), ...Object.keys(PICTURES), "phone"].filter(
+      (name) => !wanted.length || wanted.includes(name),
+    );
   await start({ card: true });
   try {
     for (const lang of ["es", "en"]) {
@@ -172,14 +232,16 @@ async function phones(lang) {
       mkdirSync(out, { recursive: true });
       for (const name of names) {
         const tab =
-          name !== "phone" &&
-          (await open({
-            width: 1320,
-            height: 1500,
-            drawn: true,
-            keep: { "wattscope.lang": lang, "wattscope.theme": "dark" },
-          }));
-        writeFileSync(join(out, `${name}.webp`), tab ? await PICTURES[name](tab, SLUGS[lang]) : await phones(lang));
+            name !== "phone" &&
+            (await open({
+              width: 1320,
+              height: 1500,
+              drawn: !MOVING[name]?.live,
+              keep: { "wattscope.lang": lang, "wattscope.theme": "dark" },
+            })),
+          file = join(out, `${name}.webp`);
+        if (MOVING[name]) await moving(tab, SLUGS[lang], file, MOVING[name]);
+        else writeFileSync(file, tab ? await PICTURES[name](tab, SLUGS[lang]) : await phones(lang));
         if (tab) await tab.close();
       }
     }
