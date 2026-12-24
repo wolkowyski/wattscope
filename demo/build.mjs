@@ -27,9 +27,9 @@ html = change(
 );
 writeFileSync(join(out, "index.html"), html);
 // In the order of the program, which joins them in src/page/http.rs.
-const parts = [
-  ...read("src", "page", "http.rs").matchAll(/^ {4}include_str!\("..\/..\/(web\/\w+\/\w+\.(?:js|css))"\)/gm),
-].map(([, name]) => name);
+const program = read("src", "page", "http.rs"),
+  listed = program.slice(program.indexOf("const APP_JS"), program.indexOf("const PAIR_HTML")),
+  parts = [...listed.matchAll(/^ {4}include_str!\("..\/..\/(web\/\w+\/\w+\.(?:js|css))"\)/gm)].map(([, name]) => name);
 const all = (end) =>
   parts
     .filter((name) => name.endsWith(end))

@@ -326,17 +326,15 @@ const DEVICES = {
   wattscope: L("Otra PC con wattscope", "Another PC with wattscope"),
   "": L("Otro equipo", "Another device"),
 };
-/** One that may look, and whether it is doing it. The one without a date is all the ones that came in with the key that they shared, up to version 0.13. */
-function deviceRow({ id, name, kind, seen, ip, encrypted }) {
-  const shared = !id,
-    usual = shared ? L("Entraron con la clave anterior", "Came in with the former key") : (DEVICES[kind] ?? kind);
+/** One that may look, and whether it is doing it. The ones that are not `closed` are programs, or phones that came in with a version before 1.0. */
+function deviceRow({ id, name, kind, seen, ip, closed }) {
+  const usual = DEVICES[kind] ?? kind;
   const title = el("input", {
       type: "text",
       value: name,
       maxLength: 40,
       placeholder: usual,
-      readOnly: shared,
-      title: shared ? "" : L("Ponele un nombre", "Give it a name"),
+      title: L("Ponele un nombre", "Give it a name"),
       ariaLabel: L(`Nombre del equipo: ${usual}`, `Name of the device: ${usual}`),
     }),
     drop = el("button", { type: "button" }, L("Sacar", "Remove"));
@@ -347,18 +345,16 @@ function deviceRow({ id, name, kind, seen, ip, encrypted }) {
   });
   drop.dataset.act = `drop-${id}`;
   sureOf(drop, () => changePhone("drop", id));
-  const about = ip
-    ? `${L("Mirando ahora", "Looking now")}, ${ip}, ${encrypted ? L("cifrado", "encrypted") : L("sin cifrar", "not encrypted")}`
-    : shared
-      ? L(
-          "Cada uno pasa a tener la suya cuando vuelve a abrir la página.",
-          "Each one gets its own when it opens the page again.",
-        )
-      : `${name ? `${usual}. ` : ""}${L("La última vez,", "Last time,")} ${isToday(seen * 1000) ? L("hoy", "today") : dateText(seen, { day: "numeric", month: "long", ...otherYear(seen) })}`;
+  const when = ip
+    ? `${L("Mirando ahora", "Looking now")}, ${ip}`
+    : `${name ? `${usual}. ` : ""}${L("La última vez,", "Last time,")} ${isToday(seen * 1000) ? L("hoy", "today") : dateText(seen, { day: "numeric", month: "long", ...otherYear(seen) })}`;
+  const about = closed
+    ? when
+    : `${when}. ${L("Solo ve la lectura de ahora, sin cifrar. Si es un celular, escaneá el código otra vez.", "It only sees the reading of now, not encrypted. If it is a phone, scan the code again.")}`;
   const row = el(
     "li",
     {},
-    icon(ip && !encrypted ? "open" : "lock"),
+    icon(closed ? "lock" : "open"),
     el("div", { className: "log-name" }, title, el("span", {}, about)),
     drop,
   );
@@ -405,7 +401,7 @@ function phoneScreen() {
         : L("La PC no está en ninguna red", "The PC is not on any network"),
     );
   else {
-    const rows = qrCode(`${link}#${key}`),
+    const rows = qrCode(`${link}pair#${key}`),
       edge = rows.length + 8; // with the blank border that readers need
     screen.push(
       svg(
@@ -457,11 +453,7 @@ function renderPhone() {
     "If you like, choose “Add to home screen” in the browser: it stays like an app.",
   );
   /** How what the phone sees travels: with a lock, or without it. */
-  const travels = (safe, text) => {
-    const p = el("p", { className: "travels" }, icon(safe ? "lock" : "open"), el("span", {}, text));
-    p.dataset.safe = safe;
-    return p;
-  };
+  const travels = (text) => el("p", { className: "travels" }, icon("lock"), el("span", {}, text));
   const text = [];
   if (!key) {
     text.push(
@@ -474,17 +466,15 @@ function renderPhone() {
         ),
       ),
       travels(
-        false,
         L(
-          "En tu casa los datos van por el wifi sin cifrar: quien ya esté dentro de tu red podría verlos, y también la clave. Son los consumos, las temperaturas y los nombres de tus partes y sesiones; nunca archivos ni contraseñas.",
-          "At home the data goes over the wifi without encryption: somebody who is already in your network could see it, and the key too. It is the consumption, the temperatures and the names of your parts and sessions; never files or passwords.",
+          "Todo va cifrado con una clave que solo tienen la PC y ese teléfono: sale del código de la pantalla y nunca viaja por la red. Quien esté en tu wifi puede ver que se hablan, y no qué se dicen.",
+          "All of it goes encrypted with a key that only the PC and that phone have: it comes from the code on the screen and never travels over the network. Somebody in your wifi can see that they talk, and not what they say.",
         ),
       ),
       travels(
-        true,
         L(
-          "Fuera de casa va por Tailscale, que lo cifra de punta a punta. En tu casa también lo podés usar así.",
-          "Away from home it goes through Tailscale, which encrypts it from end to end. You can use it like that at home too.",
+          "Para usarlo fuera de casa hace falta Tailscale, que además arma una red privada entre los dos.",
+          "To use it away from home it takes Tailscale, which also makes a private network between them.",
         ),
       ),
       act("on", L("Activar", "Turn on"), () => setPhone("new"), "primary"),
@@ -606,7 +596,7 @@ function renderPhone() {
     });
     /** For the browser of another device, or for the wattscope of another PC. It has the invitation: the first one that uses it comes in. */
     const copyLink = async () => {
-      copied = await navigator.clipboard.writeText(`${link}#${key}`).then(
+      copied = await navigator.clipboard.writeText(`${link}pair#${key}`).then(
         () => true,
         () => false,
       );
@@ -623,12 +613,11 @@ function renderPhone() {
         ? []
         : [
             travels(
-              away,
               away
-                ? L("Cifrado de punta a punta por Tailscale.", "Encrypted from end to end by Tailscale.")
+                ? L("Cifrado por wattscope y por Tailscale.", "Encrypted by wattscope and by Tailscale.")
                 : L(
-                    "Sin cifrar, dentro de tu wifi. Para que vaya cifrado también en tu casa, usá el código de «Fuera de casa».",
-                    "Not encrypted, inside your wifi. To have it encrypted at home too, use the code of “Away from home”.",
+                    "Cifrado con la clave de cada teléfono, que nunca viaja por la red.",
+                    "Encrypted with the key of each phone, which never travels over the network.",
                   ),
             ),
           ]),

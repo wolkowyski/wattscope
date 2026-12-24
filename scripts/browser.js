@@ -2,7 +2,7 @@
 // as the program and does not need the collector. The browser is the Chrome or the Edge that is
 // installed: this talks to it by the protocol of its own tools, so there is nothing to download.
 const { spawn, execFileSync } = require("node:child_process");
-const { createReadStream, existsSync, mkdtempSync, rmSync, statSync } = require("node:fs");
+const { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } = require("node:fs");
 const { createServer } = require("node:http");
 const { extname, join } = require("node:path");
 const { tmpdir } = require("node:os");
@@ -47,9 +47,13 @@ async function start({ card = false } = {}) {
   execFileSync(process.execPath, [join(__dirname, "..", "demo", "build.mjs"), join(folder, "demo")]);
   const answer = (req, res) => {
     const name = new URL(req.url, "http://x").pathname.slice(1) || "index.html",
-      file = join(folder, "demo", name);
+      file = name === "phone.js" ? join(__dirname, name) : join(folder, "demo", name);
     if (name.includes("..") || !existsSync(file) || !statSync(file).isFile()) return res.writeHead(404).end();
     res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream" });
+    if (name === "index.html" && req.socket.localAddress === PHONE)
+      return res.end(
+        readFileSync(file, "utf8").replace('<script src="demo.js"></script>', '$&<script src="phone.js"></script>'),
+      );
     createReadStream(file).pipe(res);
   };
   // Two addresses that never leave this PC: the second one is how a phone would see it.
@@ -150,7 +154,7 @@ async function open({ width = 1600, height = 1000, keep = {}, phone = false, dra
   if (phone) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   if (drawn)
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-  const first = `for (const [k, v] of Object.entries(${JSON.stringify({ "wattscope.welcomed": "yes", "wattscope.lang": "es", ...keep })})) if (localStorage.getItem(k) == null) localStorage.setItem(k, v);
+  const first = `for (const [k, v] of Object.entries(${JSON.stringify({ "wattscope.welcomed": "yes", "wattscope.lang": "es", "wattscope.key": `7.${"k".repeat(32)}`, ...keep })})) if (localStorage.getItem(k) == null) localStorage.setItem(k, v);
     sessionStorage.setItem("wattscope.demo", "seen");
     ${phone ? 'Object.defineProperty(globalThis, "wattscopeDemo", { get: () => false, set() {} });' : ""}
     const usual = HTMLCanvasElement.prototype.getContext;

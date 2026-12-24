@@ -6,6 +6,7 @@ use std::net::SocketAddrV4;
 
 use crate::hardware::plug;
 use crate::json;
+use crate::page::sealed::Secret;
 use crate::say;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -13,6 +14,7 @@ pub struct Peer {
     /// How the user calls it.
     pub name: String,
     pub address: SocketAddrV4,
+    /// Its number there and its key, with a dot in between, or an invitation that was not used yet.
     pub key: String,
 }
 
@@ -28,7 +30,7 @@ impl Peer {
             && name.chars().count() <= Self::MAX_NAME
             && is_near(&address)
             && (8..=64).contains(&key.len())
-            && key.bytes().all(|b| b.is_ascii_alphanumeric());
+            && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.');
         valid.then(|| Self {
             name: name.into(),
             address,
@@ -40,21 +42,29 @@ impl Peer {
         format!("{}|{}|{}", self.name, self.address, self.key)
     }
 
-    /// Changes the invitation that came in its link for a key of its own. An older version gives back
-    /// the same one.
+    /// Changes the invitation that came in its link for a key of its own.
     pub fn join(self) -> Result<Self, String> {
-        let Self { address, key, .. } = &self;
-        let request = format!(
-            "POST /pair HTTP/1.0\r\nHost: {address}\r\nUser-Agent: wattscope\r\nContent-Length: {}\r\n\r\n{key}",
-            key.len()
-        );
-        let answer = plug::send((*address).into(), &request).map_err(|_| {
+        let silent = || {
             say!(
                 "Esa PC no responde. Fijate que esté prendida, con wattscope abierto y el celular activado.",
                 "That PC does not answer. Check that it is on, with wattscope open and the phone turned on."
             )
-        })?;
-        let key = key_in(&answer).ok_or_else(|| {
+        };
+        let old = || {
+            say!(
+                "Esa PC tiene una versión anterior de wattscope: actualizala primero.",
+                "That PC has an older version of wattscope: update it first."
+            )
+        };
+        let epoch = self.epoch().map_err(|_| silent())?.ok_or_else(old)?;
+        let secret = |purpose| Secret::of(&self.key, purpose, &epoch);
+        let text = secret("pair").close(b"", "new.");
+        let answer = self
+            .post("/pair", &format!("new.{text}"))
+            .map_err(|_| silent())?;
+        let key = answer.and_then(|answer| secret("welcome").open(&answer, &text));
+        let key = key.and_then(|key| String::from_utf8(key).ok());
+        let key = key.ok_or_else(|| {
             say!(
                 "Ese enlace ya se usó o cambió. Copiá uno nuevo en la otra PC.",
                 "That link was already used or it changed. Copy a new one on the other PC."
@@ -63,25 +73,41 @@ impl Peer {
         Ok(Self { key, ..self })
     }
 
+    /// The one of the other PC, or None if it is of a version that did not have it.
+    fn epoch(&self) -> std::io::Result<Option<String>> {
+        let answer = plug::get(self.address.into(), "/hello")?;
+        let epoch = body_of(&answer).filter(|epoch| epoch.len() == 32);
+        Ok(epoch.filter(|epoch| epoch.bytes().all(|b| b.is_ascii_hexdigit())))
+    }
+
+    /// What it answers to something that is sent to it, or None if it does not want it.
+    fn post(&self, path: &str, body: &str) -> std::io::Result<Option<String>> {
+        let request = format!(
+            "POST {path} HTTP/1.0\r\nHost: {}\r\nUser-Agent: wattscope\r\nContent-Length: {}\r\n\r\n{body}",
+            self.address,
+            body.len()
+        );
+        Ok(body_of(&plug::send(self.address.into(), &request)?))
+    }
+
     /// What it answers when it is asked how it is, or None if it does not or its key is another one.
     fn ask(&self) -> Option<String> {
-        let cookie = format!("Cookie: wattscope={}\r\n", self.key);
-        let answer = plug::get_with(self.address.into(), "/now.json", &cookie).ok()?;
-        let (head, body) = answer.split_once("\r\n\r\n")?;
-        let good = head.split(' ').nth(1) == Some("200") && body.starts_with('{');
-        good.then(|| body.to_string())
+        let (id, key) = self.key.split_once('.')?;
+        let epoch = self.epoch().ok()??;
+        let text = Secret::of(key, "up", &epoch).close(b"0\nGET\n/now.json\n", id);
+        let answer = self.post("/x", &format!("{id}.{text}")).ok()??;
+        let whole = Secret::of(key, "down", &epoch).open(&answer, &text)?;
+        let whole = String::from_utf8(whole).ok()?;
+        let body = whole.strip_prefix("200\napplication/json\n")?;
+        body.starts_with('{').then(|| body.into())
     }
 }
 
-/// The key that comes with a welcome.
-fn key_in(answer: &str) -> Option<String> {
-    let (head, _) = answer.split_once("\r\n\r\n")?;
-    let mut lines = head.lines();
-    let welcome = lines.next()?.split(' ').nth(1) == Some("200");
-    let cookie = lines.find_map(|line| line.strip_prefix("Set-Cookie: wattscope="))?;
-    let key = cookie.split(';').next()?;
-    let valid = key.len() >= 8 && key.bytes().all(|b| b.is_ascii_alphanumeric());
-    (welcome && valid).then(|| key.into())
+/// What an answer says, if it is a good one.
+fn body_of(answer: &str) -> Option<String> {
+    let (head, body) = answer.split_once("\r\n\r\n")?;
+    let good = head.split(' ').nth(1) == Some("200");
+    good.then(|| body.trim().into())
 }
 
 /// Only the network of the house, or a private one made with Tailscale.
@@ -130,39 +156,73 @@ mod tests {
         }
     }
 
-    #[test]
-    fn an_invitation_turns_into_a_key_of_its_own() {
-        let welcome = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nSet-Cookie: wattscope=zzzzefgh23456789; Path=/\r\n\r\n";
-        assert_eq!(key_in(welcome).as_deref(), Some("zzzzefgh23456789"));
-        for bad in [
-            "HTTP/1.1 403 Forbidden\r\nSet-Cookie: wattscope=zzzzefgh23456789\r\n\r\n",
-            "HTTP/1.1 200 OK\r\n\r\nSet-Cookie: wattscope=zzzzefgh23456789",
-            "HTTP/1.1 200 OK\r\nSet-Cookie: wattscope=a|b;c\r\n\r\n",
-            "",
-        ] {
-            assert_eq!(key_in(bad), None, "{bad}");
-        }
+    /// Another PC, that answers some requests as the real one would.
+    fn other(times: usize, answer: impl Fn(&str) -> String + Send + 'static) -> u16 {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for _ in 0..times {
+                let (mut stream, _) = server.accept().unwrap();
+                let mut request = [0u8; 1024];
+                let n = stream.read(&mut request).unwrap();
+                let said = answer(&String::from_utf8_lossy(&request[..n]));
+                let _ = write!(stream, "HTTP/1.1 {said}");
+            }
+        });
+        port
+    }
+
+    const EPOCH: &str = "00112233445566778899aabbccddeeff";
+    const INVITATION: &str = "abcdefgh23456789";
+
+    fn peer(name: &str, port: u16, key: &str) -> Peer {
+        Peer::parse(&format!("{name}|127.0.0.1:{port}|{key}")).unwrap()
     }
 
     #[test]
-    fn it_shows_the_key_and_tells_who_does_not_answer() {
-        let server = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = server.local_addr().unwrap().port();
-        let other = std::thread::spawn(move || {
-            let (mut stream, _) = server.accept().unwrap();
-            let mut request = [0u8; 512];
-            let n = stream.read(&mut request).unwrap();
-            let answer = b"HTTP/1.1 200 OK\r\n\r\n{\"watts\":91.5}";
-            stream.write_all(answer).unwrap();
-            String::from_utf8_lossy(&request[..n]).into_owned()
+    fn an_invitation_turns_into_a_key_of_its_own() {
+        let port = other(2, |request| {
+            if request.starts_with("GET /hello ") {
+                return format!("200 OK\r\n\r\n{EPOCH}");
+            }
+            assert!(!request.contains(INVITATION), "it never travels");
+            let text = request.split("new.").nth(1).unwrap();
+            let secret = |purpose| Secret::of(INVITATION, purpose, EPOCH);
+            assert_eq!(secret("pair").open(text, "new.").as_deref(), Some(&[][..]));
+            format!("200 OK\r\n\r\n{}", secret("welcome").close(b"7.zzzz", text))
         });
-        let peer = |name: &str, port| {
-            Peer::parse(&format!("{name}|127.0.0.1:{port}|abcdefgh23456789")).unwrap()
+        let joined = peer("Living", port, INVITATION).join().unwrap();
+        assert_eq!(joined.key, "7.zzzz");
+        // One that was used, and a PC with an older version.
+        let used = |request: &str| match request.starts_with("GET /hello ") {
+            true => format!("200 OK\r\n\r\n{EPOCH}"),
+            false => "403 Forbidden\r\n\r\nwrong key".into(),
         };
-        let answer = ask(&[peer("Living", port), peer("Apagada", 9)]);
+        assert!(peer("Living", other(2, used), INVITATION).join().is_err());
+        let older = other(1, |_| "401 Unauthorized\r\n\r\nkey needed".into());
+        assert!(peer("Living", older, INVITATION).join().is_err());
+    }
+
+    #[test]
+    fn it_opens_what_the_other_one_closed_and_tells_who_does_not_answer() {
+        let port = other(2, |request| {
+            if request.starts_with("GET /hello ") {
+                return format!("200 OK\r\n\r\n{EPOCH}");
+            }
+            let text = request.split("7.").last().unwrap();
+            let asked = Secret::of("zzzz0000", "up", EPOCH).open(text, "7").unwrap();
+            assert_eq!(asked, b"0\nGET\n/now.json\n");
+            let now = b"200\napplication/json\n{\"watts\":91.5}";
+            format!(
+                "200 OK\r\n\r\n{}",
+                Secret::of("zzzz0000", "down", EPOCH).close(now, text)
+            )
+        });
+        let answer = ask(&[
+            peer("Living", port, "7.zzzz0000"),
+            peer("Apagada", 9, "7.zzzz0000"),
+        ]);
         assert!(answer.contains(r#""now":"{\"watts\":91.5}""#), "{answer}");
         assert!(answer.ends_with(r#""address":"127.0.0.1:9","now":null}]"#));
-        let request = other.join().unwrap();
-        assert!(request.contains("Cookie: wattscope=abcdefgh23456789\r\n"));
     }
 }

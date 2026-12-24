@@ -238,22 +238,23 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
   };
   /** Puts one of them in the place of the PC of the demo. */
   function become([kind, reading]) {
-    const { onmessage, tell } = events,
+    const from = globalThis.demoEvents ?? events, // on a phone, what the demo says before it is closed
+      { onmessage, tell } = from,
       dress = (all) => ({ ...all, ...kind, config: { ...all.config, ...kind.config } });
-    events.onmessage = ({ data }) => {
+    from.onmessage = ({ data }) => {
       const all = JSON.parse(data);
       onmessage({
         data: JSON.stringify({ ...all, ...reading, used: reading.measured ? all.used : [0, 0, ...all.used.slice(2)] }),
       });
     };
-    events.tell = (name, text) => {
+    from.tell = (name, text) => {
       const all = JSON.parse(text);
       if (name === "detail") all.gpus = kind.gpus.map(() => all.gpus[0]);
-      tell.call(events, name, JSON.stringify(name === "meta" ? dress(all) : all));
+      tell.call(from, name, JSON.stringify(name === "meta" ? dress(all) : all));
     };
     samples = [];
-    events.tell("meta", JSON.stringify(meta));
-    for (let i = 5; i > 0; i--) events.push(Math.floor(Date.now() / 1000) - i);
+    from.tell("meta", JSON.stringify(meta));
+    for (let i = 5; i > 0; i--) from.push(Math.floor(Date.now() / 1000) - i);
   }
   for (const [name, kind] of Object.entries(KINDS))
     test(name, async () => {

@@ -60,8 +60,8 @@ pub fn start(data_dir: PathBuf) -> &'static Hub {
     static HUB: OnceLock<Hub> = OnceLock::new();
     let shared = Config::shared_key(&data_dir);
     let mut config = Config::load(&data_dir);
-    let phones = Phones::load(&data_dir, shared.as_deref());
-    if shared.is_some_and(|key| phones.find(&key).is_some()) {
+    let phones = Phones::load(&data_dir);
+    if shared.is_some() {
         config.phone = Some(config::new_key()); // it was for everybody, and an invitation is for one
         let _ = config.save(&data_dir);
     }

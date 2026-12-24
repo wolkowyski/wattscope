@@ -17,6 +17,7 @@ use crate::desktop::hwinfo_icon;
 use crate::hardware::psu;
 use crate::hardware::uptime;
 use crate::json;
+use crate::page::sealed::{self, Secret};
 use crate::record::history::Energy;
 use crate::record::session::Sessions;
 use crate::record::trend::DAY;
@@ -29,6 +30,8 @@ const APP_JS: &str = concat!(
     include_str!("../../web/drawing/models.js"),
     include_str!("../../web/drawing/light.js"),
     include_str!("../../web/drawing/render.js"),
+    include_str!("../../web/shared/sealed.js"),
+    include_str!("../../web/shared/door.js"),
     include_str!("../../web/shared/base.js"),
     include_str!("../../web/shared/pages.js"),
     include_str!("../../web/history/ledger.js"),
@@ -95,7 +98,10 @@ const PAGE: [(&str, &str, &str); 4] = [
 ];
 /// What a phone sees until it shows its key.
 const PAIR_HTML: &str = include_str!("../../web/pair.html");
-const PAIR_JS: &str = include_str!("../../web/pair.js");
+const PAIR_JS: &str = concat!(
+    include_str!("../../web/shared/sealed.js"),
+    include_str!("../../web/pair.js"),
+);
 /// For the home screen of a phone.
 const ICON: &[u8] = include_bytes!("../../assets/icon.png");
 const MAX_REQUEST: u64 = 16 * 1024;
@@ -104,6 +110,11 @@ const MAX_BACKUP: u64 = 256 * 1024 * 1024;
 /// What `/version` answers starts like this, so a second launch recognises the first one.
 pub const NAME: &str = "wattscope ";
 const COOKIE: &str = "wattscope";
+/// Where a phone asks for everything, and where it listens. What it asks for goes closed.
+const CLOSED: &str = "/x";
+const CLOSED_EVENTS: &str = "/x?";
+/// What a device that can close its messages puts before the one that it comes in with.
+const NEW: &str = "new.";
 const RESTORE: &str = "/restore";
 const PROGRAMS: &str = "/programs?";
 /// The news for a phone, without usage and temperatures or with them.
@@ -139,7 +150,7 @@ fn respond_with(
          Content-Length: {}\r\n\
          Content-Security-Policy: default-src 'none'; script-src 'self'; \
          style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; \
-         manifest-src 'self'; base-uri 'none'; \
+         manifest-src data:; base-uri 'none'; \
          form-action 'none'; frame-ancestors 'self'\r\n\
          X-Content-Type-Options: nosniff\r\n\
          Referrer-Policy: no-referrer\r\n\
@@ -154,28 +165,42 @@ fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &str) -> std:
     respond_with(stream, status, kind, "", body.as_bytes())
 }
 
-/// A visitor comes with the key it used.
+/// What closes each of the messages of a stream, one after the other: with its place in it, so that none
+/// can be left out or told twice.
+struct Closed {
+    secret: Secret,
+    beside: String,
+    count: u64,
+}
+
+/// `from`: who looks from another device, whose messages go closed.
 fn stream_events(
     mut stream: TcpStream,
     hub: &Hub,
-    from: Option<(Visitor, &str)>,
+    from: Option<(Visitor, u64)>,
+    mut closed: Option<Closed>,
     detail: bool,
 ) -> std::io::Result<()> {
     stream.write_all(
         b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n",
     )?;
-    let (visitor, key) = from.unzip();
+    let (visitor, phone) = from.unzip();
     let mut reader = hub.read(visitor, detail);
     loop {
         let events = reader.next();
-        if key.is_some_and(|key| hub.phone_of(key).is_none()) {
+        if phone.is_some_and(|id| hub.key_of_phone(id).is_none()) {
             return Ok(()); // it was shown the door while it was watching
         }
         // The comment also detects closed tabs.
-        let data = if events.is_empty() {
-            ": keep-alive\n\n"
-        } else {
-            &events
+        let data = match &mut closed {
+            _ if events.is_empty() => ": keep-alive\n\n".into(),
+            None => events,
+            Some(closed) => {
+                let beside = format!("{}.{}", closed.beside, closed.count);
+                closed.count += 1;
+                let text = closed.secret.close(events.as_bytes(), &beside);
+                format!("data: {text}\n\n")
+            }
         };
         stream.write_all(data.as_bytes())?;
     }
@@ -275,35 +300,57 @@ fn programs_json(hub: &Hub, path: &str) -> Option<String> {
     Some(hub.programs_json(from.parse().ok()?, to))
 }
 
-/// Nothing, or why it could not be done.
-fn answer(stream: &mut TcpStream, done: Result<(), String>) -> std::io::Result<()> {
-    match done {
-        Ok(()) => respond(stream, "200 OK", TEXT, ""),
-        Err(e) => respond(stream, "400 Bad Request", TEXT, &e),
+/// What goes back to whoever asked.
+struct Answer {
+    status: &'static str,
+    kind: &'static str,
+    body: Vec<u8>,
+}
+
+impl Answer {
+    fn good(kind: &'static str, body: impl Into<Vec<u8>>) -> Self {
+        Self {
+            status: "200 OK",
+            kind,
+            body: body.into(),
+        }
+    }
+
+    fn bad(status: &'static str, why: &str) -> Self {
+        Self {
+            status,
+            kind: TEXT,
+            body: why.into(),
+        }
+    }
+
+    /// Nothing, or why it could not be done.
+    fn of(done: Result<(), String>) -> Self {
+        match done {
+            Ok(()) => Self::good(TEXT, ""),
+            Err(e) => Self::bad("400 Bad Request", &e),
+        }
+    }
+
+    fn send(&self, stream: &mut TcpStream) -> std::io::Result<()> {
+        respond_with(stream, self.status, self.kind, "", &self.body)
     }
 }
 
 /// What both doors show. None if there is no such thing.
-fn look(stream: &mut TcpStream, hub: &Hub, path: &str) -> Option<std::io::Result<()>> {
-    if let Some((_, kind, content)) = PAGE.iter().find(|(name, ..)| *name == path) {
-        return Some(respond(stream, "200 OK", kind, content));
-    }
+fn look(hub: &Hub, path: &str) -> Option<Answer> {
     Some(match path {
-        "/icon.png" => respond_with(stream, "200 OK", "image/png", "", ICON),
-        "/now.json" => respond(stream, "200 OK", JSON, &hub.now_json()),
-        "/sessions" => respond(stream, "200 OK", JSON, &hub.sessions_json()),
-        "/uptime" => respond(stream, "200 OK", JSON, &uptime::json()),
-        "/version" => {
-            let version = format!("{NAME}{}", env!("CARGO_PKG_VERSION"));
-            respond(stream, "200 OK", TEXT, &version)
-        }
+        "/now.json" => Answer::good(JSON, hub.now_json()),
+        "/sessions" => Answer::good(JSON, hub.sessions_json()),
+        "/uptime" => Answer::good(JSON, uptime::json()),
+        "/version" => Answer::good(TEXT, format!("{NAME}{}", env!("CARGO_PKG_VERSION"))),
         _ => {
             let (name, number) = path.split_once('?')?;
             if name == "/detail" {
                 let (from, to) = number.split_once('-')?;
                 let (from, to): (u64, u64) = (from.parse().ok()?, to.parse().ok()?);
-                let json = hub.detail_json(from, to.min(from.saturating_add(LONGEST_DAY)));
-                return Some(respond(stream, "200 OK", JSON, &json));
+                let to = to.min(from.saturating_add(LONGEST_DAY));
+                return Some(Answer::good(JSON, hub.detail_json(from, to)));
             }
             let number = number.parse().ok()?;
             let json = match name {
@@ -312,9 +359,18 @@ fn look(stream: &mut TcpStream, hub: &Hub, path: &str) -> Option<std::io::Result
                 "/unused" => hub.unused_json(number),
                 _ => return None,
             };
-            respond(stream, "200 OK", JSON, &json)
+            Answer::good(JSON, json)
         }
     })
+}
+
+/// The page itself, which is the same for everybody and says nothing about this PC.
+fn page_file(path: &str) -> Option<Answer> {
+    if path == "/icon.png" {
+        return Some(Answer::good("image/png", ICON));
+    }
+    let (_, kind, content) = PAGE.iter().find(|(name, ..)| *name == path)?;
+    Some(Answer::good(kind, *content))
 }
 
 /// `start`, `finish`, `name` or `delete`. The last two say in the next lines when the session began
@@ -343,17 +399,17 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
         return respond(&mut stream, "403 Forbidden", TEXT, "forbidden");
     }
     match (request.method.as_str(), request.path.as_str()) {
-        ("GET", "/events") => stream_events(stream, hub, None, true),
+        ("GET", "/events") => stream_events(stream, hub, None, None, true),
         ("POST", "/session") => {
             hub.change_sessions(|sessions, now| change_sessions(sessions, now, &request.body));
             respond(&mut stream, "200 OK", TEXT, "")
         }
-        ("POST", "/mark") => answer(&mut stream, hub.change_marks(&request.body)),
+        ("POST", "/mark") => Answer::of(hub.change_marks(&request.body)).send(&mut stream),
         ("POST", "/finish") => {
             hub.wait_for_the_end(request.body.trim());
             respond(&mut stream, "200 OK", TEXT, "")
         }
-        ("POST", "/sleep") => answer(&mut stream, hub.sleep()),
+        ("POST", "/sleep") => Answer::of(hub.sleep()).send(&mut stream),
         // The user is the one who changes it.
         ("POST", "/sleep/settings") => {
             browser::show("ms-settings:powersleep");
@@ -364,7 +420,7 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
             hub.change_phones(&request.body);
             respond(&mut stream, "200 OK", TEXT, "")
         }
-        ("POST", "/peer") => answer(&mut stream, hub.add_peer(&request.body)),
+        ("POST", "/peer") => Answer::of(hub.add_peer(&request.body)).send(&mut stream),
         ("POST", "/phone/allow") => match firewall::ask(port + crate::PHONES) {
             Ok(()) => respond(&mut stream, "200 OK", TEXT, ""),
             Err(e) => respond(&mut stream, "409 Conflict", TEXT, &e),
@@ -379,19 +435,21 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
             hub.try_notice();
             respond(&mut stream, "200 OK", TEXT, "")
         }
-        ("POST", "/update") => answer(&mut stream, hub.look_for_update()),
-        ("POST", "/update/install") => answer(&mut stream, hub.install_update()),
-        ("POST", "/trial") => answer(&mut stream, hub.trial(&request.body)),
-        ("POST", "/programs/forget") => answer(&mut stream, hub.forget_programs()),
+        ("POST", "/update") => Answer::of(hub.look_for_update()).send(&mut stream),
+        ("POST", "/update/install") => Answer::of(hub.install_update()).send(&mut stream),
+        ("POST", "/trial") => Answer::of(hub.trial(&request.body)).send(&mut stream),
+        ("POST", "/programs/forget") => Answer::of(hub.forget_programs()).send(&mut stream),
         ("GET", path) if path.starts_with(PROGRAMS) => {
             let json = programs_json(hub, path);
             respond(&mut stream, "200 OK", JSON, &json.unwrap_or("null".into()))
         }
         ("GET", "/backup") => respond(&mut stream, "200 OK", TEXT, &hub.backup()),
-        ("POST", "/config") => answer(&mut stream, hub.save_config(&request.body)),
-        ("POST", RESTORE) => answer(&mut stream, hub.restore(&request.body)),
-        ("POST", "/forget") => answer(&mut stream, hub.forget()),
-        ("GET", path) if let Some(done) = look(&mut stream, hub, path) => done,
+        ("POST", "/config") => Answer::of(hub.save_config(&request.body)).send(&mut stream),
+        ("POST", RESTORE) => Answer::of(hub.restore(&request.body)).send(&mut stream),
+        ("POST", "/forget") => Answer::of(hub.forget()).send(&mut stream),
+        ("GET", path) if let Some(answer) = page_file(path).or_else(|| look(hub, path)) => {
+            answer.send(&mut stream)
+        }
         _ => respond(&mut stream, "404 Not Found", TEXT, "not found"),
     }
 }
@@ -421,80 +479,145 @@ fn device_of(agent: &str) -> &'static str {
     found.map_or("", |(_, name)| name)
 }
 
-/// What keeps a phone in for a year since the last time: a cookie that no script can read.
+/// How a program that cannot close its messages keeps its key.
 fn cookie_of(key: &str) -> String {
     format!("Set-Cookie: {COOKIE}={key}; Max-Age=31536000; Path=/; HttpOnly; SameSite=Strict\r\n")
 }
 
-/// A phone shows the invitation once and gets a key of its own. With it, it can only look, unless
-/// the user also lets it begin and finish sessions.
+/// The door of the phones. Anybody near can get the page, which is the same for all, but what it says
+/// about this PC goes closed with the key of each phone. It gets that key once, with the invitation of
+/// the screen, and with it, it can only look, unless the user also lets it do a few things.
 fn handle_phone(mut stream: TcpStream, hub: &Hub) -> std::io::Result<()> {
     stream.set_read_timeout(Some(TIMEOUT))?;
     stream.set_write_timeout(Some(TIMEOUT))?;
     let request = Request::read(&stream, None)?;
-    if hub.phone_key().is_none() {
+    let Some(invitation) = hub.phone_key() else {
         return Ok(());
-    }
+    };
     let ip = stream.peer_addr()?.ip();
     let kind = device_of(&request.agent);
-    let (method, path) = (request.method.as_str(), request.path.as_str());
-    if (method, path) == ("POST", "/pair") {
-        let Some(key) = hub.let_in(request.body.trim(), kind, ip) else {
-            std::thread::sleep(WRONG_KEY);
-            return respond(&mut stream, "403 Forbidden", TEXT, "wrong key");
-        };
-        return respond_with(&mut stream, "200 OK", TEXT, &cookie_of(&key), b"");
-    }
-    let key = request.key.as_str();
-    let phone = hub.phone_of(key);
-    let welcome = phone.is_some();
-    let own = |origin: &String| *origin == format!("http://{}", request.host);
-    match (method, path) {
-        ("GET", "/icon.png") => respond_with(&mut stream, "200 OK", "image/png", "", ICON),
-        ("GET", "/") if !welcome => respond(&mut stream, "200 OK", HTML, PAIR_HTML),
+    match (request.method.as_str(), request.path.as_str()) {
+        ("GET", "/pair") => respond(&mut stream, "200 OK", HTML, PAIR_HTML),
         ("GET", "/pair.js") => respond(&mut stream, "200 OK", SCRIPT, PAIR_JS),
-        _ if !welcome => respond(&mut stream, "401 Unauthorized", TEXT, "key needed"),
-        ("GET", "/") => {
-            let own = hub.greet(phone.unwrap_or_default(), kind);
-            let cookie = cookie_of(own.as_deref().unwrap_or(key));
-            respond_with(&mut stream, "200 OK", HTML, &cookie, PAGE[0].2.as_bytes())
+        ("GET", "/hello") => respond(&mut stream, "200 OK", TEXT, sealed::epoch()),
+        ("POST", "/pair") => match welcome(hub, &invitation, request.body.trim(), kind, ip) {
+            Some((body, cookie)) => {
+                respond_with(&mut stream, "200 OK", TEXT, &cookie, body.as_bytes())
+            }
+            None => {
+                std::thread::sleep(WRONG_KEY);
+                respond(&mut stream, "403 Forbidden", TEXT, "wrong key")
+            }
+        },
+        ("POST", CLOSED) => match Asked::open(hub, &request.body) {
+            Some(asked) => {
+                let Answer { status, kind, body } = asked.answer(hub);
+                let code = status.split(' ').next().unwrap_or_default();
+                let whole = [format!("{code}\n{kind}\n").as_bytes(), &body].concat();
+                let text = asked.back.close(&whole, &asked.beside);
+                respond(&mut stream, "200 OK", TEXT, &text)
+            }
+            None => respond(&mut stream, "401 Unauthorized", TEXT, "key needed"),
+        },
+        ("GET", path) if let Some(text) = path.strip_prefix(CLOSED_EVENTS) => {
+            let asked = Asked::open(hub, text).filter(|asked| asked.path.starts_with(EVENTS));
+            let Some(asked) = asked else {
+                return respond(&mut stream, "401 Unauthorized", TEXT, "key needed");
+            };
+            let detail = asked.path == EVENTS_WITH_DETAIL;
+            let from = (Visitor::new(asked.phone, ip), asked.phone);
+            let closed = Closed {
+                secret: asked.back,
+                beside: asked.beside,
+                count: 0,
+            };
+            stream_events(stream, hub, Some(from), Some(closed), detail)
         }
-        ("GET", EVENTS | EVENTS_WITH_DETAIL) => {
-            let encrypted = matches!(ip, IpAddr::V4(ip) if is_tailscale(ip));
-            let visitor = Visitor::new(phone.unwrap_or_default(), ip, encrypted);
-            let detail = path == EVENTS_WITH_DETAIL;
-            stream_events(stream, hub, Some((visitor, key)), detail)
+        // A program of the house that cannot close its messages gets the reading of now, and nothing else.
+        ("GET", "/now.json") if hub.program_of(&request.key).is_some() => {
+            respond(&mut stream, "200 OK", JSON, &hub.now_json())
         }
-        ("POST", "/session")
-            if hub.phone_controls()
-                && request.origin.as_ref().is_some_and(own)
-                && !request.body.starts_with("delete") =>
-        {
-            hub.change_sessions(|sessions, now| change_sessions(sessions, now, &request.body));
-            respond(&mut stream, "200 OK", TEXT, "")
-        }
-        ("POST", "/finish") if hub.phone_controls() && request.origin.as_ref().is_some_and(own) => {
-            // Only who can put it to sleep can ask for it to happen later.
-            let order = request.body.trim();
-            let allowed = order != "sleep" || hub.phone_sleeps();
-            hub.wait_for_the_end(if allowed { order } else { "on" });
-            respond(&mut stream, "200 OK", TEXT, "")
-        }
-        ("POST", "/sleep") if hub.phone_sleeps() && request.origin.as_ref().is_some_and(own) => {
-            answer(&mut stream, hub.sleep())
-        }
-        ("GET", "/app.json") => respond(&mut stream, "200 OK", JSON, &app_json(key)),
-        ("GET", path) if let Some(done) = look(&mut stream, hub, path) => done,
-        _ => respond(&mut stream, "403 Forbidden", TEXT, "only on the PC"),
+        ("GET", path) if let Some(answer) = page_file(path) => answer.send(&mut stream),
+        _ => respond(&mut stream, "401 Unauthorized", TEXT, "key needed"),
     }
 }
 
-/// What makes the page an app in the home screen of the phone. An app does not share the cookies of
-/// the browser in an iPhone, so it opens with the key and gets its own.
-fn app_json(key: &str) -> String {
-    format!(
-        r##"{{"name":"wattscope","short_name":"wattscope","display":"standalone","start_url":"/#{key}","icons":[{{"src":"/icon.png","sizes":"180x180","type":"image/png"}}]}}"##
-    )
+/// What a new device gets for the invitation: its number and its key, closed with the invitation itself, so
+/// neither of them travels in the open. A program that only sends the invitation gets a key that only
+/// opens the reading of now, in a cookie.
+fn welcome(
+    hub: &Hub,
+    invitation: &str,
+    shown: &str,
+    kind: &str,
+    ip: IpAddr,
+) -> Option<(String, String)> {
+    let Some(text) = shown.strip_prefix(NEW) else {
+        let (_, key) = hub.let_in(shown, kind, ip, false)?;
+        return Some((String::new(), cookie_of(&key)));
+    };
+    let secret = |purpose| Secret::of(invitation, purpose, sealed::epoch());
+    secret("pair").open(text, NEW)?;
+    let (id, key) = hub.let_in(invitation, kind, ip, true)?;
+    let own = format!("{id}.{key}");
+    Some((secret("welcome").close(own.as_bytes(), text), String::new()))
+}
+
+/// What a phone asks for, once it is opened.
+struct Asked {
+    phone: u64,
+    method: String,
+    path: String,
+    body: String,
+    /// What closes the answer, and what goes beside it: the question, so that it cannot be the answer to
+    /// another one.
+    back: Secret,
+    beside: String,
+}
+
+impl Asked {
+    /// `number.message`: which phone it is and, closed with its key, the number of the question, its method
+    /// and its path, each one on its line, and what it sends.
+    fn open(hub: &Hub, text: &str) -> Option<Self> {
+        let (id, text) = text.trim().split_once('.')?;
+        let phone = id.parse().ok()?;
+        let key = hub.key_of_phone(phone)?;
+        let bytes = Secret::of(&key, "up", sealed::epoch()).open(text, id)?;
+        let whole = String::from_utf8(bytes).ok()?;
+        let mut lines = whole.splitn(4, '\n');
+        let count = lines.next()?.parse().ok()?;
+        let (method, path) = (lines.next()?.into(), lines.next()?.into());
+        let body = lines.next()?.into();
+        // Looking again at the same does no harm. Doing the same again could.
+        let new = hub.saw_phone(phone, (method != "GET").then_some(count));
+        new.then(|| Self {
+            phone,
+            method,
+            path,
+            body,
+            back: Secret::of(&key, "down", sealed::epoch()),
+            beside: text.into(),
+        })
+    }
+
+    fn answer(&self, hub: &Hub) -> Answer {
+        match (self.method.as_str(), self.path.as_str()) {
+            ("POST", "/session") if hub.phone_controls() && !self.body.starts_with("delete") => {
+                hub.change_sessions(|sessions, now| change_sessions(sessions, now, &self.body));
+                Answer::good(TEXT, "")
+            }
+            ("POST", "/finish") if hub.phone_controls() => {
+                // Only who can put it to sleep can ask for it to happen later.
+                let order = self.body.trim();
+                let allowed = order != "sleep" || hub.phone_sleeps();
+                hub.wait_for_the_end(if allowed { order } else { "on" });
+                Answer::good(TEXT, "")
+            }
+            ("POST", "/sleep") if hub.phone_sleeps() => Answer::of(hub.sleep()),
+            ("GET", path) if let Some(answer) = look(hub, path) => answer,
+            _ => Answer::bad("403 Forbidden", "only on the PC"),
+        }
+    }
 }
 
 /// Addresses of a home network, or of a private one made with Tailscale.

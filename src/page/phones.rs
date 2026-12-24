@@ -17,8 +17,9 @@ const MAX_NAME: usize = 40;
 /// stays still while they look, and the file only says which day it was.
 const HOUR: u64 = 3600;
 const DAY: u64 = 24 * HOUR;
-/// The place of the ones that came in when all of them shared a key, up to version 0.13.
-pub const SHARED: u64 = 0;
+/// Letters of the key of a device whose messages go closed. The ones of the programs that cannot do it,
+/// like Home Assistant, are shorter and only open the reading of now.
+const CLOSED: usize = 32;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Phone {
@@ -31,6 +32,9 @@ pub struct Phone {
     kind: String,
     /// How the user calls it.
     name: String,
+    /// The number of the last thing that it asked to do. Each one is higher than the one before, so
+    /// repeating what somebody copied does nothing.
+    count: u64,
 }
 
 impl Phone {
@@ -46,6 +50,7 @@ impl Phone {
             seen,
             kind,
             name,
+            count: 0,
         })
     }
 
@@ -56,6 +61,7 @@ impl Phone {
             seen,
             kind,
             name,
+            ..
         } = self;
         format!("{id}\t{key}\t{seen}\t{kind}\t{name}\n")
     }
@@ -73,27 +79,13 @@ pub struct Phones {
 }
 
 impl Phones {
-    /// `shared`: the key that all of them had in an older version. Who came in with it stays in.
-    pub fn load(dir: &Path, shared: Option<&str>) -> Self {
+    pub fn load(dir: &Path) -> Self {
         let path = dir.join(FILE);
-        let text = std::fs::read_to_string(&path).ok();
-        let first = text.is_none();
-        let lines = text.iter().flat_map(|text| text.lines());
-        let mut phones = Self {
-            all: lines.filter_map(Phone::parse).collect(),
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        Self {
+            all: text.lines().filter_map(Phone::parse).collect(),
             path,
-        };
-        if first && let Some(key) = shared {
-            phones.all.push(Phone {
-                id: SHARED,
-                key: key.into(),
-                seen: 0,
-                kind: String::new(),
-                name: String::new(),
-            });
-            phones.save();
         }
-        phones
     }
 
     /// A failed write only means asking for the code again one day.
@@ -102,10 +94,27 @@ impl Phones {
         let _ = disk::save(&self.path, &lines);
     }
 
-    /// Whose key it is. All of them are looked at, for the same reason as in `same_key`.
+    /// The key of one of them, if its messages go closed.
+    pub fn key_of(&self, id: u64) -> Option<&str> {
+        let phone = self.all.iter().find(|p| p.id == id)?;
+        (phone.key.len() == CLOSED).then_some(&phone.key)
+    }
+
+    /// Whether this is the first time that it asks for this.
+    pub fn is_new(&mut self, id: u64, count: u64) -> bool {
+        let phone = self.all.iter_mut().find(|p| p.id == id);
+        phone.is_some_and(|phone| {
+            let new = count > phone.count;
+            phone.count = phone.count.max(count);
+            new
+        })
+    }
+
+    /// Whose key it is, of the ones that go in the open. All of them are looked at, for the same reason
+    /// as in `same_key`.
     pub fn find(&self, key: &str) -> Option<u64> {
         let mut found = None;
-        for phone in &self.all {
+        for phone in self.all.iter().filter(|p| p.key.len() != CLOSED) {
             if same_key(key, &phone.key) {
                 found = Some(phone.id);
             }
@@ -129,6 +138,7 @@ impl Phones {
             seen: now / 1000,
             kind: kind.into(),
             name: String::new(),
+            count: 0,
         });
         self.save();
         id
@@ -173,19 +183,18 @@ impl Phones {
         changed
     }
 
-    /// `[{"id", "name", "kind", "seen", "ip", "encrypted"}]`, never with their keys. `here` tells the
-    /// address of one that is looking now and whether nobody else can read what goes to it.
-    pub fn json(&self, here: impl Fn(u64) -> Option<(String, bool)>) -> String {
+    /// `[{"id", "name", "kind", "seen", "ip", "closed"}]`, never with their keys. `closed`: nobody else can
+    /// read what goes to it. `here` tells the address of one that is looking now.
+    pub fn json(&self, here: impl Fn(u64) -> Option<String>) -> String {
         json::list(self.all.iter().map(|p| {
-            let (ip, encrypted) = here(p.id).unzip();
             format!(
-                r#"{{"id":{},"name":{},"kind":{},"seen":{},"ip":{},"encrypted":{}}}"#,
+                r#"{{"id":{},"name":{},"kind":{},"seen":{},"ip":{},"closed":{}}}"#,
                 p.id,
                 json::text(&p.name),
                 json::text(&p.kind),
                 p.seen,
-                json::text_or_null(ip.as_deref()),
-                encrypted.unwrap_or(false)
+                json::text_or_null(here(p.id).as_deref()),
+                p.key.len() == CLOSED
             )
         }))
     }
@@ -194,8 +203,6 @@ impl Phones {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const FIRST: &str = "abcdefgh23456789";
 
     fn folder(name: &str) -> PathBuf {
         std::env::temp_dir().join(format!("wattscope-{name}-{}", std::process::id()))
@@ -214,19 +221,16 @@ mod tests {
     #[test]
     fn one_goes_away_and_the_others_stay() {
         let dir = folder("phones");
-        let mut phones = Phones::load(&dir, None);
+        let mut phones = Phones::load(&dir);
         let [ana, tele] = [1, 2].map(|n| phones.admit(key(n), "iPhone", 5_000_000));
         assert!(ana != tele && phones.find(&key(1)) == Some(ana));
         assert!(phones.change(&format!("name\n{ana}\n  iPhone\t de  Ana ")));
         phones.see(ana, 100 * DAY);
 
-        let mut again = Phones::load(&dir, Some(FIRST));
-        assert_eq!(
-            again.all, phones.all,
-            "the old key is only for the first time"
-        );
-        let shown = again.json(|id| (id == ana).then(|| ("10.0.0.7".into(), true)));
-        assert!(shown.contains(r#""name":"iPhone de Ana","kind":"iPhone","seen":8640000,"ip":"10.0.0.7","encrypted":true"#), "{shown}");
+        let mut again = Phones::load(&dir);
+        assert_eq!(again.all, phones.all);
+        let shown = again.json(|id| (id == ana).then(|| "10.0.0.7".into()));
+        assert!(shown.contains(r#""name":"iPhone de Ana","kind":"iPhone","seen":8640000,"ip":"10.0.0.7","closed":false"#), "{shown}");
         assert!(
             shown.contains(r#""ip":null"#) && !shown.contains("key0"),
             "{shown}"
@@ -240,30 +244,36 @@ mod tests {
             (again.find(&key(1)), again.find(&key(2))),
             (None, Some(tele))
         );
-        assert_eq!(Phones::load(&dir, None).all, again.all);
+        assert_eq!(Phones::load(&dir).all, again.all);
         assert!(again.change("drop\nall") && again.find(&key(2)).is_none());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
-    fn who_came_in_with_the_shared_key_stays_in() {
-        let dir = folder("shared");
-        let mut phones = Phones::load(&dir, Some(FIRST));
-        assert_eq!(phones.find(FIRST), Some(SHARED));
+    fn the_ones_that_go_closed_never_show_their_key() {
+        let dir = folder("closed");
+        let mut phones = Phones::load(&dir);
+        let long = key(1) + &key(2);
+        let [ana, script] = [long.as_str(), &key(3)].map(|key| phones.admit(key.into(), "", 5_000));
         assert_eq!(
-            Phones::load(&dir, Some("zzzzefgh23456789")).find(FIRST),
-            Some(SHARED)
+            (phones.find(&long), phones.key_of(ana)),
+            (None, Some(&*long))
         );
-        // Without it, a file that is empty is not the first time.
-        phones.change(&format!("drop\n{SHARED}"));
-        assert_eq!(Phones::load(&dir, Some(FIRST)).find(FIRST), None);
+        assert_eq!(
+            (phones.find(&key(3)), phones.key_of(script)),
+            (Some(script), None)
+        );
+        // What was asked once cannot be asked again by whoever copied it.
+        let asked = [5, 5, 4, 6, 6].map(|count| phones.is_new(ana, count));
+        assert_eq!(asked, [true, false, false, true, false]);
+        assert!(!phones.is_new(99, 7));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn there_is_always_room_for_one_more() {
         let dir = folder("many");
-        let mut phones = Phones::load(&dir, None);
+        let mut phones = Phones::load(&dir);
         let ids: Vec<u64> = (0..MANY).map(|n| phones.admit(key(n), "", 1000)).collect();
         for id in ids.iter().filter(|id| **id != ids[3]) {
             phones.see(*id, 9 * DAY);

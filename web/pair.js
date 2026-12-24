@@ -13,8 +13,16 @@ async function pair(key) {
   $("enter").disabled = true;
   $("say").textContent = "";
   try {
-    const res = await fetch("/pair", { method: "POST", body: key });
-    if (res.ok) return location.replace("/");
+    // Neither the key of the code nor the one that this phone gets for it travel in the open: see shared/sealed.js.
+    const epoch = await (await fetch("/hello")).text(),
+      secret = (use) => Sealed.keyFor(key, use, epoch),
+      text = Sealed.toText(Sealed.close(secret("pair"), new Uint8Array(), Sealed.utf8("new.")));
+    const res = await fetch("/pair", { method: "POST", body: `new.${text}` }),
+      own = res.ok && Sealed.open(secret("welcome"), Sealed.toBytes(await res.text()), Sealed.utf8(text));
+    if (own) {
+      localStorage.setItem("wattscope.key", new TextDecoder().decode(own));
+      return location.replace("/");
+    }
     $("say").textContent = L(
       "Esa clave ya se usó o cambió. Cada una deja entrar a un solo equipo: fijate en la PC cuál es la de ahora.",
       "That key was already used or it changed. Each one lets a single device in: check on the PC which one it is now.",
@@ -30,7 +38,7 @@ async function pair(key) {
 // The code carries the key after the #, a part of the address that browsers never send.
 function readCode() {
   const scanned = location.hash.slice(1);
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", "/pair");
   if (scanned) pair(scanned);
 }
 readCode();

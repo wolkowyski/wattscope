@@ -3,3 +3,4 @@
 pub mod http;
 pub mod peers;
 pub mod phones;
+pub mod sealed;

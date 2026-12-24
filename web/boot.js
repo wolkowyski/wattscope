@@ -23,13 +23,26 @@ document.documentElement.classList.toggle("remote", remote);
 const pocket = remote && matchMedia("(max-width: 860px)").matches;
 document.documentElement.classList.toggle("pocket", pocket);
 if (remote) {
-  if (/^#\w{16}$/.test(location.hash)) history.replaceState(null, "", "/"); // the key, already used
-  // In the home screen it is an app of its own: this tells the phone how to open it.
+  // The app of the home screen does not share what the browser keeps, so it opens with the key of this phone.
+  const brought = location.hash.match(/^#(\d+\.\w{32})$/)?.[1];
+  if (brought) {
+    localStorage.setItem("wattscope.key", brought);
+    history.replaceState(null, "", "/");
+  }
+  const own = localStorage.getItem("wattscope.key");
+  if (!own) location.replace(`/pair${location.hash}`);
+  // This tells the phone how to open it. It is written here, because the key does not travel.
+  const app = {
+    name: "wattscope",
+    short_name: "wattscope",
+    display: "standalone",
+    start_url: `${location.origin}/#${own}`,
+    icons: [{ src: `${location.origin}/icon.png`, sizes: "180x180", type: "image/png" }],
+  };
   document.head.append(
     Object.assign(document.createElement("link"), {
       rel: "manifest",
-      href: "/app.json",
-      crossOrigin: "use-credentials",
+      href: `data:application/manifest+json,${encodeURIComponent(JSON.stringify(app))}`,
     }),
   );
   // Nobody can look at the console of a phone, so what fails is written on the page.

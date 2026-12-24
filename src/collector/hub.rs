@@ -19,7 +19,7 @@ use crate::hardware::learned::Learned;
 use crate::json;
 use crate::lang;
 use crate::page::peers::Peer;
-use crate::page::phones::{Phones, SHARED, same_key};
+use crate::page::phones::{Phones, same_key};
 use crate::record::backup;
 use crate::record::history::{self, Energy, History};
 use crate::record::marks::Marks;
@@ -62,21 +62,14 @@ pub struct Visitor {
     /// Which of the phones it is.
     phone: u64,
     ip: IpAddr,
-    /// It goes through a network that encrypts what it carries.
-    encrypted: bool,
     /// Unix time, in milliseconds: it tells apart two pages of the same phone.
     since: u128,
 }
 
 impl Visitor {
-    pub fn new(phone: u64, ip: IpAddr, encrypted: bool) -> Self {
+    pub fn new(phone: u64, ip: IpAddr) -> Self {
         let since = unix_time().as_millis();
-        Self {
-            phone,
-            ip,
-            encrypted,
-            since,
-        }
+        Self { phone, ip, since }
     }
 }
 
@@ -313,13 +306,13 @@ impl Hub {
         let looking = self.visitors.lock().unwrap().clone();
         self.phones.lock().unwrap().json(|id| {
             let here = looking.iter().find(|visitor| visitor.phone == id)?;
-            Some((here.ip.to_string(), here.encrypted))
+            Some(here.ip.to_string())
         })
     }
 
-    /// Whose key it is, while the user wants phones here. Whoever shows one is here right now: a
-    /// phone, but also another PC or a script, which never open the page.
-    pub fn phone_of(&self, key: &str) -> Option<u64> {
+    /// Whose key it is, of the ones that go in the open, while the user wants phones here. It is a program,
+    /// which never opens the page.
+    pub fn program_of(&self, key: &str) -> Option<u64> {
         self.phone_key()?;
         let mut phones = self.phones.lock().unwrap();
         let id = phones.find(key)?;
@@ -327,12 +320,29 @@ impl Hub {
         Some(id)
     }
 
-    /// The key for one that shows an invitation, which only works once, or its own key again: a
-    /// phone keeps it in the icon of its home screen.
-    pub fn let_in(&self, shown: &str, kind: &str, from: IpAddr) -> Option<String> {
-        if self.phone_of(shown).is_some() {
-            return Some(shown.into());
-        }
+    /// The key of a phone, while the user wants phones here and this one among them.
+    pub fn key_of_phone(&self, id: u64) -> Option<String> {
+        self.phone_key()?;
+        self.phones.lock().unwrap().key_of(id).map(String::from)
+    }
+
+    /// It showed that it has its key, so it is here right now. `count`: the number of what it asks to do.
+    /// False if it had already asked for that.
+    pub fn saw_phone(&self, id: u64, count: Option<u64>) -> bool {
+        let mut phones = self.phones.lock().unwrap();
+        phones.see(id, unix_time().as_secs());
+        count.is_none_or(|count| phones.is_new(id, count))
+    }
+
+    /// Lets in whoever shows the invitation, which only works once: its number and its own key. `closed`:
+    /// it can close what it sends.
+    pub fn let_in(
+        &self,
+        shown: &str,
+        kind: &str,
+        from: IpAddr,
+        closed: bool,
+    ) -> Option<(u64, String)> {
         let mut s = self.state.lock().unwrap();
         let invited = s.config.phone.as_ref().is_some_and(|k| same_key(shown, k));
         if !invited {
@@ -340,9 +350,13 @@ impl Hub {
         }
         s.config.phone = Some(config::new_key());
         let _ = s.config.save(&self.data_dir); // the next one is asked for again if this fails
-        let (now, key) = (unix_time(), config::new_key());
+        let mut key = config::new_key();
+        if closed {
+            key += &config::new_key();
+        }
+        let now = unix_time();
         let mut phones = self.phones.lock().unwrap();
-        phones.admit(key.clone(), kind, now.as_millis() as u64);
+        let id = phones.admit(key.clone(), kind, now.as_millis() as u64);
         drop(phones);
         let told = alerts::came_in(now.as_secs(), kind, from);
         s.alerts.1.tell(vec![told.clone()]);
@@ -351,17 +365,7 @@ impl Hub {
         s.config_version += 1; // the page gets the next invitation
         drop(s);
         self.saved.notify_all();
-        Some(key)
-    }
-
-    /// It opened the page. The ones that share the key of an older version get their own, which is
-    /// what it returns.
-    pub fn greet(&self, phone: u64, kind: &str) -> Option<String> {
-        (phone == SHARED).then(|| {
-            let (key, now) = (config::new_key(), unix_time().as_millis() as u64);
-            self.phones.lock().unwrap().admit(key.clone(), kind, now);
-            key
-        })
+        Some((id, key))
     }
 
     /// Removes a phone or gives it a name.

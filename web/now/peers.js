@@ -128,7 +128,7 @@ $("peer-add").addEventListener("submit", async (e) => {
       .replace(/[|;=\n]/g, " "),
     link = $("peer-link")
       .value.trim()
-      .match(/^(?:https?:\/\/)?([\d.]+:\d+)\/?#([a-z0-9]{8,64})$/i);
+      .match(/^(?:https?:\/\/)?([\d.]+:\d+)\/?(?:pair)?#([a-z0-9]{8,64})$/i);
   if (!name) {
     sayOption($("peers-set"), "error", L("Poné un nombre para reconocerla.", "Give it a name to tell it apart."));
     return $("peer-name").focus();
