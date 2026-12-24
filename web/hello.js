@@ -152,13 +152,14 @@ function pricePut(price) {
   renderYours();
 }
 for (const field of [yoursTotal, yoursKwh]) field.addEventListener("change", () => pricePut(yoursTotal.valueAsNumber / yoursKwh.valueAsNumber));
+const caseWrong = (reason) => sayOption($("yours-case"), "error", reason);
 yoursTariff.addEventListener("change", () => { yoursTotal.value = yoursKwh.value = ""; pricePut(yoursTariff.valueAsNumber); });
 yoursModel.addEventListener("change", () => {
   const name = yoursModel.value.trim(), [form] = modelOf(name) ?? [];
-  choose({ case_name: name, ...(form != null ? { case: form } : {}) });
+  choose({ case_name: name, ...(form != null ? { case: form } : {}) }, caseWrong);
   sayOption($("yours-case"), form != null || !name ? "ok" : "wait", !name ? L("Guardado", "Saved") : form != null ? L("Listo: el dibujo de arriba ya tiene su forma.", "Done: the drawing above has its shape now.") : L("Ese no está en la lista: queda el nombre, y su forma se elige en el dibujo.", "That one is not on the list: the name stays, and its shape is chosen on the drawing."));
 });
-yoursCooler.addEventListener("change", (e) => { choose({ cooler: e.target.value }); sayOption($("yours-case"), "ok", L("Guardado", "Saved")); });
+yoursCooler.addEventListener("change", (e) => { choose({ cooler: e.target.value }, caseWrong); sayOption($("yours-case"), "ok", L("Guardado", "Saved")); });
 $("yours-fans").addEventListener("click", () => guideTo(guideSteps().findIndex(({ id }) => id === "inside")));
 function renderYours(s = samples.at(-1)) {
   const done = { setup: !!meta.psu, price: rates.price > 0, case: !!(meta.config.case || meta.config.case_name || meta.config.fans || meta.config.cooler) };
@@ -247,9 +248,6 @@ function leaveHello() {
     saveConfig({ welcome }).catch(() => {}); // it is offered again next time
   }
   if (!tour.pc) return;
-  helloCanvas.getContext("webgl2").getExtension("WEBGL_lose_context")?.loseContext();
-  const fresh = helloCanvas.cloneNode(); // a canvas that lost its drawing for good does not get another one
-  helloCanvas.replaceWith(fresh);
-  helloCanvas = fresh;
+  helloCanvas = letGo(helloCanvas);
   Object.assign(tour, { pc: null, layout: null, made: "" });
 }

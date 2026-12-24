@@ -254,7 +254,7 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
     assert.match(await tab.run(() => $("yours-price-say").textContent), /200,00 por kWh/);
     await tab.run(() => { $("yours-psu").focus(); $("yours-psu").value = ""; });
     await tab.type("corsair rm850x");
-    await tab.until(() => $("yours-psu-list").children.length > 1);
+    await tab.until(() => /RM850x/i.test($("yours-psu-list").firstChild?.textContent));
     await tab.press("ArrowDown");
     await tab.press("Enter");
     await tab.until(() => /rm850x/i.test($("yours-psu").value) && /demo/.test($("yours-setup").querySelector(".set-status").textContent)); // the demo keeps the one that it has
@@ -269,11 +269,15 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
     await tab.run(() => { const at = new Date(Date.now() - 5 * 864e5); $("flag-when").value = new Date(at - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); $("flag-text").focus(); });
     await tab.type('Placa "nueva" <b>');
     await tab.press("Enter");
-    await tab.until(() => flags.length === 2);
+    await tab.until(() => flags.length === 3);
     await wait(300);
-    assert.deepEqual(await tab.run(() => [$("beside-name").textContent, $("flags").children.length, $("beside-rows").children.length > 6]), ['«Placa "nueva" <b>»', 2, true]);
+    assert.deepEqual(await tab.run(() => [$("beside-name").textContent, $("flags").children.length, $("beside-rows").children.length > 6]), ['«Placa "nueva" <b>»', 3, true]);
+    // Each one says at a glance what it did and how long ago, and which kind it was.
+    assert.match(await tab.run(() => $("flags").innerText.replaceAll("\u00a0", " ")), /Refrigeración, hace 2 semanas[\s\S]*CPU −7 °C[\s\S]*Limpieza, hace \d meses[\s\S]*Es de antes del historial/);
+    await tab.run(() => { askFlag("put", pickedFlag, pickedFlag, "Placa", "part"); });
+    await tab.until(() => flags.at(-1)[2] === "part" && $("flags").querySelector("li use").getAttribute("href") === "#i-gpu");
     await tab.run(() => { const button = $("flags").querySelector("li button:last-child"); button.click(); button.click(); });
-    await tab.until(() => flags.length === 1);
+    await tab.until(() => flags.length === 2);
     await tab.run(() => { besideBy.querySelector('[value="dates"]').click(); });
     assert.equal(await tab.run(() => $("beside-box").hidden), false, "two periods");
     assert.deepEqual(tab.wrong, []);
@@ -349,6 +353,23 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
     assert.deepEqual(await tab.run(() => [$("update-alert").hidden, $("update-alert").dataset.state, $("update-text").textContent, document.querySelector("#update-alert [data-renew]").checkVisibility()]), [false, "ok", "Listo: wattscope ya es la demo.", false]);
     await tab.run(() => $("update-close").click());
     assert.equal(await tab.run(() => $("update-alert").hidden), true);
+    assert.deepEqual(tab.wrong, []);
+    await tab.close();
+  });
+
+  test("another part is tried against the supply before buying it", async () => {
+    const tab = await open(), pick = (id, value) => tab.run((node, chosen) => { $(node).value = chosen; $(node).dispatchEvent(new Event("input", { bubbles: true })); }, id, value);
+    await tab.go("whatif");
+    assert.match(await tab.run(() => $("whatif-say").textContent), /la tuya pide ≈\s\d+\sW de los 1\.000\sW/);
+    await pick("whatif-card", "RTX 4060");
+    assert.match(await tab.run(() => `${$("whatif-title").textContent} ${$("whatif-month").textContent}`), /^Le sobra Ahorraría ≈/);
+    await tab.run(() => { meta.psu.watts = 650; });
+    await pick("whatif-card", "RTX 5090");
+    assert.deepEqual(await tab.run(() => [$("whatif-title").textContent, $("whatif-result").dataset.level, /pide una fuente de 1\.000\sW o más/.test($("whatif-say").textContent), $("whatif-bars").querySelectorAll(".part-1").length]), ["No alcanza", "none", true, 2]);
+    await pick("whatif-card", "other");
+    assert.equal(await tab.run(() => $("whatif-card-w").hidden), false);
+    await tab.run(() => $("whatif-clear").click());
+    assert.equal(await tab.run(() => $("whatif-title").textContent), "Elegí qué le pondrías");
     assert.deepEqual(tab.wrong, []);
     await tab.close();
   });

@@ -66,16 +66,3 @@ function renderData() {
   setText($("data-say"), !hours.length ? L("Todavía no hay nada guardado.", "Nothing is saved yet.")
     : L(`Hay historial desde el ${firstDay()} y ${sessionCount()}. Todo está en tu PC, en %LOCALAPPDATA%\\wattscope, y wattscope no lo manda a ningún lado.`, `There is history since ${firstDay()}, and ${sessionCount()}. All of it is on your PC, in %LOCALAPPDATA%\\wattscope, and wattscope does not send it anywhere.`));
 }
-
-/* ---------- the plate of the PC ---------- */
-const plateTitle = () => [plainCpu(meta.cpu), ...meta.gpus.map(shortName)].filter(Boolean).join(L(" y ", " and ")) || L("Tu PC", "Your PC");
-function renderPlate(s) {
-  setText($("plate-title"), plateTitle());
-  $("card-open").disabled = !s || hoursState === "loading"; // it needs the last 30 days
-  const total = sessions.parts.total, psu = psuTitle();
-  const rows = [...parts(s).filter((p) => p.model).map((p) => [p.name, p.model]), meta.desktop && [PART_NAMES.psu, psu ?? L("Sin elegir", "Not chosen")], meta.desktop && meta.config.case_name && [L("Gabinete", "Case"), [meta.config.case_name, caseSize() && sizeText(caseSize())].filter(Boolean).join(", ")], total?.[0] && [L("Lo más alto", "The highest"), L(`${fmtW(total[0])} medidos, ${momentSince(total[1])}`, `${fmtW(total[0])} measured, ${momentSince(total[1])}`)]].filter(Boolean);
-  const list = $("plate-parts"), text = JSON.stringify(rows);
-  if (list.dataset.drawn === text) return;
-  list.dataset.drawn = text;
-  list.replaceChildren(...rows.map(([name, value]) => el("div", {}, el("dt", {}, name), el("dd", {}, value))));
-}

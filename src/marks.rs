@@ -7,22 +7,39 @@ use crate::disk;
 use crate::json;
 use crate::say;
 
-/// One line per mark: its Unix time and what it says, separated by a tab.
+/// One line per mark, with tabs in between: its Unix time, what it says and, if somebody chose it, its kind.
 pub const FILE: &str = "marks.txt";
 /// Letters of a mark.
 const LONGEST: usize = 80;
 /// Far more than anybody writes, and few enough to go to the page with every change.
 const MANY: usize = 300;
 
+/// What can have changed: a cleaning, the cooling, a part or a setting.
+const KINDS: [&str; 4] = ["clean", "cool", "part", "tune"];
+
+/// Its time, what it says and its kind, which is empty if it is something else.
+type Mark = (u64, String, String);
+
 pub struct Marks {
     path: PathBuf,
     /// In order of time, which is also what tells one from another.
-    all: Vec<(u64, String)>,
+    all: Vec<Mark>,
 }
 
-fn parse(line: &str) -> Option<(u64, String)> {
-    let (time, text) = line.split_once('\t')?;
-    (!text.trim().is_empty()).then_some((time.parse().ok()?, text.into()))
+fn known(kind: &str) -> String {
+    let kind = kind.trim();
+    KINDS
+        .contains(&kind)
+        .then_some(kind)
+        .unwrap_or_default()
+        .into()
+}
+
+fn parse(line: &str) -> Option<Mark> {
+    let mut cells = line.split('\t');
+    let (time, text) = (cells.next()?, cells.next()?);
+    let kind = known(cells.next().unwrap_or_default());
+    (!text.trim().is_empty()).then_some((time.parse().ok()?, text.into(), kind))
 }
 
 /// Whether a line of its file is whole.
@@ -39,21 +56,21 @@ impl Marks {
         Self { path, all }
     }
 
-    /// `[[time, "text"]]`
+    /// `[[time, "text", "kind"]]`
     pub fn json(&self) -> String {
-        let one = |(time, text): &(u64, String)| format!("[{time},{}]", json::text(text));
+        let one = |(time, text, kind): &Mark| format!("[{time},{},\"{kind}\"]", json::text(text));
         json::list(self.all.iter().map(one))
     }
 
     /// What the page asks for: `put`, the time of the one that changes or nothing for a new one, its
-    /// time and its text; or `delete` and the time.
+    /// time, its text and its kind; or `delete` and the time.
     pub fn change(&mut self, order: &str, now: u64) -> Result<(), String> {
         let wrong = || say!("Datos inválidos", "Invalid values");
         let mut lines = order.lines();
         let what = lines.next().unwrap_or_default();
         let which: Option<u64> = lines.next().and_then(|time| time.parse().ok());
         let mut all = self.all.clone();
-        all.retain(|(time, _)| Some(*time) != which);
+        all.retain(|(time, ..)| Some(*time) != which);
         match what {
             "delete" => {}
             "put" => {
@@ -78,9 +95,10 @@ impl Marks {
                     ));
                 }
                 // The time tells one from another, so two of the same go a second apart.
-                let free = |time: &u64| !all.iter().any(|(other, _)| other == time);
+                let free = |time: &u64| !all.iter().any(|(other, ..)| other == time);
                 let time = (0..=time).rev().find(free).ok_or_else(wrong)?;
-                all.push((time, text));
+                let kind = known(lines.next().unwrap_or_default());
+                all.push((time, text, kind));
             }
             _ => return Err(wrong()),
         }
@@ -90,11 +108,12 @@ impl Marks {
         Ok(())
     }
 
-    fn save(&self, all: &[(u64, String)]) -> Result<(), String> {
-        let lines: String = all
-            .iter()
-            .map(|(t, text)| format!("{t}\t{text}\n"))
-            .collect();
+    fn save(&self, all: &[Mark]) -> Result<(), String> {
+        let line = |(time, text, kind): &Mark| match kind.as_str() {
+            "" => format!("{time}\t{text}\n"),
+            kind => format!("{time}\t{text}\t{kind}\n"),
+        };
+        let lines: String = all.iter().map(line).collect();
         disk::save(&self.path, &lines)
             .map_err(|e| say!("No se pudo guardar: {e}", "It could not be saved: {e}"))
     }
@@ -111,22 +130,27 @@ mod tests {
         assert_eq!(marks.json(), "[]");
         marks.change("put\n\n500\nPlaca nueva", 900).unwrap();
         marks
-            .change("put\n\n100\n  Pasta\t\"térmica\"  ", 900)
+            .change("put\n\n100\n  Pasta\t\"térmica\"  \ncool", 900)
             .unwrap();
         marks
             .change("put\n\n500\nOtra a la misma hora", 900)
             .unwrap();
-        let all = r#"[[100,"Pasta \"térmica\""],[499,"Otra a la misma hora"],[500,"Placa nueva"]]"#;
+        let all = r#"[[100,"Pasta \"térmica\"","cool"],[499,"Otra a la misma hora",""],[500,"Placa nueva",""]]"#;
         assert_eq!(
             (marks.json().as_str(), Marks::load(&dir).json()),
             (all, all.into())
         );
 
         // One that moves keeps being one, and its own time is free for it.
-        marks.change("put\n499\n500\nLimpieza", 900).unwrap();
-        marks.change("put\n500\n500\nPlaca usada", 900).unwrap();
+        marks.change("put\n499\n500\nLimpieza\nclean", 900).unwrap();
+        marks
+            .change("put\n500\n500\nPlaca usada\nnonsense", 900)
+            .unwrap();
         marks.change("delete\n100", 900).unwrap();
-        assert_eq!(marks.json(), r#"[[499,"Limpieza"],[500,"Placa usada"]]"#);
+        assert_eq!(
+            marks.json(),
+            r#"[[499,"Limpieza","clean"],[500,"Placa usada",""]]"#
+        );
 
         // Before the first second there is no other one.
         marks.change("put\n\n0\nUna", 900).unwrap();
@@ -144,7 +168,8 @@ mod tests {
             assert!(marks.change(bad, 900).is_err(), "{bad}");
         }
         assert_eq!(Marks::load(&dir).json(), marks.json());
-        assert!(is_line("5\ta") && !is_line("5\t ") && !is_line("x\ta") && !is_line("5"));
+        assert!(is_line("5\ta") && is_line("5\ta\tclean") && !is_line("5\t "));
+        assert!(!is_line("x\ta") && !is_line("5"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

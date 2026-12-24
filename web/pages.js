@@ -16,6 +16,7 @@ function markPage() {
 function showPage(name) {
   if (remote && name === "hello") name = "now"; // it is about setting up this PC
   if (page === "hello" && name !== page) leaveHello();
+  if (page === "pc" && name !== page) leavePlate();
   page = name;
   for (const [each, node] of pages) node.hidden = each !== name;
   for (const a of menu.children) a.toggleAttribute("aria-current", a.dataset.to === name);
@@ -92,6 +93,7 @@ function renderSide() {
     gear: plateTitle(),
     measure: rates.price ? L(`${money.format(rates.price)} por kWh`, `${money.format(rates.price)} per kWh`) : L("Falta el precio de la luz", "The price of electricity is missing"),
     trial: trials.running ? L("En marcha", "Running") : last ? L(`La última, ${momentSince(last.start * 1000)}`, `The last one, ${momentSince(last.start * 1000)}`) : L("Sin hacer", "Not done yet"),
+    whatif: L("Otra placa, otro procesador…", "Another card, another processor…"),
     warn: warned ? L(warned === 1 ? "Uno activo" : `${warned} activos`, `${warned} on`) : L("Ninguno activo", "None on"),
     screens: !config.phone ? L("El celular, apagado", "The phone, off") : watching ? L(watching === 1 ? "Un equipo mirando" : `${watching} equipos mirando`, watching === 1 ? "One device looking" : `${watching} devices looking`) : L("El celular, activado", "The phone, on"),
     looks: document.querySelector('[name="palette"]:checked')?.closest("label").textContent.trim() ?? "",
@@ -99,6 +101,7 @@ function renderSide() {
     help: L("Qué es cada número", "What each figure is"),
   };
   for (const [name, a] of sideLinks) setText(a.querySelector("small"), says[name]);
+  sideLinks.get("whatif").hidden = !meta.desktop; // in the others the parts do not change
 }
 
 /* What draws itself waits until it is seen: the rule under each title, the chart and the meter. */

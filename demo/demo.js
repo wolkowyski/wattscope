@@ -154,9 +154,9 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
       return reply("");
     },
     "/mark"(body) {
-      const [what, which, time, text = ""] = body.split("\n"), i = flags.findIndex(([t]) => String(t) === which);
+      const [what, which, time, text = "", sort = ""] = body.split("\n"), i = flags.findIndex(([t]) => String(t) === which);
       if (i >= 0) flags.splice(i, 1);
-      if (what === "put") flags.push([Number(time), text.trim()]);
+      if (what === "put") flags.push([Number(time), text.trim(), sort]);
       flags.sort(([a], [b]) => a - b);
       send("marks", flags);
       return reply("");
@@ -177,7 +177,8 @@ globalThis.wattscopeDemo = true; // boot.js asks for it: otherwise this would be
     data.meta.config = { card_fans: "", card_lights: "", strips: "", case_name: "", card_long: "", form: "", ...data.meta.config }; // newer than the recording
     Object.assign(data.meta.config, { lang: es() ? "es" : "en", every: "1", tariff: es() ? "150" : "0.17", currency: es() ? "ARS" : "USD", programs: "on", bill: billOfExample(), welcome: sessionStorage.getItem("wattscope.demo") ? "done" : "" });
     sessionStorage.setItem("wattscope.demo", "seen");
-    flags.push([thisHour() - 16 * DAY + 1500, es() ? "Cambié la pasta térmica (ejemplo)" : "Changed the thermal paste (example)"]);
+    flags.push([thisHour() - 16 * DAY + 1500, es() ? "Cambié la pasta térmica (ejemplo)" : "Changed the thermal paste (example)", "cool"], [thisHour() - 5 * 30 * DAY, es() ? "Le saqué el polvo (ejemplo)" : "Took the dust out (example)", "clean"]);
+    flags.sort(([a], [b]) => a - b);
     PROGRAMS.splice(1, 3, ...(es() ? [["game.exe", "Juego de ejemplo"], ["editor.exe", "Editor de video"], ["browser.exe", "Navegador"]] : [["game.exe", "Example game"], ["editor.exe", "Video editor"], ["browser.exe", "Browser"]]));
   });
   globalThis.fetch = async (path, { method = "GET", body = "" } = {}) => {

@@ -797,15 +797,16 @@ new ResizeObserver(renderFrame).observe(view);
 // What Windows cannot see is chosen on the drawing: it shows right away and is saved a moment later.
 const builder = $("builder");
 let unsaved = null, unsavedTimer = 0, builderSay = "", builderDrawn = "";
-function choose(values) {
+/** `wrong`: what to do with the reason if it cannot be saved, for whoever asks from somewhere else. */
+function choose(values, wrong = (reason) => { builderSay = reason; }) {
   unsaved = { ...unsaved, ...values };
   Object.assign(meta.config, values);
   clearTimeout(unsavedTimer);
   unsavedTimer = setTimeout(async () => {
     const sent = unsaved, failed = await saveConfig(sent).then(() => "", reasonOf);
-    if (failed) builderSay = failed;
+    if (failed) wrong(failed);
     else if (unsaved === sent) unsaved = null;
-    if (samples.length) renderBuilder(samples.at(-1));
+    if (scene.building) renderBuilder(samples.at(-1));
   }, 500);
   render();
 }

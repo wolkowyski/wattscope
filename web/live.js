@@ -27,6 +27,7 @@ function render() {
     renderQuality(s);
     renderOwn(s);
     renderTrial();
+    renderWhatif(s);
     renderPhone();
     renderData();
     if (s && !remote) { renderEvery(s); $("cpu-w-field").hidden = s.cpu[1] === "meas"; }

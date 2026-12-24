@@ -33,6 +33,7 @@
   <symbol id="i-tag" viewBox="0 0 48 48"><path d="M6 8v16l18 18 18-18L26 8zM15 17h.01"/></symbol>
   <symbol id="i-find" viewBox="0 0 48 48"><circle cx="20" cy="20" r="13"/><path d="M30 30l12 12"/></symbol>
   <symbol id="i-flag" viewBox="0 0 48 48"><path d="M10 43V6M10 8h27l-6 9 6 9H10"/></symbol>
+  <symbol id="i-clean" viewBox="0 0 48 48"><path d="M40 6 27 22M20 18l13 11-6 14H7c5-5 4-17 13-25zM17 43c2-3 3-6 3-9"/></symbol>
   <symbol id="i-licence" viewBox="0 0 48 48"><path d="M12 5h18l8 8v30H12zM30 5v8h8M19 22h12M19 29h12M19 36h7"/></symbol>
   <symbol id="i-lock" viewBox="0 0 48 48"><rect x="9" y="21" width="30" height="22" rx="4"/><path d="M15 21v-6a9 9 0 0 1 18 0v6M24 30v5"/></symbol>
   <symbol id="i-open" viewBox="0 0 48 48"><rect x="9" y="21" width="30" height="22" rx="4"/><path d="M15 21v-6a9 9 0 0 1 17-4M24 30v5"/></symbol>
@@ -621,10 +622,12 @@
         <p class="plain" id="flags-none" data-en="Write down when you change something in the PC, like the thermal paste or the video card. wattscope puts the days before it beside the ones after, and leaves a flag on the chart.">Anotá cuándo cambiás algo en la PC, como la pasta térmica o la placa de video. wattscope pone los días de antes al lado de los de después, y deja una marca en el gráfico.</p>
         <form class="fields flag-form only-pc" id="flag-form">
           <label class="field wide"><span data-en="What you changed">Qué cambiaste</span><input id="flag-text" type="text" maxlength="80" required autocomplete="off" placeholder="Cambié la pasta térmica" data-en-placeholder="Changed the thermal paste"></label>
+          <label class="field"><span data-en="What it was">Qué fue</span><select id="flag-kind"></select></label>
           <label class="field"><span data-en="When">Cuándo</span><input id="flag-when" type="datetime-local" required></label>
           <button type="submit" data-en="Add the flag">Agregar la marca</button>
         </form>
         <p class="set-status" id="flag-say" role="status"></p>
+        <p class="plain" id="flags-say"></p>
         <ol class="log flags" id="flags" hidden></ol>
       </div>
       <div id="by-dates" hidden>
@@ -831,6 +834,7 @@
       <a href="#plate" data-side="gear"><svg class="icon" aria-hidden="true"><use href="#i-board"/></svg><b data-en="Hardware">Equipo</b><small></small></a>
       <a href="#sources" data-side="measure" class="only-pc"><svg class="icon" aria-hidden="true"><use href="#i-outlet"/></svg><b data-en="Measuring">Medición</b><small></small></a>
       <a href="#trial" data-side="trial"><svg class="icon" aria-hidden="true"><use href="#i-cpu"/></svg><b data-en="Guided test">Prueba guiada</b><small></small></a>
+      <a href="#whatif" data-side="whatif"><svg class="icon" aria-hidden="true"><use href="#i-psu"/></svg><b data-en="What if I put this in?">¿Y si le pongo esto?</b><small></small></a>
       <a href="#warnings" data-side="warn" class="only-pc"><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><b data-en="Warnings">Avisos</b><small></small></a>
       <a href="#phone" data-side="screens" class="only-pc"><svg class="icon" aria-hidden="true"><use href="#i-mini"/></svg><b data-en="Phone and screens">Celular y pantallas</b><small></small></a>
       <a href="#looks" data-side="looks"><svg class="icon" aria-hidden="true"><use href="#i-look"/></svg><b data-en="How it looks">Apariencia</b><small></small></a>
@@ -844,6 +848,7 @@
           <div class="plate">
             <h2 id="plate-title"></h2>
             <dl id="plate-parts"></dl>
+            <figure class="plate-figure" id="plate-figure"><div><canvas id="plate-pc" aria-hidden="true"></canvas><svg id="plate-sizes" aria-hidden="true"></svg></div><figcaption id="plate-say"></figcaption></figure>
             <p class="save"><button type="button" id="card-open" data-en="Make a card to share">Hacer una tarjeta para compartir</button></p>
           </div>
         </section>
@@ -1040,6 +1045,35 @@
               <table class="programs"><thead><tr id="trial-head"></tr></thead><tbody id="trial-rows"></tbody></table>
             </div>
             <ul class="findings" id="trial-says"></ul>
+          </div>
+        </section>
+      </div>
+
+      <div class="pane" data-pane="whatif" hidden>
+        <section id="whatif" class="sheet" aria-labelledby="whatif-head" data-find="cambiar actualizar upgrade fuente alcanza placa procesador disco monitor card processor supply enough">
+          <div class="edge"><h2 id="whatif-head" data-en="What if I put this in?">¿Y si le pongo esto?</h2><p data-en="If your supply can stand it, and what it would add to the bill.">Si tu fuente lo aguanta y cuánto sumaría en la boleta.</p></div>
+          <div class="whatif">
+            <form id="whatif-form" novalidate>
+              <label class="field"><span data-en="Video card">Placa de video</span><select id="whatif-card" name="card"></select></label>
+              <label class="field" id="whatif-card-w" hidden><span data-en="Its watts (TGP or TBP)">Sus watts (TGP o TBP)</span><input name="cardW" type="number" min="1" max="1500" step="1" inputmode="numeric"></label>
+              <label class="field"><span data-en="Processor">Procesador</span><select id="whatif-chip" name="chip"></select></label>
+              <label class="field" id="whatif-chip-w" hidden><span data-en="Its most watts (PPT or turbo)">Sus watts máximos (PPT o turbo)</span><input name="chipW" type="number" min="1" max="1000" step="1" inputmode="numeric"></label>
+              <fieldset class="more-disks"><legend data-en="More disks">Discos de más</legend>
+                <label class="field"><span>NVMe</span><input name="nvme" type="number" min="0" max="12" step="1" inputmode="numeric" placeholder="0"></label>
+                <label class="field"><span>SSD SATA</span><input name="sata" type="number" min="0" max="12" step="1" inputmode="numeric" placeholder="0"></label>
+                <label class="field"><span data-en="Hard disks">Rígidos</span><input name="hdd" type="number" min="0" max="12" step="1" inputmode="numeric" placeholder="0"></label>
+              </fieldset>
+              <label class="field"><span data-en="One more monitor, by the watts of its sheet">Otro monitor, con los watts de su ficha</span><input name="monitor" type="number" min="0" max="1000" step="1" inputmode="numeric" placeholder="0"></label>
+              <p class="save"><button type="button" id="whatif-clear" data-en="Start again">Empezar de nuevo</button></p>
+            </form>
+            <div class="whatif-result" id="whatif-result" role="status">
+              <h3 id="whatif-title"></h3>
+              <p class="verdict" id="whatif-say"></p>
+              <svg class="whatif-bars" id="whatif-bars" role="img"></svg>
+              <ul class="legend"><li><i class="sw" style="--c: var(--cpu)"></i><span data-en="Processor">Procesador</span></li><li><i class="sw" style="--c: var(--gpu)"></i><span data-en="Video card">Placa de video</span></li><li><i class="sw hatched" style="--c: var(--others)"></i><span data-en="The rest, estimated">El resto, estimado</span></li></ul>
+              <p class="whatif-month" id="whatif-month"></p>
+              <p class="note" id="whatif-how"></p>
+            </div>
           </div>
         </section>
       </div>

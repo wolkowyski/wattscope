@@ -2,7 +2,11 @@
 // The user writes down when something changed in the PC, as a flag on the history, and the days
 // before it are put beside the ones after it. Any other two periods can be compared the same way.
 const REACH = ["1", "7", "30"]; // days on each side of a flag
-let flags = [], flagsDrawn = "", pickedFlag = null, besideDrawn = ""; // each flag is `[Unix time, text]`; `pickedFlag`: the time of the one in sight
+let flags = [], flagsDrawn = "", pickedFlag = null, besideDrawn = ""; // each flag is `[Unix time, text, kind]`; `pickedFlag`: the time of the one in sight
+/** What can have changed, with its drawing. */
+const FLAG_KINDS = { clean: ["clean", L("Limpieza", "Cleaning")], cool: ["fans", L("Refrigeración", "Cooling")], part: ["gpu", L("Una pieza nueva", "A new part")], tune: ["gauge", L("Un ajuste", "A setting")], "": ["flag", L("Otra cosa", "Something else")] };
+$("flag-kind").append(...Object.entries(FLAG_KINDS).map(([kind, [, name]]) => el("option", { value: kind }, name)));
+$("flag-kind").value = "";
 const besideBy = $("beside-by"), pairReady = $("pair-ready");
 const checkedOr = (name, all, usual) => { const kept = localStorage.getItem(`wattscope.${name}`); return all.includes(kept) ? kept : usual; };
 besideBy.querySelector(`[value="${checkedOr("beside", ["flag", "dates"], "flag")}"]`).checked = true;
@@ -30,21 +34,37 @@ $("flag-text").addEventListener("focus", () => { const when = $("flag-when"), sa
 $("flag-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = $("flag-text"), when = $("flag-when"), time = Math.min(Math.floor(new Date(when.value).getTime() / 1000), Math.floor(Date.now() / 1000));
-  if (!await askFlag("put", "", time, text.value)) return;
+  if (!await askFlag("put", "", time, text.value, $("flag-kind").value)) return;
   pickedFlag = time;
   text.value = "";
   when.value = when.max = localNow();
   renderBeside(true); // the new list may have come before the answer
 });
 
-function flagRow([t, text]) {
+/** How long ago it was, in the unit that says the most: "hace 3 semanas". */
+function longAgo(t) {
+  const days = Math.floor((Date.now() / 1000 - t) / Ledger.DAY), [n, one, many] = days < 14 ? [days, L("día", "day"), L("días", "days")] : days < 60 ? [Math.floor(days / 7), "", L("semanas", "weeks")] : days < 730 ? [Math.floor(days / 30.4), "", L("meses", "months")] : [Math.floor(days / 365.25), "", L("años", "years")];
+  return isToday(t * 1000) ? L("hoy", "today") : n < 1 ? L("ayer", "yesterday") : L(`hace ${n} ${n === 1 ? one : many}`, `${n} ${n === 1 ? one : many} ago`);
+}
+/** What a change did, in a few words: the days before it against the ones after. Blank if there is nothing to compare yet. */
+function effectOf(flag) {
+  const [before, after] = aroundFlag(flag, 7 * Ledger.DAY).pair.map(({ from, to }) => Ledger.profile(hours, from, Math.max(to, from), rates));
+  if (before.all.on < 1800 || after.all.on < 1800) return "";
+  const signed = (by, unit) => `${by > 0 ? "+" : "−"}${Math.abs(by)} ${unit}`, says = [0, 1].map((k) => { const same = Ledger.sameWork(before.hours, after.hours, k), by = same && Math.round(same.degrees); return Math.abs(by ?? 0) >= 2 && `${GROUPS[k].name} ${signed(by, "°C")}`; }).filter(Boolean);
+  const calm = before.calm != null && after.calm != null ? Math.round(after.calm - before.calm) : 0, share = Math.round((after.watts / before.watts - 1) * 100);
+  if (Math.abs(calm) >= 3) says.push(L(`${signed(calm, "W")} en calma`, `${signed(calm, "W")} at ease`));
+  else if (Math.abs(share) >= 5) says.push(L(`${signed(share, "%")} prendida`, `${signed(share, "%")} while on`));
+  return says.slice(0, 2).join(", ") || L("Sin un cambio claro", "No clear change");
+}
+function flagRow([t, text, kind = ""]) {
+  const [sign, sort] = FLAG_KINDS[kind] ?? FLAG_KINDS[""], effect = effectOf([t]);
   const name = el("input", { type: "text", value: text, maxLength: 80, readOnly: remote, ariaLabel: L("Qué cambió", "What changed") });
-  name.addEventListener("change", () => askFlag("put", t, t, name.value));
+  name.addEventListener("change", () => askFlag("put", t, t, name.value, kind));
   name.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });
   const pick = el("button", { type: "button", ariaPressed: String(t === pickedFlag) }, L("Comparar", "Compare")), drop = el("button", { type: "button", className: "only-pc" }, L("Borrar", "Delete"));
   pick.addEventListener("click", () => pickFlag(t));
   sureOf(drop, () => askFlag("delete", t));
-  const row = el("li", {}, el("div", { className: "log-name" }, name, el("span", {}, `${upper(dateText(t, { weekday: "long", day: "numeric", month: "long", ...otherYear(t) }))}, ${clock(t * 1000)}`)), el("div", { className: "log-do" }, pick, drop));
+  const row = el("li", {}, icon(sign), el("div", { className: "log-name" }, name, el("span", {}, upper([kind && sort, longAgo(t), dateText(t, { day: "numeric", month: "long", ...otherYear(t) })].filter(Boolean).join(", ")))), el("p", { className: "flag-effect" }, effect ? el("b", {}, tied(effect)) : el("span", {}, t < (hours[0]?.[0] ?? 0) ? L("Es de antes del historial", "It is from before the history") : L("Todavía sin con qué comparar", "Nothing to compare with yet"))), el("div", { className: "log-do" }, pick, drop));
   row.dataset.flag = t;
   return row;
 }
@@ -64,10 +84,9 @@ const quoted = (text) => L(`«${text}»`, `“${text}”`);
 const shortDay = (t) => dateText(t, { day: "numeric", month: "short", ...otherYear(t) });
 /** "16 dic. al 22 dic.", with the last day that counts and not the moment when it ends. */
 const daysOf = (from, to) => { const [a, b] = [shortDay(from), shortDay(Math.max(to - 1, from))]; return a === b ? a : `${a} ${L("al", "to")} ${b}`; };
-function aroundFlag() {
-  const flag = flags.find(([t]) => t === pickedFlag);
+function aroundFlag(flag = flags.find(([t]) => t === pickedFlag), days = Number(chosenIn($("reach"))) * Ledger.DAY) {
   if (!flag) return null;
-  const days = Number(chosenIn($("reach"))) * Ledger.DAY, at = hourOf(flag[0]), from = Math.max(at - days, hours[0]?.[0] ?? at), next = at + 3600, to = Math.min(next + days, thisHour()); // the hour when it changed has something of both
+  const at = hourOf(flag[0]), from = Math.max(at - days, hours[0]?.[0] ?? at), next = at + 3600, to = Math.min(next + days, thisHour()); // the hour when it changed has something of both
   const others = flags.filter(([t]) => t !== flag[0] && t >= from && t < to).map(([, text]) => quoted(text));
   return { title: quoted(flag[1]), others, pair: [{ name: L("Antes", "Before"), from, to: at }, { name: L("Después", "After"), from: next, to }] };
 }
@@ -127,7 +146,8 @@ function renderBeside(now = false) {
   $("by-dates").hidden = by !== "dates";
   $("pair-dates").hidden = pairReady.value !== "dates";
   for (const input of pairInputs) input.max = today(); // the page can stay open for days
-  const list = $("flags"), rows = JSON.stringify([flags, pickedFlag, remote]);
+  const list = $("flags"), rows = JSON.stringify([flags, pickedFlag, remote, thisHour(), hours.length, hoursState]), clean = flags.findLast(([, , kind]) => kind === "clean");
+  setText($("flags-say"), !clean ? "" : L(`La última limpieza fue ${longAgo(clean[0])}${Date.now() / 1000 - clean[0] > 180 * Ledger.DAY ? ": ya es hora de otra" : ""}.`, `The last cleaning was ${longAgo(clean[0])}${Date.now() / 1000 - clean[0] > 180 * Ledger.DAY ? ": it is time for another one" : ""}.`));
   if (rows !== flagsDrawn && (now || !list.contains(document.activeElement))) {
     flagsDrawn = rows;
     list.hidden = !flags.length;
