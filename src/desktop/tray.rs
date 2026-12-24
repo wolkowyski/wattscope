@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Power::{POWERBROADCAST_SETTING, RegisterPowerSettingNotification};
 use windows_sys::Win32::System::Registry::{
@@ -19,26 +20,29 @@ use windows_sys::Win32::UI::Shell::{
     NIM_SETVERSION, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW,
-    DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, ENDSESSION_CLOSEAPP,
-    ENDSESSION_LOGOFF, FindWindowW, GetCursorPos, GetMessageW, HICON, LoadIconW, MB_ICONERROR,
-    MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, MessageBoxW, PBT_APMSUSPEND,
-    PBT_POWERSETTINGCHANGE, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
-    SM_CXSMICON, SetForegroundWindow, SetMenuDefaultItem, SetTimer, TPM_RIGHTBUTTON,
-    TrackPopupMenu, WM_APP, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION,
+    AllowSetForegroundWindow, AppendMenuW, CreatePopupMenu, CreateWindowExW,
+    DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyIcon, DestroyMenu, DestroyWindow,
+    DispatchMessageW, ENDSESSION_CLOSEAPP, ENDSESSION_LOGOFF, FindWindowW, GetCursorPos,
+    GetMessageW, GetWindowThreadProcessId, HICON, LoadIconW, MB_ICONERROR, MF_CHECKED, MF_GRAYED,
+    MF_SEPARATOR, MF_STRING, MSG, MessageBoxW, PBT_APMSUSPEND, PBT_POWERSETTINGCHANGE,
+    PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SM_CXSMICON,
+    SetForegroundWindow, SetMenuDefaultItem, SetTimer, TPM_RIGHTBUTTON, TrackPopupMenu,
+    TranslateMessage, WM_APP, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION,
     WM_POWERBROADCAST, WM_TIMER, WM_USER, WNDCLASSW,
 };
 use windows_sys::core::GUID;
 
 use crate::collector::{Hub, Summary};
 use crate::desktop::badge;
-use crate::desktop::fault;
+use crate::desktop::{browser, fault, webview, window};
 use crate::hardware::estimate::Range;
 use crate::lang::number;
 use crate::say;
 use crate::win::{SCREENS_OFF, currency_sign, registry_number, registry_string, wide};
 
 const WM_TRAY: u32 = WM_APP + 1;
+/// Somebody wants to see the page: this thread, or another wattscope that was opened after this one.
+const WM_SHOW: u32 = WM_APP + 2;
 const NIN_SELECT: u32 = WM_USER;
 /// `GUID_CONSOLE_DISPLAY_STATE`: whether the screens are on.
 const SCREENS: GUID = GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
@@ -75,9 +79,21 @@ thread_local! {
     static DRAWN: RefCell<Option<(String, bool, HICON)>> = const { RefCell::new(None) };
 }
 
-/// Blocks until the user chooses to exit. `welcome` says where the icon is, on the first run.
-pub fn run(hub: &'static Hub, url: String, welcome: bool) {
+/// Shows the page as the user prefers: in the window of wattscope, or in the browser.
+fn show_page(tray: &Tray) {
+    let own = tray.hub.own_window();
+    if own && webview::is_here() {
+        window::open(&tray.url, tray.hub.data_dir());
+    } else {
+        browser::open(&tray.url, own);
+    }
+}
+
+/// Blocks until the user chooses to exit. `show`: with the page. `welcome` says where the icon is, on
+/// the first run.
+pub fn run(hub: &'static Hub, url: String, show: bool, welcome: bool) {
     unsafe {
+        CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32); // for the window of the page
         let taskbar_created = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
         let _ = TRAY.set(Tray {
             hub,
@@ -116,11 +132,15 @@ pub fn run(hub: &'static Hub, url: String, welcome: bool) {
             );
             tell(window, &title, &text);
         }
+        if show {
+            PostMessageW(window, WM_SHOW, 0, 0);
+        }
         SetTimer(window, 1, 2000, None);
         RegisterPowerSettingNotification(window, &SCREENS, DEVICE_NOTIFY_WINDOW_HANDLE);
 
         let mut message: MSG = std::mem::zeroed();
         while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
+            TranslateMessage(&message);
             DispatchMessageW(&message);
         }
     }
@@ -131,6 +151,21 @@ pub fn close_running() {
     let window = unsafe { FindWindowW(wide(WINDOW).as_ptr(), null()) };
     if !window.is_null() {
         unsafe { PostMessageW(window, WM_CLOSE, 0, 0) };
+    }
+}
+
+/// Asks it to show its page. False if there is none.
+pub fn show_running() -> bool {
+    unsafe {
+        let window = FindWindowW(wide(WINDOW).as_ptr(), null());
+        if window.is_null() {
+            return false;
+        }
+        // Only the program that the user has just opened can put a window in front, and it lets it.
+        let mut process = 0;
+        GetWindowThreadProcessId(window, &mut process);
+        AllowSetForegroundWindow(process);
+        PostMessageW(window, WM_SHOW, 0, 0) != 0
     }
 }
 
@@ -276,27 +311,28 @@ fn why_it_ends(flags: u32) -> &'static str {
     }
 }
 
-unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+unsafe extern "system" fn on_message(handle: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let Some(tray) = TRAY.get() else {
-        return unsafe { DefWindowProcW(window, message, w, l) };
+        return unsafe { DefWindowProcW(handle, message, w, l) };
     };
     if tray.hub.is_broken() {
         // Only once: a message can come in the middle, and from here on they are all for Windows.
         static LEAVING: AtomicBool = AtomicBool::new(false);
         if !LEAVING.swap(true, Ordering::Relaxed) {
-            unsafe { Shell_NotifyIconW(NIM_DELETE, &icon_data(window, 0)) };
+            unsafe { Shell_NotifyIconW(NIM_DELETE, &icon_data(handle, 0)) };
             fault::start_over();
         }
-        return unsafe { DefWindowProcW(window, message, w, l) };
+        return unsafe { DefWindowProcW(handle, message, w, l) };
     }
     match message {
         WM_TRAY => match l as u32 & 0xFFFF {
-            NIN_SELECT | NIN_KEYSELECT | NIN_BALLOONUSERCLICK => tray.hub.open(&tray.url),
-            WM_CONTEXTMENU => show_menu(window, tray.hub),
+            NIN_SELECT | NIN_KEYSELECT | NIN_BALLOONUSERCLICK => show_page(tray),
+            WM_CONTEXTMENU => show_menu(handle, tray.hub),
             _ => {}
         },
+        WM_SHOW => show_page(tray),
         WM_COMMAND => match w & 0xFFFF {
-            OPEN => tray.hub.open(&tray.url),
+            OPEN => show_page(tray),
             AUTOSTART => set_autostart(!autostart()),
             SESSION => tray.hub.change_sessions(|sessions, now| {
                 if sessions.is_running() {
@@ -317,12 +353,12 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
                 .hub
                 .change_config(|config| config.plain_icon = !config.plain_icon),
             EXIT => {
-                unsafe { DestroyWindow(window) };
+                unsafe { DestroyWindow(handle) };
             }
             _ => {}
         },
         WM_TIMER => {
-            let mut data = icon_data(window, NIF_TIP | NIF_SHOWTIP);
+            let mut data = icon_data(handle, NIF_TIP | NIF_SHOWTIP);
             let now = tray.hub.summary();
             copy(&mut data.szTip, &lines(tray.hub, &now).join("\n"));
             if let Some(icon) = new_icon(tray.hub, now.figure()) {
@@ -332,7 +368,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
             unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) };
             if let Some(notice) = tray.hub.next_notice() {
                 let [title, text] = notice.text();
-                tell(window, title, text);
+                tell(handle, title, text);
             }
         }
         WM_POWERBROADCAST if w as u32 == PBT_POWERSETTINGCHANGE => {
@@ -347,16 +383,20 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
             tray.hub.say_goodbye("asleep");
             return 1;
         }
-        WM_ENDSESSION if w != 0 => tray.hub.say_goodbye(why_it_ends(l as u32)),
+        WM_ENDSESSION if w != 0 => {
+            tray.hub.say_goodbye(why_it_ends(l as u32));
+            window::close();
+        }
         WM_DESTROY => {
             tray.hub.say_goodbye("closed");
+            window::close();
             unsafe {
-                Shell_NotifyIconW(NIM_DELETE, &icon_data(window, 0));
+                Shell_NotifyIconW(NIM_DELETE, &icon_data(handle, 0));
                 PostQuitMessage(0);
             }
         }
-        m if m == tray.taskbar_created => add_icon(window),
-        _ => return unsafe { DefWindowProcW(window, message, w, l) },
+        m if m == tray.taskbar_created => add_icon(handle),
+        _ => return unsafe { DefWindowProcW(handle, message, w, l) },
     }
     0
 }

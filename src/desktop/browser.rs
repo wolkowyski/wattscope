@@ -1,5 +1,6 @@
-//! Opens the page: in a tab of the usual browser, or in a window of its own, without tabs or an
-//! address, when a browser that can do it is installed.
+//! Opens the page in the browser: in a tab of the usual one, or in a window without tabs or an
+//! address, when one that can do it is installed. It is for whoever prefers it, and for a Windows that
+//! cannot show it in the window of wattscope.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -16,6 +17,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use windows_sys::core::BOOL;
 
+use crate::desktop::webview;
 use crate::win::{from_wide, registry_string, wide};
 
 /// The ones made with Chromium, where `--app` opens a page as if it were a program.
@@ -62,12 +64,12 @@ fn able() -> Option<PathBuf> {
 }
 
 pub fn has_own_window() -> bool {
-    able().is_some()
+    webview::is_here() || able().is_some()
 }
 
-/// Until the user chooses, only when it does not take them to another browser.
+/// Until the user chooses, unless that would take them to another browser.
 pub fn prefers_own_window() -> bool {
-    usual().is_some_and(|browser| is_able(&browser))
+    webview::is_here() || usual().is_some_and(|browser| is_able(&browser))
 }
 
 /// `own`: in a window of its own. If there is one already, it comes to the front.

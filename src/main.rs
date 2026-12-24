@@ -28,7 +28,7 @@ use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 
 use crate::config::Config;
 use crate::desktop::update::is_older;
-use crate::desktop::{browser, diagnose, fault, firewall, tray, update};
+use crate::desktop::{browser, diagnose, fault, firewall, tray, update, window};
 use crate::hardware::plug;
 use crate::page::http;
 
@@ -87,7 +87,8 @@ fn main() {
         update::tidy();
     }
     let quiet = ["--background", fault::AGAIN, update::RENEWED];
-    let background = arg.is_some_and(|arg| quiet.contains(&arg.as_str()));
+    let shown = std::env::args().nth(2).as_deref() == Some(window::SHOW);
+    let background = arg.is_some_and(|arg| quiet.contains(&arg.as_str())) && !shown;
     let data_dir = data_dir();
     fault::watch(data_dir.clone());
 
@@ -103,14 +104,11 @@ fn main() {
                 if again {
                     hub.say_it_failed();
                 }
-                if !background {
-                    hub.open(&url);
-                }
-                return tray::run(hub, url, first_run);
+                return tray::run(hub, url, !background, first_run);
             }
             None if running_version(port).is_some() => {
                 // Already running: launching it again means the user wants to see it.
-                if !background {
+                if !background && !tray::show_running() {
                     browser::open(&url, Config::load(&data_dir).own_window());
                 }
                 return;

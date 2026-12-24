@@ -70,6 +70,7 @@ const APP_JS: &str = concat!(
     include_str!("../../web/shared/pocket.js"),
     include_str!("../../web/now/glance.js"),
     include_str!("../../web/shared/away.js"),
+    include_str!("../../web/shared/window.js"),
     include_str!("../../web/shared/live.js"),
 );
 /// Its style, in the order in which the last word counts: the small screens and the paper go at the end.

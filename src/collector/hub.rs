@@ -10,7 +10,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::config::{self, Config};
 use crate::desktop::alerts::{self, Alerts, Notice};
-use crate::desktop::browser;
 use crate::desktop::fault;
 use crate::desktop::finish::Finish;
 use crate::desktop::github;
@@ -462,10 +461,14 @@ impl Hub {
         )
     }
 
-    /// Opens the page as the user prefers.
-    pub fn open(&self, url: &str) {
+    /// Whether the user prefers the page in a window of its own.
+    pub fn own_window(&self) -> bool {
         let config = self.state.lock().unwrap().config.clone();
-        browser::open(url, config.own_window());
+        config.own_window()
+    }
+
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
     }
 
     /// Changes something from outside the page.

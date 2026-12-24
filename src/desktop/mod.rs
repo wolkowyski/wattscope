@@ -11,3 +11,5 @@ pub mod github;
 pub mod hwinfo_icon;
 pub mod tray;
 pub mod update;
+pub mod webview;
+pub mod window;

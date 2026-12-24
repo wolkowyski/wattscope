@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::desktop::tray;
+use crate::desktop::{tray, window};
 use crate::say;
 use crate::win::moment_name;
 
@@ -84,7 +84,7 @@ pub fn start_over() -> ! {
     let lasted = OPENED.get().is_some_and(|since| since.elapsed() >= SOON);
     let again = || {
         let exe = std::env::current_exe()?;
-        Command::new(exe).arg(AGAIN).spawn()
+        Command::new(exe).arg(AGAIN).args(window::if_open()).spawn()
     };
     if !lasted || again().is_err() {
         tray::show_error(&say!(

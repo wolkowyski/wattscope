@@ -8,7 +8,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use crate::desktop::alerts::{Notice, notice};
-use crate::desktop::github;
+use crate::desktop::{github, window};
 use crate::disk::UNFINISHED;
 use crate::json;
 use crate::say;
@@ -101,7 +101,8 @@ pub fn install(version: &str) -> Result<(), String> {
         )
     };
     replace(&exe, &program).map_err(|e| failed(e.to_string()))?;
-    let opened = Command::new(&exe).arg(RENEWED).spawn();
+    let mut again = Command::new(&exe);
+    let opened = again.arg(RENEWED).args(window::if_open()).spawn();
     let ended = opened.map(|mut child| {
         let since = Instant::now();
         while since.elapsed() < TO_OPEN {
