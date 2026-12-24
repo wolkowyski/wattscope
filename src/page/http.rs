@@ -7,7 +7,7 @@
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::collector::{Hub, Visitor};
 use crate::desktop::browser;
@@ -123,6 +123,8 @@ const EVENTS_WITH_DETAIL: &str = "/events?detail";
 /// Connections from outside at the same time: plenty for a family, and not enough to do harm.
 const MAX_PHONES: usize = 24;
 const TIMEOUT: Duration = Duration::from_secs(5);
+/// How long a backup can take to arrive, which only comes from this PC.
+const PATIENCE: Duration = Duration::from_secs(120);
 /// The one when the clocks go back.
 const LONGEST_DAY: u64 = DAY + 3600;
 /// What a wrong key costs, on top of being one in 10^24.
@@ -212,6 +214,23 @@ fn is_own_host(host: &str, port: u16) -> bool {
     host == format!("127.0.0.1:{port}") || host == format!("localhost:{port}")
 }
 
+/// What arrives until a moment. Without it, whoever sends one letter at a time could keep a place for hours.
+struct Until<'a> {
+    stream: &'a TcpStream,
+    end: Instant,
+}
+
+impl Read for Until<'_> {
+    fn read(&mut self, to: &mut [u8]) -> std::io::Result<usize> {
+        let left = self.end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        self.stream.set_read_timeout(Some(left.min(TIMEOUT)))?;
+        self.stream.read(to)
+    }
+}
+
 struct Request {
     method: String,
     path: String,
@@ -231,11 +250,13 @@ impl Request {
         // of waiting for a line that will not come, makes them go on with HTTP.
         const TLS_HANDSHAKE: u8 = 0x16;
         let mut first = [0];
+        stream.set_read_timeout(Some(TIMEOUT))?;
         stream.peek(&mut first)?;
         if first[0] == TLS_HANDSHAKE {
             return Err(ErrorKind::InvalidData.into());
         }
-        let mut reader = BufReader::new(stream.try_clone()?.take(MAX_REQUEST));
+        let end = Instant::now() + if long.is_some() { PATIENCE } else { TIMEOUT };
+        let mut reader = BufReader::new(Until { stream, end }.take(MAX_REQUEST));
         let mut line = String::new();
         reader.read_line(&mut line)?;
         let mut words = line.split_whitespace().map(String::from);
@@ -389,7 +410,6 @@ fn change_sessions(sessions: &mut Sessions, now: (u128, Energy), order: &str) {
 }
 
 fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
-    stream.set_read_timeout(Some(TIMEOUT))?;
     let request = Request::read(&stream, Some(RESTORE))?;
     let foreign = |origin: &String| {
         let host = origin.strip_prefix("http://");
@@ -488,7 +508,6 @@ fn cookie_of(key: &str) -> String {
 /// about this PC goes closed with the key of each phone. It gets that key once, with the invitation of
 /// the screen, and with it, it can only look, unless the user also lets it do a few things.
 fn handle_phone(mut stream: TcpStream, hub: &Hub) -> std::io::Result<()> {
-    stream.set_read_timeout(Some(TIMEOUT))?;
     stream.set_write_timeout(Some(TIMEOUT))?;
     let request = Request::read(&stream, None)?;
     let Some(invitation) = hub.phone_key() else {
@@ -726,6 +745,29 @@ mod tests {
         let mut client = TcpStream::connect(server.local_addr().unwrap()).unwrap();
         client.write_all(&[0x16, 3, 1, 2, 0]).unwrap(); // no line ever ends
         assert!(Request::read(&server.accept().unwrap().0, None).is_err());
+    }
+
+    #[test]
+    fn who_sends_one_letter_at_a_time_does_not_keep_its_place() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut client = TcpStream::connect(server.local_addr().unwrap()).unwrap();
+        let slow = std::thread::spawn(move || {
+            while client.write_all(b"x").is_ok() {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let (stream, _) = server.accept().unwrap();
+        let end = Instant::now() + Duration::from_millis(150);
+        let mut all = Vec::new();
+        let read = Until {
+            stream: &stream,
+            end,
+        }
+        .read_to_end(&mut all);
+        assert_eq!(read.unwrap_err().kind(), ErrorKind::TimedOut);
+        assert!(!all.is_empty() && end.elapsed() < Duration::from_secs(1));
+        drop(stream);
+        slow.join().unwrap();
     }
 
     #[test]
