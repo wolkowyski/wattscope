@@ -42,6 +42,8 @@ const APP_JS: &str = concat!(
     include_str!("../../web/history/beside.js"),
     include_str!("../../web/history/day.js"),
     include_str!("../../web/history/asleep.js"),
+    include_str!("../../web/history/saving.js"),
+    include_str!("../../web/history/less.js"),
     include_str!("../../web/history/house.js"),
     include_str!("../../web/history/programs.js"),
     include_str!("../../web/now/chart.js"),

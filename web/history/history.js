@@ -601,6 +601,7 @@ function renderHistory() {
   renderBeside();
   renderHabits();
   renderDay(marks, current);
+  renderLess();
   renderLeft();
   renderHouse();
 }

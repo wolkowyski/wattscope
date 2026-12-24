@@ -467,6 +467,18 @@
     bottom: 0;
     margin: 0 var(--s3) var(--s3);
   }
+  .less-list li {
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+    padding-inline: 0;
+  }
+  .less-amount {
+    grid-column: 2;
+    text-align: left;
+  }
+  .less-amount small {
+    display: inline;
+    margin-left: var(--s2);
+  }
   /* One drawing at a time, and only what happens in that one. */
   .how-steps {
     grid-template-columns: minmax(0, 1fr);

@@ -414,6 +414,58 @@ thead :is(th, td) {
   margin-top: var(--s3);
 }
 
+/* ---------- how to use less ---------- */
+.less-list {
+  margin: var(--s3) 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+.less-list li {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  gap: var(--s2) var(--s4);
+  align-items: start;
+  padding: var(--s3) var(--s2);
+  border-bottom: 1px solid var(--rule);
+}
+.less-list .icon {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.less-list h3 {
+  font-size: var(--t-h3);
+}
+.less-list div p {
+  max-width: 68ch;
+  margin-top: var(--s1);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+.less-list .bar-line {
+  margin-top: var(--s2);
+}
+.less-list .bar-line i {
+  background: var(--ok);
+}
+.less-amount {
+  font-size: var(--t-lg);
+  font-weight: 300;
+  line-height: 1.2;
+  text-align: right;
+  white-space: nowrap;
+}
+.less-amount small {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  font-weight: 400;
+}
+#less-calm {
+  max-width: 74ch;
+  margin-bottom: var(--s2);
+}
+
 /* ---------- programs ---------- */
 .slides {
   overflow-x: auto;

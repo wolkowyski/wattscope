@@ -25,7 +25,10 @@ async function loadLeft() {
     leftAt = Date.now() - 540_000; // in a minute, again
   }
   leftDrawn = "";
-  if (page === "history") renderLeft();
+  if (page === "history") {
+    renderLess();
+    renderLeft();
+  }
 }
 /** What some of those hours used, minus what the PC uses while it sleeps. */
 function savedBy(all) {

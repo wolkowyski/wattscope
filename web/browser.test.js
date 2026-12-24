@@ -629,6 +629,14 @@ describe("the page in a browser", { skip, concurrency: 4 }, () => {
     const tab = await open();
     await tab.go("left");
     await tab.until(() => !$("left-box").hidden && $("left-main").textContent);
+    // The same goes to the list of what would save the most, which is in order.
+    await tab.until(() => /^Con todo esto serían hasta ≈\s\$\s[\d.]+ menos por mes/.test($("less-say").textContent));
+    const worth = await tab.run(() =>
+      [...$("less-list").querySelectorAll(".less-amount")].map((one) =>
+        Number(one.firstChild.textContent.replace(/\D/g, "")),
+      ),
+    );
+    assert.ok(worth.length > 1 && worth.every((n, i) => n > 0 && (!i || n <= worth[i - 1])), String(worth));
     const saved = await tab.run(() =>
       LEFT_WAITS.map((wait) => {
         $("left-wait").querySelector(`[value="${wait}"]`).click();
