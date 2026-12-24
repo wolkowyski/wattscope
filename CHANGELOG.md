@@ -2,6 +2,19 @@
 
 Lo más nuevo, arriba. Cada versión se baja de [Releases](https://github.com/wolkowyski/wattscope/releases). [In English](CHANGELOG.en.md).
 
+## 1.0.0
+
+Un programa con su propia ventana, y todo lo que sale de tu PC, cifrado o firmado.
+
+- **Su propia ventana.** wattscope abre como cualquier programa, sin navegador ni direcciones a la vista. Recuerda dónde la dejaste, su barra toma el color de la página y, si la cerrás, sigue midiendo al lado del reloj. El que prefiera el navegador tiene la misma página en `http://127.0.0.1:8787`.
+- **Lo que ve tu celular viaja cifrado,** también en el wifi de tu casa. La clave sale del código de la pantalla y nunca pasa por la red. Por eso **hay que escanearlo otra vez**, una sola, en cada teléfono y en las otras PC. Home Assistant y otros programas siguen leyendo `now.json`, y nada más que eso.
+- **Las actualizaciones van firmadas.** Desde esta versión, wattscope instala solo lo que está firmado con una clave que no está en GitHub: aunque alguien entrara ahí, no podría mandarte otra cosa.
+- **El 3D, con más detalle.** La placa de video, el procesador, la RAM, el SSD, la fuente y la placa madre tienen muchas más piezas, con metal cepillado, plástico, silicio y circuitos que se distinguen, y sombra en los rincones. Al abrir una parte, sus piezas salen una por una.
+- **Cómo funciona, paso a paso.** Debajo de cada parte, cuatro pasos que se mueven: qué hace el procesador con cada instrucción, cómo arma una imagen la placa de video, cómo guarda un SSD, cómo salen 12 V de un enchufe de 220.
+- **Cómo gastar menos,** en el Historial. Junta lo que tu PC gastó de más en 30 días y lo ordena por cuánto te ahorraría: suspenderla cuando queda sola, cerrar lo que trabaja de fondo, un límite para la placa de video o mover horas a una franja más barata. Si no hay nada para ahorrar, lo dice.
+- **La puerta del celular aguanta más.** Un equipo que mandaba su pedido letra por letra podía ocupar un lugar durante horas; ahora tiene 5 segundos.
+- Por dentro, el código está ordenado en carpetas por tema, y lo que no se usaba se fue.
+
 ## 0.16.0
 
 Todo se entiende de un vistazo, y cada parte de la PC se puede abrir.

@@ -221,8 +221,8 @@ function renderScreens() {
     $("window-note"),
     !able
       ? L(
-          "Para esto hace falta Chrome, Edge, Brave o Vivaldi: con otro navegador se abre siempre en una pestaña.",
-          "This needs Chrome, Edge, Brave or Vivaldi: with another browser it always opens in a tab.",
+          "A este Windows le falta WebView2, que suele venir puesto. Sin él, o sin Chrome o Edge, se abre siempre en una pestaña.",
+          "This Windows does not have WebView2, which usually comes with it. Without it, or Chrome or Edge, it always opens in a tab.",
         )
       : own
         ? L(

@@ -190,6 +190,16 @@ Los usa «¿Y si le pongo esto?», y están en `web/setup/gear.js`. Se leyeron e
 | Ventiladores | Aire con la velocidad, consumo con su cubo, ruido con 50 · log₁₀ | [Leyes de los ventiladores](https://www.engineeringtoolbox.com/fan-affinity-laws-d_196.html), y la del ruido, de [Comair Rotron](https://comairrotron.com/article/acoustic-noise-causes-rating-systems-and-design-guidelines.html). El calor que se lleva el aire: 1,2 kg/m³ y 1005 J/(kg·K) |
 | Placa madre | I = P / V con 1,2 V, y la pérdida como I² · R | La tensión es una típica: wattscope no la lee |
 
+**Cómo funciona, paso a paso.** Los esquemas muestran el orden de las cosas, no las medidas de una parte en particular. Los números que dan:
+
+| Dato | De dónde sale |
+|---|---|
+| Mover un dato gasta mucho más que hacer la cuenta | [Horowitz, ISSCC 2014](https://gwern.net/doc/cs/hardware/2014-horowitz-2.pdf): traer algo de la DRAM lleva de 1 a 2 nJ, unas cien veces más que una operación o que leer la caché (unos 10 pJ) |
+| ≈ 400 V adentro de una fuente con PFC activo | Alrededor de 390 V, en las [fuentes conmutadas](https://en.wikipedia.org/wiki/Switched-mode_power_supply) con corrección |
+| Las etapas de una fuente | [Power Supplies 101](https://www.tomshardware.com/reviews/power-supplies-101,4193-10.html), de Tom's Hardware |
+| ≈ 20 V para escribir una celda NAND | [Patente US 8.947.939](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/8947939) |
+| Dos pulsos por vuelta de un ventilador | [Especificación PWM de Noctua](https://noctua.at/pub/media/wysiwyg/Noctua_PWM_specifications_white_paper.pdf) |
+
 ## Equivalencias del historial
 
 | Dato | Valor | De dónde sale |
@@ -321,6 +331,8 @@ Las lecturas no son simultáneas. Sirve como respaldo para placas sin librería 
 | HWiNFO | 0,67 % | 67 MB |
 | LibreHardwareMonitor | 0,32 % | 53 MB |
 | **wattscope** con la página abierta | 0,4 % de un núcleo | 34 MB (17 MB son `nvml.dll`) |
+| **wattscope 1.0** con su ventana abierta | 0,4 % de un núcleo | 24 MB |
+| Su ventana (WebView2, 6 procesos), a la vista y con el 3D moviéndose | 23 % de un núcleo | 352 MB, que se liberan al cerrarla |
 
 ### Efecto de la página en la medición
 
@@ -350,15 +362,18 @@ La prueba no es concluyente, porque otros programas también usaban la GPU, pero
 
 Los saltos aparecen también sin dibujar, así que vienen de los demás programas. Con la GPU en reposo, dibujar a 30 cuadros por segundo no agregó nada que se pueda distinguir. Cada cuadro llevó entre 0,9 y 1,7 ms (`EXT_disjoint_timer_query_webgl2`, 1759 × 729 px). Falta medirlo en una GPU integrada y en un teléfono.
 
-## Lo que recibe un celular (22-12-2026)
+## Lo que recibe un celular (24-12-2026)
 
 Medido en la puerta de los celulares, sin la primera carga de la página:
 
 | | Al conectarse | Por hora |
 |---|---|---|
 | Versión 0.7 | — | unos 5 MB |
-| Vista del celular, con los dibujos cerrados | 56 KB | 1,0 MB |
-| Con un dibujo abierto | 65 KB | 2,1 MB |
+| Versión 0.8, con los dibujos cerrados | 56 KB | 1,0 MB |
+| Versión 1.0, cifrada, con los dibujos cerrados | 10 KB | 1,8 MB |
+| Versión 1.0, cifrada, con un dibujo abierto | 14 KB | 3,7 MB |
+
+Lo cifrado viaja como texto, que ocupa un tercio más.
 
 ## Colores para daltonismo
 
@@ -368,6 +383,13 @@ Los tres colores se buscaron entre unas 400.000 combinaciones, maximizando la me
 |---|---|---|---|---|
 | Sobre claro | `#1c62d8` | `#d65f0e` | `#71073a` | 25,7 |
 | Sobre oscuro | `#6f9bff` | `#e0661c` | `#ffd0e4` | 20,3 |
+
+## Cifrado, firma y ventana
+
+- **ChaCha20-Poly1305 en Windows:** [desde Windows 10](https://learn.microsoft.com/en-us/windows/win32/seccng/cng-algorithm-identifiers), según Microsoft. El acceso directo que usa wattscope (`BCRYPT_CHACHA20_POLY1305_ALG_HANDLE`) está en sus cabeceras, pero no en [esa lista](https://learn.microsoft.com/en-us/windows/win32/seccng/cng-algorithm-pseudo-handles); se probó en Windows 11 25H2. Las pruebas usan los ejemplos de la [RFC 8439](https://www.rfc-editor.org/rfc/rfc8439).
+- **ECDSA P-256:** la prueba usa el ejemplo A.2.5 de la [RFC 6979](https://www.rfc-editor.org/rfc/rfc6979).
+- **WebView2:** [viene con Windows 11](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). La ventana se abre en unos 0,1 s, y al cerrarla no queda ningún proceso suyo.
+- **La puerta del celular,** con mensajes bien cerrados y contenido sin sentido: 33.000 en 15 segundos, sin fallas. Con 30 conexiones que mandan una letra cada 0,3 s, vuelve a atender en 5 segundos.
 
 ## El firewall de Windows y el celular
 

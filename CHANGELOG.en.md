@@ -2,6 +2,19 @@
 
 The latest one goes first. Every version can be downloaded from [Releases](https://github.com/wolkowyski/wattscope/releases). [En español](CHANGELOG.md).
 
+## 1.0.0
+
+A program with a window of its own, and everything that leaves your PC, encrypted or signed.
+
+- **A window of its own.** wattscope opens like any program, with no browser and no addresses in sight. It remembers where you left it, its bar takes the colour of the page and, if you close it, it goes on measuring next to the clock. Whoever prefers the browser has the same page at `http://127.0.0.1:8787`.
+- **What your phone sees travels encrypted,** in the wifi of your house too. The key comes from the code on the screen and never goes over the network. That is why **it has to be scanned again**, only once, on each phone and on the other PCs. Home Assistant and other programs go on reading `now.json`, and nothing but that.
+- **Updates are signed.** From this version on, wattscope only installs what is signed with a key that GitHub does not have: even if somebody got in there, they could not send you something else.
+- **The 3D, with more detail.** The video card, the processor, the RAM, the SSD, the supply and the motherboard have many more pieces, with brushed metal, plastic, silicon and circuits that can be told apart, and shade in the corners. When you open a part, its pieces come out one by one.
+- **How it works, step by step.** Below each part, four steps that move: what the processor does with each instruction, how the video card makes a picture, how an SSD keeps things, how 12 V come out of a 220 V outlet.
+- **How to use less,** in the History. It puts together what your PC used for nothing in 30 days, with what would save you the most first: putting it to sleep when it is left alone, closing what works in the background, a limit for the video card or moving hours to a cheaper rate. If there is nothing to save, it says so.
+- **The door of the phones stands more.** A device that sent its request one letter at a time could keep a place for hours; now it has 5 seconds.
+- Inside, the code is in folders by topic, and what was not used is gone.
+
 ## 0.16.0
 
 Everything can be understood at a glance, and each part of the PC can be opened.

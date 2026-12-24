@@ -65,6 +65,13 @@ const PICTURES = {
       slide.value = 75;
       slide.dispatchEvent(new Event("input"));
     }),
+  // How it works, at its second step.
+  how: (tab) =>
+    section(tab, "parte-psu", ["how"], 12, async () => {
+      await new Promise((done) => setTimeout(done, 300));
+      $("how-steps").querySelectorAll("button")[1]?.click();
+      await new Promise((done) => setTimeout(done, 900));
+    }),
   whatif: (tab) =>
     section(tab, "whatif", ["whatif"], 12, () => {
       const card = $("whatif-card");
@@ -77,6 +84,7 @@ const PICTURES = {
       look("day", new Date(Date.now() - 3 * 864e5));
       await new Promise((done) => setTimeout(done, 1500));
     }),
+  less: (tab, slugs) => section(tab, slugs.history, ["less"]),
   asleep: (tab, slugs) => section(tab, slugs.history, ["left"]),
   when: (tab, slugs) =>
     section(tab, slugs.history, ["changes", "awake"], 12, () => {

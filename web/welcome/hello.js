@@ -431,8 +431,8 @@ function renderHelloPhone() {
             "p",
             { className: "note" },
             L(
-              "Está apagado hasta que lo actives. En tu casa va por el wifi sin cifrar, y nadie entra sin el código.",
-              "It is off until you turn it on. At home it goes through the wifi without encryption, and nobody comes in without the code.",
+              "Está apagado hasta que lo actives. Todo viaja cifrado, y nadie entra sin el código.",
+              "It is off until you turn it on. All of it travels encrypted, and nobody comes in without the code.",
             ),
           ),
           el("p", { className: "save" }, on),

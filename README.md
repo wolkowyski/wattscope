@@ -19,13 +19,13 @@ Muestra cuánta electricidad usa tu PC con Windows ahora mismo: qué consume cad
 Hace falta Windows 11 de 64 bits. No pide permisos de administrador ni instala drivers.
 
 1. Descargá `wattscope.exe` de la [última versión](https://github.com/wolkowyski/wattscope/releases/latest) y guardalo donde quieras. Es un solo archivo, sin instalador.
-2. Abrilo. Como no está firmado, Windows puede mostrar un aviso de SmartScreen la primera vez.
-3. Se abre la página y queda un ícono al lado del reloj con los watts de ahora. Desde ahí se vuelve a abrir, se empieza una sesión, se elige si arranca con Windows y se cierra.
+2. Abrilo. Como Windows no conoce a quien lo hace, puede mostrar un aviso de SmartScreen la primera vez.
+3. Se abre su ventana y queda un ícono al lado del reloj con los watts de ahora. Si cerrás la ventana, sigue midiendo. Desde el ícono se vuelve a abrir, se empieza una sesión, se elige si arranca con Windows y se cierra del todo.
 4. La primera vez, una bienvenida cuenta de dónde sale cada dato, enseña a poner HWiNFO y te pregunta ahí mismo lo que Windows no sabe: la fuente, el gabinete y el precio de la luz. Todo se puede saltar.
 
 ![La bienvenida: lo que usa la PC en ese momento, junto al dibujo que después se desarma](docs/img/es/welcome.webp)
 
-Para actualizar, tocá **Actualizar** cuando wattscope avise que hay una versión nueva, o buscala en **Tu PC** → *Avisos*. También alcanza con abrir el ejecutable nuevo: cierra el anterior y sigue con tu configuración y tu historial.
+Para actualizar, tocá **Actualizar** cuando wattscope avise que hay una versión nueva, o buscala en **Tu PC** → *Avisos*. Se instala solo si tiene la firma de wattscope. También alcanza con abrir el ejecutable nuevo: cierra el anterior y sigue con tu configuración y tu historial.
 
 ## Qué muestra
 
@@ -55,6 +55,10 @@ La PC se ve en 3D: se gira, se separan sus piezas y se pinta por consumo, temper
 
 ![La placa de video sola y abierta: el chip, su memoria y las bobinas, con el límite de consumo para probar al lado](docs/img/es/part.webp)
 
+Debajo, **Cómo funciona, paso a paso** lo cuenta en cuatro pasos que se mueven: qué hace el procesador con cada instrucción, cómo la placa de video arma una imagen con triángulos o cómo la fuente convierte los 220 V del enchufe en 12.
+
+![Cómo funciona una fuente, en cuatro pasos: enderezar, guardar, transformar y alisar](docs/img/es/how.webp)
+
 Cuando el consumo de una parte sube de golpe, un pulso recorre su cable y la parte se ilumina.
 
 La página tiene tres partes: **Ahora**, con el consumo en vivo; **Historial**, con lo que gastó cada día, semana, mes y año; y **Tu PC**, con la configuración ordenada en grupos.
@@ -74,6 +78,10 @@ El historial guarda por separado lo medido y lo que se estima en el enchufe, y m
 **El día de cerca** muestra cómo fue cualquier día del historial, cada 5 minutos: los watts de cada parte, las temperaturas y los ratos en que la PC estuvo apagada o nadie medía.
 
 ![Un día de cerca, con datos de ejemplo: los watts de cada parte, las temperaturas debajo y las horas en que estuvo apagada](docs/img/es/day.webp)
+
+**Cómo gastar menos** junta lo que tu PC gastó de más en los últimos 30 días y lo ordena por cuánto te ahorraría: suspenderla cuando queda sola, cerrar lo que trabaja de fondo, un límite para la placa de video, mover horas a una franja más barata. Cada consejo sale de tu historial y dice cómo se calculó; si no hay nada para ahorrar, también lo dice. wattscope no cambia nada por su cuenta.
+
+![Cómo gastar menos, con datos de ejemplo: qué hacer, y cuánto se ahorraría por mes con cada cosa](docs/img/es/less.webp)
 
 **Si se durmiera sola** dice cuánto ahorrarías por mes si Windows suspendiera la PC cuando la dejás prendida sin usar, según las veces que pasó de verdad. Y **Tu PC en la boleta** muestra qué parte de la última es de la PC, con solo copiar sus días y sus kWh.
 
@@ -110,10 +118,10 @@ Para un render, una compilación o cualquier cosa larga que haga trabajar a la P
 ### Siempre a la vista
 
 - **Al lado del reloj:** el ícono muestra los watts, y al pasar el mouse, lo que va del día.
-- **Mini ventana:** queda arriba de las demás. Hace falta Chrome, Edge o Brave.
+- **Mini ventana:** queda arriba de las demás. Anda en la ventana de wattscope, y en Chrome, Edge o Brave.
 - **Pantalla completa:** para un segundo monitor o un celular viejo.
 - **OBS:** agregá una fuente «Navegador» con `http://127.0.0.1:8787/#obs`, de 900 × 90. El fondo es transparente, y en **Tu PC** se elige qué muestra.
-- **Su propia ventana:** con un navegador basado en Chromium se abre sin pestañas, como cualquier programa.
+- **En el navegador:** la misma página está en `http://127.0.0.1:8787`, para dejarla en una pestaña. Si a Windows le falta WebView2, que ya viene con Windows 11, wattscope se abre ahí.
 
 ### A tu gusto
 
@@ -127,14 +135,16 @@ En **Tu PC** elegís cuáles querés: temperatura alta, PC prendida sin que nadi
 
 ## Desde el celular
 
-En **Tu PC**, *En tu celular* activa el acceso desde el teléfono, que viene apagado. Se escanea un código y aparece una vista pensada para la mano: primero los watts, el costo y las temperaturas, y los dibujos cuando los tocás. Usa alrededor de 1 MB por hora. Desde ahí se mira y nada más, salvo que le permitas manejar las sesiones o suspender la PC. Son dos permisos separados, y los dos vienen apagados. Si la PC se apaga, se suspende o se corta la luz, el celular lo dice y muestra a qué hora fue, en vez de quedarse con el último número.
+En **Tu PC**, *En tu celular* activa el acceso desde el teléfono, que viene apagado. Se escanea un código y aparece una vista pensada para la mano: primero los watts, el costo y las temperaturas, y los dibujos cuando los tocás. Usa alrededor de 2 MB por hora. Desde ahí se mira y nada más, salvo que le permitas manejar las sesiones o suspender la PC. Son dos permisos separados, y los dos vienen apagados. Si la PC se apaga, se suspende o se corta la luz, el celular lo dice y muestra a qué hora fue, en vez de quedarse con el último número.
 
 ![La página en un celular: las cifras grandes primero, y la PC en 3D al abrirla](docs/img/es/phone.webp)
 
-- **En casa:** el teléfono tiene que estar en el mismo wifi. Los datos van sin cifrar: quien ya esté dentro de tu red podría verlos. El firewall de Windows bloquea a los programas nuevos, a veces sin avisar: si pasa, la página lo dice y tiene un botón para darle permiso. Es lo único que pide permisos de administrador, una sola vez, y el permiso vale solo para wattscope y para tu red.
-- **Fuera de casa:** con [Tailscale](https://tailscale.com/download) en la PC y en el teléfono, con la misma cuenta. Es un servicio de otra empresa, gratis para uso personal, que los une en una red privada y cifrada. No hay que abrir puertos ni publicar la PC en internet, y en tu casa también sirve si querés que vaya cifrado.
+- **En casa:** el teléfono tiene que estar en el mismo wifi. El firewall de Windows bloquea a los programas nuevos, a veces sin avisar: si pasa, la página lo dice y tiene un botón para darle permiso. Es lo único que pide permisos de administrador, una sola vez, y el permiso vale solo para wattscope y para tu red.
+- **Fuera de casa:** con [Tailscale](https://tailscale.com/download) en la PC y en el teléfono, con la misma cuenta. Es un servicio de otra empresa, gratis para uso personal, que los une en una red privada. No hay que abrir puertos ni publicar la PC en internet.
 
-**Cada equipo tiene su propia clave.** El código que se escanea deja entrar a uno solo: después aparece otro, y Windows avisa quién entró. La página muestra los que pueden entrar, cuáles están mirando y si van cifrados. A cada uno le podés poner un nombre, o sacarlo sin tocar a los demás.
+**Todo viaja cifrado.** La clave sale del código de la pantalla y nunca pasa por la red, así que quien esté en tu wifi puede ver que el teléfono y la PC se hablan, pero no qué se dicen. Lo que no evita es que alguien que ya controle tu red, como el dueño del router, le cambie la página al teléfono antes de que llegue: para eso, en una red que no es tuya, usá Tailscale.
+
+**Cada equipo tiene su propia clave.** El código que se escanea deja entrar a uno solo: después aparece otro, y Windows avisa quién entró. La página muestra los que pueden entrar y cuáles están mirando. Los que entraron con una versión anterior a la 1.0 tienen que escanear otra vez. A cada uno le podés poner un nombre, o sacarlo sin tocar a los demás.
 
 **Si tenés varias PC**, se ven todas juntas: en cada una se activa el celular y se copia el enlace, que sirve una sola vez, y en **Tu PC** → *Celular y pantallas* se pega. Aparecen los watts, las temperaturas y lo que gastó hoy cada una, y la suma.
 
@@ -182,7 +192,7 @@ Desde otro equipo de la casa, como **Home Assistant**, se entra por la puerta de
 curl.exe -si -d "EL_CODIGO" http://192.168.0.10:8797/pair
 ```
 
-La clave es lo que sigue a `wattscope=` en la respuesta. No vence, y se trata como una contraseña. En la lista de **Tu PC** aparece como «Otro equipo»: ahí le ponés un nombre o la sacás.
+La clave es lo que sigue a `wattscope=` en la respuesta. No vence, y solo sirve para leer `now.json`. Estos programas no saben cifrar como el celular, así que esa lectura y su clave viajan a la vista de tu red. En la lista de **Tu PC** aparece como «Otro equipo»: ahí le ponés un nombre o la sacás.
 
 ```yaml
 rest:
@@ -210,11 +220,12 @@ Los de PowerShell están probados; los de Rainmeter y Home Assistant siguen su d
 
 ## Privacidad
 
-- No hay cuentas ni telemetría. Lo único que sale a internet es el aviso de versión nueva, y solo si lo activás: una vez por día le pregunta a GitHub cuál es la última, sin mandar nada de tu PC. La versión nueva se descarga solo si tocás **Actualizar**, y se instala solo si es idéntica a la que se publicó.
-- La página solo se puede abrir desde la misma PC, salvo que actives el acceso desde el celular; en ese caso cada equipo tiene su clave, y se le puede sacar en cualquier momento. Otro programa de tu misma PC podría leer esas claves, que están en `phones.txt`: no van en los respaldos.
+- No hay cuentas ni telemetría. Lo único que sale a internet es el aviso de versión nueva, y solo si lo activás: una vez por día le pregunta a GitHub cuál es la última, sin mandar nada de tu PC. La versión nueva se descarga solo si tocás **Actualizar**, y se instala solo si está firmada con la clave de quien mantiene el proyecto, que no está en GitHub.
+- La página solo se puede abrir desde la misma PC, salvo que actives el acceso desde el celular; en ese caso cada equipo tiene su clave, todo va cifrado con ella, y se le puede sacar en cualquier momento. Otro programa de tu misma PC podría leer esas claves, que están en `phones.txt`: no van en los respaldos.
 - Los nombres de los programas se guardan solo si lo activás, y el celular no los ve, salvo el de las sesiones que empiezan solas.
 - La configuración, el historial, las sesiones, los programas y las pruebas son archivos de texto en `%LOCALAPPDATA%\wattscope`. En **Tu PC**, *Tus datos* se pueden respaldar, restaurar o borrar. La variable `WATTSCOPE_DATA` permite usar otra carpeta.
 - Si wattscope falla, anota ahí el motivo, en `errors.txt`: la fecha, la versión y en qué parte del código. No sale de tu PC, salvo que copies el informe técnico.
+- La ventana guarda en la misma carpeta, en `window`, lo que cualquier navegador: la apariencia que elegiste y copias de la página.
 - Para borrar todo: destildá *Iniciar con Windows*, cerralo y eliminá esa carpeta y el ejecutable. Si le diste permiso en el firewall, la regla se llama `wattscope`.
 
 ## En qué equipos anda
@@ -262,13 +273,17 @@ La lista de fuentes sale de la [exportación oficial de 80 PLUS](https://www.cle
 
 `node demo/build.mjs target/demo` arma la misma página con unos minutos grabados en la PC de desarrollo y un historial de ejemplo, sin nada detrás: cualquier servidor de archivos la muestra. El workflow *Demo* la publica en GitHub Pages.
 
-`packaging/winget.ps1 -Version 0.16.0` escribe y valida los manifiestos de winget de una versión ya publicada.
+`packaging/winget.ps1 -Version 1.0.0` escribe y valida los manifiestos de winget de una versión ya publicada.
 
-Al subir una etiqueta `v*`, GitHub compila el ejecutable, comprueba que arranque y publica la versión con lo que dicen de ella `CHANGELOG.md` y `CHANGELOG.en.md`, junto con el SHA-256 que wattscope mira al actualizarse.
+Al subir una etiqueta `v*`, GitHub compila el ejecutable, comprueba que arranque y prepara un borrador con lo que dicen de esa versión `CHANGELOG.md` y `CHANGELOG.en.md`. Falta firmarlo, y eso lo publica:
+
+```powershell
+.\packaging\sign.ps1 -Version 1.0.0
+```
 
 ### Quién decide y qué se firma
 
-El ejecutable todavía no está firmado. Lo compila GitHub Actions a partir del código de cada etiqueta, y la descripción de cada versión trae su SHA-256. Quien mantiene el proyecto, [wolkowyski](https://github.com/wolkowyski), revisa los cambios y aprueba cada versión.
+El ejecutable lo compila GitHub Actions a partir del código de cada etiqueta, y la descripción de cada versión trae su SHA-256. Quien mantiene el proyecto, [wolkowyski](https://github.com/wolkowyski), revisa los cambios, aprueba cada versión y la firma con una clave que solo está en su PC. Esa firma es la que mira wattscope antes de actualizarse. Windows no la conoce: para que no muestre el aviso de SmartScreen hace falta un certificado de una empresa que Windows ya reconozca, y por ahora no lo tiene.
 
 - [CHANGELOG.md](CHANGELOG.md): las novedades de cada versión, también [en inglés](CHANGELOG.en.md).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): cómo está hecho y por qué.

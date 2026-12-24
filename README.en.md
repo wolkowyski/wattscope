@@ -19,13 +19,13 @@ Shows how much electricity your Windows PC uses right now: what each part draws,
 It needs 64-bit Windows 11. It does not ask for administrator rights or install drivers.
 
 1. Download `wattscope.exe` from the [latest release](https://github.com/wolkowyski/wattscope/releases/latest) and keep it wherever you like. It is a single file, without an installer.
-2. Open it. It is not signed, so Windows may show a SmartScreen warning the first time.
-3. The page opens and an icon with the current watts stays next to the clock. From there you can open it again, begin a session, choose whether it starts with Windows, and close it.
+2. Open it. Windows does not know who makes it, so it may show a SmartScreen warning the first time.
+3. Its window opens, and an icon with the current watts stays next to the clock. If you close the window, it goes on measuring. From the icon you can open it again, begin a session, choose whether it starts with Windows, and close it for good.
 4. The first time, a welcome tells where each figure comes from, teaches how to set up HWiNFO and asks you, right there, what Windows does not know: the supply, the case and the price of electricity. All of it can be skipped.
 
 ![The welcome: what the PC uses at that moment, beside the drawing that comes apart later](docs/img/en/welcome.webp)
 
-To update, press **Update** when wattscope says that there is a new version, or look for it in **Your PC** → *Warnings*. Opening the new file works too: it closes the old one and carries on with your settings and your history.
+To update, press **Update** when wattscope says that there is a new version, or look for it in **Your PC** → *Warnings*. It is only installed if it has the signature of wattscope. Opening the new file works too: it closes the old one and carries on with your settings and your history.
 
 ## What it shows
 
@@ -55,6 +55,10 @@ The PC is shown in 3D: you can turn it, take it apart and colour it by power, te
 
 ![The video card on its own and opened: the chip, its memory and the coils, with the power limit to try beside it](docs/img/en/part.webp)
 
+Below it, **How it works, step by step** tells it in four steps that move: what the processor does with each instruction, how the video card makes a picture out of triangles, or how the supply turns the 220 V of the outlet into 12.
+
+![How a supply works, in four steps: rectify, store, transform and smooth](docs/img/en/how.webp)
+
 When the power of a part jumps, a pulse runs along its cable and the part lights up.
 
 The page has three parts: **Now**, with the live consumption; **History**, with what each day, week, month and year used; and **Your PC**, with the settings in groups.
@@ -74,6 +78,10 @@ The history keeps what is measured apart from what is estimated at the outlet, a
 **The day up close** shows how any day of the history went, every 5 minutes: the watts of each part, the temperatures and the whiles when the PC was off or nobody was measuring.
 
 ![A day up close, with sample data: the watts of each part, the temperatures below and the hours when it was off](docs/img/en/day.webp)
+
+**How to use less** puts together what your PC used for nothing in the last 30 days, with what would save you the most first: putting it to sleep when it is left alone, closing what works in the background, a limit for the video card, moving hours to a cheaper rate. Each piece of advice comes from your history and tells how it was worked out; if there is nothing to save, it says so too. wattscope changes nothing by itself.
+
+![How to use less, with sample data: what to do, and how much each thing would save in a month](docs/img/en/less.webp)
 
 **If it slept by itself** tells how much you would save in a month if Windows put the PC to sleep when you leave it on without using it, from the times when it really happened. And **Your PC in the bill** shows which share of the last one is the PC: just copy its days and its kWh.
 
@@ -110,10 +118,10 @@ For a render, a build or anything long that keeps the PC working. Turn it on in 
 ### Always in sight
 
 - **Next to the clock:** the icon shows the watts, and what today adds up to when you point at it.
-- **Small window:** it stays over the others. It needs Chrome, Edge or Brave.
+- **Small window:** it stays over the others. It works in the window of wattscope, and in Chrome, Edge or Brave.
 - **Full screen:** for a second monitor or an old phone.
 - **OBS:** add a “Browser” source with `http://127.0.0.1:8787/#obs`, 900 × 90. The background is transparent, and **Your PC** has what it shows.
-- **A window of its own:** with a browser based on Chromium it opens without tabs, like any program.
+- **In the browser:** the same page is at `http://127.0.0.1:8787`, to keep it in a tab. If Windows does not have WebView2, which comes with Windows 11, wattscope opens there.
 
 ### As you like it
 
@@ -127,14 +135,16 @@ In **Your PC** you choose the ones you want: high temperature, PC left on with n
 
 ## On your phone
 
-In **Your PC**, *On your phone* turns on the access from a phone, which is off by default. Scan a code and you get a view made for the hand: first the watts, the cost and the temperatures, and the drawings when you open them. It uses around 1 MB per hour. From there you can only look, unless you let it handle the sessions or put the PC to sleep. They are two separate permissions, both off by default. If the PC turns off, goes to sleep or loses its power, the phone says so and when it was, instead of staying with the last figure.
+In **Your PC**, *On your phone* turns on the access from a phone, which is off by default. Scan a code and you get a view made for the hand: first the watts, the cost and the temperatures, and the drawings when you open them. It uses around 2 MB per hour. From there you can only look, unless you let it handle the sessions or put the PC to sleep. They are two separate permissions, both off by default. If the PC turns off, goes to sleep or loses its power, the phone says so and when it was, instead of staying with the last figure.
 
 ![The page on a phone: the big figures first, and the PC in 3D when you open it](docs/img/en/phone.webp)
 
-- **At home:** the phone has to be on the same wifi. The data is not encrypted: somebody who is already in your network could see it. The firewall of Windows blocks new programs, sometimes without a word: if that happens, the page says so and has a button to give it permission. It is the only thing that asks for administrator rights, once, and the permission is only for wattscope and for your network.
-- **Away from home:** with [Tailscale](https://tailscale.com/download) on the PC and the phone, signed in to the same account. It is a service of another company, free for personal use, that joins them in a private, encrypted network. No ports to open, and the PC is not published on the internet. It also works at home, if you want it encrypted there.
+- **At home:** the phone has to be on the same wifi. The firewall of Windows blocks new programs, sometimes without a word: if that happens, the page says so and has a button to give it permission. It is the only thing that asks for administrator rights, once, and the permission is only for wattscope and for your network.
+- **Away from home:** with [Tailscale](https://tailscale.com/download) on the PC and the phone, signed in to the same account. It is a service of another company, free for personal use, that joins them in a private network. No ports to open, and the PC is not published on the internet.
 
-**Each device has a key of its own.** The code that you scan lets a single one in: then there is another code, and Windows tells you who came in. The page shows the ones that may come in, which ones are looking and whether they are encrypted. You can give each one a name, or remove it without touching the others.
+**All of it travels encrypted.** The key comes from the code on the screen and never goes over the network, so somebody in your wifi can see that the phone and the PC talk, but not what they say. What it does not prevent is that somebody who already controls your network, like the owner of the router, changes the page on its way to the phone: for that, on a network that is not yours, use Tailscale.
+
+**Each device has a key of its own.** The code that you scan lets a single one in: then there is another code, and Windows tells you who came in. The page shows the ones that may come in and which ones are looking. The ones that came in with a version before 1.0 have to scan again. You can give each one a name, or remove it without touching the others.
 
 **If you have several PCs**, you can see them all together: turn on the phone access in each one, copy its link, which works once, and paste it in **Your PC** → *Phone and screens*. You get the watts, the temperatures and what each one used today, and the sum.
 
@@ -182,7 +192,7 @@ From another device of the house, like **Home Assistant**, it comes in through t
 curl.exe -si -d "THE_CODE" http://192.168.0.10:8797/pair
 ```
 
-The key is what follows `wattscope=` in the answer. It does not expire, and it has to be kept like a password. The list in **Your PC** shows it as “Another device”: give it a name there, or remove it.
+The key is what follows `wattscope=` in the answer. It does not expire, and it only opens `now.json`. These programs cannot encrypt as the phone does, so that reading and its key travel in sight of your network. The list in **Your PC** shows it as “Another device”: give it a name there, or remove it.
 
 ```yaml
 rest:
@@ -210,11 +220,12 @@ The ones of PowerShell have been tried; the ones of Rainmeter and Home Assistant
 
 ## Privacy
 
-- No accounts and no telemetry. The only thing that goes out to the internet is the notice of new versions, and only if you turn it on: once a day it asks GitHub which one is the latest, without sending anything about your PC. The new version is only downloaded if you press **Update**, and only installed if it is identical to the one that was published.
-- The page can only be opened from the same PC, unless you turn on the access from a phone. Then each device has its key, and you can take it back at any time. Another program on your own PC could read those keys, which are in `phones.txt`: they do not go in the backups.
+- No accounts and no telemetry. The only thing that goes out to the internet is the notice of new versions, and only if you turn it on: once a day it asks GitHub which one is the latest, without sending anything about your PC. The new version is only downloaded if you press **Update**, and only installed if it is signed with the key of who maintains the project, which GitHub does not have.
+- The page can only be opened from the same PC, unless you turn on the access from a phone. Then each device has its key, everything goes encrypted with it, and you can take it back at any time. Another program on your own PC could read those keys, which are in `phones.txt`: they do not go in the backups.
 - The names of the programs are only kept if you turn it on, and phones do not see them, except for the one of a session that began by itself.
 - The settings, the history, the sessions, the programs and the tests are text files in `%LOCALAPPDATA%\wattscope`. In **Your PC**, *Your data* backs them up, restores them or deletes them. The variable `WATTSCOPE_DATA` lets it use another folder.
 - If wattscope fails, it writes down why there, in `errors.txt`: the date, the version and where in the code. It does not leave your PC, unless you copy the technical report.
+- The window keeps in the same folder, in `window`, what any browser does: the look that you chose and copies of the page.
 - To remove everything: untick *Start with Windows*, close it, and delete that folder and the program. If you gave it permission in the firewall, the rule is called `wattscope`.
 
 ## Where it works
@@ -262,13 +273,17 @@ The list of supplies comes from the [official export of 80 PLUS](https://www.cle
 
 `node demo/build.mjs target/demo` puts together the same page with some minutes recorded on the PC where it is made and a sample history, with nothing behind it: any file server shows it. The *Demo* workflow publishes it on GitHub Pages.
 
-`packaging/winget.ps1 -Version 0.16.0` writes and validates the winget manifests of a version that is already published.
+`packaging/winget.ps1 -Version 1.0.0` writes and validates the winget manifests of a version that is already published.
 
-When a `v*` tag is pushed, GitHub builds the program, checks that it starts and publishes the version with what `CHANGELOG.md` and `CHANGELOG.en.md` say about it, along with the SHA-256 that wattscope looks at when it updates itself.
+When a `v*` tag is pushed, GitHub builds the program, checks that it starts and prepares a draft with what `CHANGELOG.md` and `CHANGELOG.en.md` say about that version. It still has to be signed, and that publishes it:
+
+```powershell
+.\packaging\sign.ps1 -Version 1.0.0
+```
 
 ### Who decides and what gets signed
 
-The program is not signed yet. GitHub Actions builds it from the code of each tag, and the notes of each version have its SHA-256. [wolkowyski](https://github.com/wolkowyski), who maintains the project, reviews the changes and approves each version.
+GitHub Actions builds the program from the code of each tag, and the notes of each version have its SHA-256. [wolkowyski](https://github.com/wolkowyski), who maintains the project, reviews the changes, approves each version and signs it with a key that is only on their PC. That signature is what wattscope looks at before it updates itself. Windows does not know it: to stop the SmartScreen warning it takes a certificate from a company that Windows already trusts, and for now there is none.
 
 - [CHANGELOG.en.md](CHANGELOG.en.md): what is new in each version.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it is made and why.

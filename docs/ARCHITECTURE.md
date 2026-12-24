@@ -16,7 +16,7 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 | Principio | Consecuencia concreta |
 |---|---|
 | Nada inventado | Lo que no tiene sensor se muestra como un rango con ≈, calculado con datos publicados o declarados por la propia parte. El historial lo guarda separado de lo medido. |
-| Liviano | Un ejecutable, una sola dependencia de Rust, una lectura por segundo o menos, menos de 1 % de un núcleo y unos 35 MB de RAM. |
+| Liviano | Un ejecutable de 3,4 MB, una sola dependencia de Rust, una lectura por segundo o menos, menos de 1 % de un núcleo y unos 35 MB de RAM. La ventana suma lo que cualquier pestaña del navegador, y solo mientras está abierta. |
 | Sin administrador | Solo interfaces que Windows y los drivers ya exponen. Los programas de terceros son opcionales. La única excepción es dejar pasar al celular por el firewall, que se pide aparte y solo si el usuario lo quiere. |
 | Local | Sin nube, cuentas ni telemetría. El servidor escucha únicamente en `127.0.0.1`, salvo que el usuario deje entrar a su celular. Nada sale a internet, salvo el aviso de versión nueva si el usuario lo activa, y la descarga si toca «Actualizar». |
 | Degradar sin romper | Si falta una fuente se usa la siguiente; si no hay más, se estima; si tampoco hay con qué, «Sin sensor». |
@@ -30,65 +30,38 @@ Que cualquier persona con una PC con Windows pueda responder, sin instalar nada 
 │                                                                      │
 │  fuentes ──► recolector (1 a 10 s) ──► historial en disco            │
 │  Energy Meter, NVML,     │                                           │
-│  HWiNFO, enchufe         ├──► servidor local ──► página (navegador)  │
+│  HWiNFO, enchufe         ├──► servidor local ──► página (ventana)    │
 │                          └──► ícono en la bandeja                    │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-| Módulo | Responsabilidad |
+El código está en carpetas por tema. Cada archivo empieza con un comentario que dice de qué se ocupa; esto es el mapa.
+
+**`src/`, el programa:**
+
+| Carpeta | Qué hay |
 |---|---|
-| `main` | Arranque, puerto, una sola instancia, reemplazo de una versión anterior, subcomando `diagnose` |
-| `collector` | Lee todo cada 1 a 10 segundos, arma el balance y guarda las últimas muestras |
-| `sources` | Energy Meter, NVML, actividad de discos y memoria compartida de HWiNFO |
-| `radeon` | Los watts de las placas AMD, con ADL |
-| `plug` | Enchufes Shelly y Tasmota por HTTP |
-| `inventory` | Qué componentes tiene la PC, y qué monitores |
-| `estimate` | Rangos para lo que no tiene sensor |
-| `learned` | Cuánto usan la pantalla y la placa de una notebook, aprendido mientras anduvo a batería |
-| `marks` | Las marcas que el usuario anota en el historial, una por línea en `marks.txt`, con de qué tipo fue cada cambio |
-| `own` | Lo que usa el propio wattscope: procesador, memoria y disco, según Windows |
-| `nap` | Cuándo dejar en paz a la placa de video de una notebook para que se pueda apagar |
-| `psu` | Lista de fuentes de alimentación y lo que pierden |
-| `detail` | Uso, frecuencias y temperaturas; solo se lee con la página abierta |
-| `config`, `history` | La configuración y el historial, en disco |
-| `disk` | Reescribir un archivo entero sin que un corte de luz lo deje a medias |
-| `fault` | Anotar una falla en `errors.txt` y volver a abrir el programa |
-| `backup` | Respaldar, restaurar y borrar lo guardado |
-| `trend`, `peaks` | Las últimas 24 horas para el gráfico y los máximos de cada parte, en memoria |
-| `session` | Principio, fin, energía y máximos de cada sesión que mide el usuario |
-| `running` | Qué programas están abiertos, cuál es la ventana en uso y cuánto trabajó cada uno. No corre hasta que el usuario lo activa |
-| `programs` | Lo que gastó la PC con cada programa y el estimado de cada uno, en disco |
-| `trial`, `load` | La prueba guiada: en qué etapa va y cuándo cortar, sin tocar Windows; y el trabajo que se le da al procesador y a la placa de video |
-| `github` | Lo único que sale a internet: cuál es la última versión y, si el usuario la pide, descargarla y comprobarla |
-| `update` | Avisar de la versión nueva, y ponerla en lugar de esta |
-| `browser` | Abrir la página en su propia ventana o en una pestaña |
-| `alerts` | Cuándo avisar: temperatura, PC sin usar, reposo raro, presupuesto y el resumen de la semana. No toca Windows, así que tiene sus propias pruebas |
-| `finish` | Darse cuenta de que la PC terminó lo que hacía, por su consumo |
-| `uptime` | Cuándo estuvo prendida, suspendida o apagada, según el registro de Windows |
-| `peers` | Preguntarles a las otras PC de la casa cómo están |
-| `phones` | Qué equipos pueden entrar por la puerta de los celulares, cada uno con su clave |
-| `lang` | Idioma del ícono, los avisos y los errores |
-| `http` | Página, flujo en vivo, historial, lista de fuentes, configuración e informe; y la puerta de solo lectura para celulares |
-| `tray`, `badge` | Ícono, menú e inicio con Windows; y los watts dibujados como ícono |
-| `firewall` | Si el firewall de Windows deja entrar a los celulares, y pedir ese permiso |
-| `win` | Ayudas comunes para llamar a Windows, y la batería |
-| `web/index.html`, `web/style.css` | El contenido de la página y su aspecto, incluidos en el ejecutable |
-| `web/boot.js` | Tema, tinta, tamaño de letra e idioma, antes de que se dibuje nada |
-| `web/shared/base.js`, `web/shared/live.js`, `web/shared/away.js` | Lo que usan todos los demás, la conexión con el recolector y lo que se ve cuando se corta |
-| `web/shared/pages.js` | Qué página se ve, según lo que sigue al `#` |
-| `web/now/diagram.js`, `web/now/energy.js`, `web/now/parts.js`, `web/drawing/scene.js`, `web/drawing/lessons.js`, `web/now/chart.js` | La página Ahora: el diagrama, el medidor con los precios, los datos de cada parte, el dibujo en 3D, cada parte sola con algo para probar y su física, y el gráfico |
-| `web/history/history.js`, `web/history/changes.js`, `web/history/beside.js`, `web/history/uptime.js`, `web/history/day.js`, `web/history/asleep.js`, `web/history/house.js`, `web/history/programs.js`, `web/now/sessions.js` | La página Historial: los períodos, los hábitos y las equivalencias; qué cambió contra el período anterior; las marcas y las comparaciones; cuándo estuvo prendida; un día cada 5 minutos; cuánto se ahorraría si se durmiera sola; la boleta; los programas; y las sesiones |
-| `web/now/finish.js`, `web/now/peers.js` | En Ahora: el aviso de que terminó, con el botón para suspender desde el celular; y las otras PC |
-| `web/setup/settings.js`, `web/setup/quality.js`, `web/setup/find.js`, `web/setup/data.js`, `web/setup/alerts.js`, `web/setup/trial.js`, `web/drawing/plate.js`, `web/setup/whatif.js`, `web/setup/looks.js` | La página Tu PC: la configuración y el celular; qué tan bueno es cada dato y lo que usa wattscope; el buscador; los datos guardados; los avisos; la prueba guiada; la ficha con su dibujo; «¿Y si le pongo esto?»; y la apariencia |
-| `web/now/glance.js`, `web/setup/card.js` | El tablero de la mini ventana, la pantalla completa, OBS y el celular; y la tarjeta de la PC |
-| `web/welcome/hello.js`, `web/welcome/guide.js`, `web/shared/pocket.js` | La bienvenida; la guía de los primeros ajustes, con la versión nueva y su botón; y lo que cambia en un celular |
-| `web/history/ledger.js`, `web/setup/gear.js` | Las cuentas del historial: qué suma cada período y cuánto costó; y los watts que declaran otras partes, con lo que le pedirían a la fuente. No tocan la página, así que tienen sus propias pruebas |
-| `web/shared/motion.js` | El reloj de las animaciones y el relieve del fondo |
-| `web/drawing/pc.js`, `web/drawing/cases.js` | La PC en 3D: dónde va cada pieza y cómo se dibuja; y los modelos de gabinete que reconoce, con lo que miden |
-| `web/pair.html`, `web/pair.js` | Lo que ve un celular hasta que muestra su clave |
-| `demo/` | La página sin wattscope detrás, para publicarla: unos minutos grabados y un historial de ejemplo |
-| `scripts/browser.js`, `scripts/pictures.js` | La demo en un navegador sin ventana, para las pruebas; y las capturas del README |
-| `packaging/` | Los manifiestos de winget |
+| (raíz) | `main`: arranque, puerto, una sola instancia, `diagnose`. `config` y `lang`: la configuración y el idioma. `disk`: reescribir un archivo entero sin que un corte de luz lo deje a medias. `win` y `json`: ayudas comunes |
+| `collector/` | El centro. `mod` lee todo cada 1 a 10 segundos y arma el balance; `readings` dice qué es una lectura; `hub` la reparte entre la página, el ícono y los celulares, y recibe lo que piden |
+| `hardware/` | De dónde sale cada dato. `sources` (Energy Meter, NVML, discos, HWiNFO), `radeon` (ADL), `plug` (enchufes), `inventory` (qué partes hay), `detail` (uso y temperaturas, solo con la página abierta), `running` (qué programas trabajan), `uptime` (el registro de Windows), `own` (lo que usa wattscope). Y las estimaciones: `estimate`, `psu`, `learned` (lo que la batería enseñó de una notebook), `nap` (cuándo dejar en paz a su placa de video) y `load` (el trabajo de la prueba guiada) |
+| `record/` | Lo que se guarda. `history`, `marks`, `session`, `programs`, `trial` y `backup`, en disco; `trend` y `peaks`, en memoria |
+| `desktop/` | Windows alrededor. `window` y `webview` (la ventana), `tray` y `badge` (el ícono), `alerts` y `finish` (cuándo avisar, sin tocar Windows), `github` y `update` (lo único que sale a internet), `firewall`, `fault` (anotar una falla y volver a abrir), `diagnose`, `browser` y `hwinfo_icon` |
+| `page/` | Las dos puertas. `http` (la página, lo que pide y el flujo en vivo), `phones` (qué equipos pueden entrar), `sealed` (el cifrado) y `peers` (las otras PC de la casa) |
+
+**`web/`, la página,** que va dentro del ejecutable:
+
+| Carpeta | Qué hay |
+|---|---|
+| (raíz) | `index.html`; `boot.js`, el tema y el idioma antes de que se dibuje nada; `pair.html` y `pair.js`, lo que ve un celular hasta que muestra su código |
+| `shared/` | Lo que usan todos: `base`, `pages` (qué se ve según lo que sigue al `#`), `live` (la conexión), `away` (cuando se corta), `motion` (el reloj de las animaciones y el relieve), `window` (la ventana propia), `pocket` (lo que cambia en un celular), `sealed` y `door` (el cifrado, y la puerta por la que pide un celular) |
+| `now/` | La página Ahora: el diagrama, el medidor, los datos de cada parte, el gráfico, las sesiones, el tablero chico, «avisame cuando termine» y las otras PC |
+| `drawing/` | La PC en 3D: `solid` y `details` (las piezas), `models` (qué hay y dónde va), `light`, `render` y `scene`; `cases` (los gabinetes conocidos); y cada parte sola: `lessons` (algo para probar y su física) y `steps` (cómo funciona, paso a paso). `plate` es la ficha |
+| `history/` | La página Historial. `ledger` y `saving` son las cuentas y no tocan la página, así que tienen sus propias pruebas; los demás, una sección cada uno |
+| `setup/` | La página Tu PC. `gear` son los watts que declaran otras partes, también con sus pruebas |
+| `welcome/` | La bienvenida y la guía de los primeros ajustes |
+| `style/` | El aspecto, con un archivo por zona |
+
+Lo demás: `demo/` es la página sin wattscope detrás; `scripts/`, lo que usan las pruebas y las capturas del README; `packaging/`, la firma de cada versión y los manifiestos de winget; `assets/webview2/`, el cargador de Microsoft con su licencia.
 
 ## 4. Decisiones
 
@@ -203,7 +176,8 @@ El límite del procesador viene en 95 °C porque el de la PC de desarrollo llega
 ### 4.4 Proceso, bandeja y página
 
 - **Proceso del usuario, no servicio.** Las fuentes no necesitan administrador, así que un servicio solo agregaría instalación privilegiada.
-- **Página en el navegador, no una ventana hecha por nosotros.** Tauri o Electron agregan peso y un paso de compilación para mostrar lo mismo. Con un navegador basado en Chromium se abre con `--app=`: se ve como un programa y no suma nada al ejecutable. Si ya está abierta, se la trae adelante.
+- **Una ventana propia, con la misma página.** Usa WebView2, el motor de Edge que ya viene con Windows 11: ni un navegador adentro del ejecutable ni un paso de compilación. Se le habla por COM directo (`webview`), que son unas 400 líneas, y el cargador de Microsoft va unido al ejecutable, así que sigue siendo un solo archivo. Hasta la 0.16 se abría en el navegador que hubiera.
+- **La ventana existe solo mientras está abierta.** Al cerrarla se van sus procesos (unos 350 a 450 MB, como una pestaña) y wattscope sigue midiendo con los suyos. Vive en el hilo del ícono, guarda dónde estaba en `window.txt` y su barra toma el color de la página. Los enlaces a otros sitios se abren en el navegador, y ninguna otra página puede cargarse ahí adentro. Si falta WebView2 o falla, se abre el navegador.
 - **Los watts como ícono.** Se dibujan en cada lectura con la letra del sistema, en el tamaño que pide la pantalla y en blanco o negro según la barra de tareas.
 - **Un solo tablero** para la mini ventana, la pantalla completa, OBS y el celular: cambia de tamaño y de orden con el lugar donde se lo pone. La mini ventana usa Document Picture-in-Picture, que por ahora solo tienen los navegadores basados en Chromium.
 - **`/now.json`** es la puerta para otros programas. Tiene nombres claros y no cambia con la página, que usa otro formato más compacto.
@@ -233,10 +207,10 @@ La PC en 3D solo se mueve si está a la vista y la ventana tiene el foco; si no,
 
 ### 4.6 La PC en 3D
 
-Es WebGL 2 sin bibliotecas, en `web/drawing/pc.js`. Tiene dos partes separadas a propósito:
+Es WebGL 2 sin bibliotecas, en `web/drawing/`. Tiene dos partes separadas a propósito:
 
-- **`layout`** decide qué piezas hay y dónde va cada una, en milímetros y sin dibujar nada. Como es pura geometría, `web/drawing/pc.test.js` arma cientos de PCs (los cuatro tipos de gabinete en el tamaño más chico, el habitual y el más grande, y cada modelo conocido con sus medidas; tres tamaños de placa; aire o líquida con el radiador en cada pared; una placa de video de 2, 3 o 4 ranuras acostada o parada, o dos; con y sin ventiladores) y comprueba que ninguna pieza atraviese a otra. En el primer boceto la placa de video chocaba con los ventiladores, y a ojo no se encuentran todos los casos.
-- **`start`** la dibuja, de dos maneras. La vista **Real** imita una foto de estudio; las de consumo, temperatura y uso siguen siendo un plano pintado con el dato. Las piezas son cajas biseladas, planchas, discos y mangueras hechos por código; no se descarga ningún modelo.
+- **`layout`** (`models.js`) decide qué piezas hay y dónde va cada una, en milímetros y sin dibujar nada. Como es pura geometría, `web/drawing/models.test.js` arma cientos de PCs (los cuatro tipos de gabinete en el tamaño más chico, el habitual y el más grande, y cada modelo conocido con sus medidas; tres tamaños de placa; aire o líquida con el radiador en cada pared; una placa de video de 2, 3 o 4 ranuras acostada o parada, o dos; con y sin ventiladores) y comprueba que ninguna pieza atraviese a otra. En el primer boceto la placa de video chocaba con los ventiladores, y a ojo no se encuentran todos los casos.
+- **`start`** (`render.js`) la dibuja, de dos maneras. La vista **Real** imita una foto de estudio; las de consumo, temperatura y uso siguen siendo un plano pintado con el dato. Las piezas son cajas biseladas, planchas, discos y mangueras hechos por código; no se descarga ningún modelo.
 
 La luz de la vista Real sale de cuatro cosas, todas propias:
 
@@ -245,8 +219,12 @@ La luz de la vista Real sale de cuatro cosas, todas propias:
 - **Hasta ocho luces de color,** que juntan a los ventiladores vecinos. Alumbran como un aro y no como un punto.
 - **El resplandor:** la imagen se guarda con más brillo del que entra en una pantalla, lo que se pasa de blanco se difumina en cinco pasos y recién ahí se convierte en colores. Si la placa no puede guardar ese brillo, cada aro lleva un halo pintado.
 
+- **La sombra de los rincones:** además de las celdas, que son gruesas, la imagen mira la profundidad alrededor de cada punto y oscurece las juntas finas. Es lo que hace que un disipador se lea como láminas y no como un bloque.
+
 Otras decisiones:
 
+- **El detalle es geometría y materiales, no fotos.** Cada pieza dice de qué está hecha (metal cepillado, placa de circuito, plástico, silicio, serigrafía), con un código en un canal que los vértices ya tenían, y el shader dibuja el grano. Lo más fino, como los componentes sueltos de una placa, se construye recién cuando esa parte se abre: la PC entera no paga por lo que no se ve. Una parte sola se dibuja a 1,35 veces la resolución de la pantalla.
+- **Cómo funciona, paso a paso,** es un esquema en SVG con cuatro momentos, y no otra vista del 3D: un transistor o una celda de memoria no se ven ni desarmando la pieza. Se detiene si no está a la vista, y con movimiento reducido queda quieto en cada paso.
 - **Qué es real:** cuántas partes hay y de qué tipo, las ranuras de la RAM, cada núcleo, el modelo de la placa de video, la velocidad de cada ventilador (25 veces más lenta, para que se vea) y lo que indica el color. El tamaño de la placa madre se deduce de su nombre. El gabinete, el cooler, las luces y el lugar de cada ventilador los elige el usuario en **Armar**; el resto es de ejemplo, y la página lo aclara. La pantalla del cooler muestra la temperatura del procesador, y queda vacía si nadie la mide.
 - **Una cadena de ventiladores puede pasar por varias paredes,** así que cada conector tiene uno o más grupos (lugar, cantidad, luces con su color, y si mete o saca aire). La estimación usa los mismos datos que el dibujo.
 - **Color:** con «Real» se ven los colores y las luces. Para el consumo, la temperatura o el uso hay una sola escala, de frío a caliente, y las luces se apagan porque la ensuciarían. Lo que no tiene ese dato queda gris.
@@ -274,17 +252,29 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 ### 4.8 Acceso desde el celular
 
 - **Es la misma página, no una app aparte.** No hay que publicar nada en una tienda, funciona en Android y en iPhone, y se actualiza con el programa. Se puede agregar a la pantalla de inicio.
-- **Otro orden y menos datos.** En una pantalla angosta empieza por las cifras grandes, y el diagrama y la PC en 3D esperan cerrados. Una lectura cada 3 segundos alcanza para mirar, y el uso y las temperaturas de cada parte viajan solo si hay un dibujo abierto: queda en 1 MB por hora, y en 2 con todo abierto. Al guardar el teléfono se corta la conexión.
+- **Otro orden y menos datos.** En una pantalla angosta empieza por las cifras grandes, y el diagrama y la PC en 3D esperan cerrados. Una lectura cada 3 segundos alcanza para mirar, y el uso y las temperaturas de cada parte viajan solo si hay un dibujo abierto: queda en 2 MB por hora, y en 4 con todo abierto. Al guardar el teléfono se corta la conexión.
 - **Saber que la PC se fue.** Una PC que se apaga no siempre corta la conexión, y del otro lado parece que sigue abierta. Por eso hay dos avisos. Al apagarse, suspenderse o cerrarse, wattscope manda un último evento `bye` con el motivo y espera 250 ms a que salga. Y si se corta la luz, la página cuenta el silencio: tres lecturas que no llegan, más 6 segundos por una red lenta. Después vuelve a llamar sola, cada vez más espaciado, salvo que la PC esté suspendida.
 - **Manejar las sesiones es un permiso aparte,** apagado. Alcanza para empezar, terminar y nombrar; borrar se puede solo desde la PC. **Suspender la PC es otro**, también apagado: quien tiene el celular en la mano puede frenar lo que esté trabajando.
 - **Quién está mirando.** La PC muestra cada equipo con su IP, desde cuándo y si llega por Tailscale. El tipo es el que dice su navegador: un iPad se presenta como una Mac, y la página lo aclara.
 - **Otra puerta.** El celular entra por otro puerto (el de siempre más 10) que existe solo mientras el usuario lo quiere. Lo que llega por ahí puede leer y, si el usuario lo permite, manejar las sesiones: no cambia la configuración, no pide el informe técnico y no recibe la clave, la IP del enchufe ni los programas.
-- **Una clave por equipo.** Lo que lleva el código QR es una invitación que sirve una sola vez: viaja después del `#`, la parte de la dirección que el navegador no manda, y se cambia por una clave propia, en una cookie que ningún script puede leer. En ese momento aparece otra invitación, y wattscope avisa quién entró: si alguien usó el código antes que uno, se ve. Las dos son de 80 bits, del generador de Windows, y están en `phones.txt`, fuera de los respaldos. Sacar a un equipo corta lo que estuviera mirando y no toca a los demás. Los que habían entrado con la clave compartida de antes de la 0.14 siguen entrando, y cada uno recibe la suya la próxima vez que abre la página.
-- **En casa va sin cifrar** (HTTP), porque un certificado para una IP privada haría que todos los navegadores muestren una advertencia. Alguien conectado al mismo wifi que supiera interceptarlo podría ver el consumo y la clave. La página lo dice antes de activarlo, y propone Tailscale para quien quiera que vaya cifrado también en su casa.
+- **Una clave por equipo.** Lo que lleva el código QR es una invitación que sirve una sola vez, después del `#`, la parte de la dirección que el navegador no manda. Se cambia por una clave propia, que queda en ese equipo. En ese momento aparece otra invitación, y wattscope avisa quién entró: si alguien usó el código antes que uno, se ve. Las dos salen del generador de Windows, la invitación con 80 bits y la clave con 160. Las claves están en `phones.txt`, fuera de los respaldos. Sacar a un equipo corta lo que estuviera mirando y no toca a los demás.
+- **Todo va cifrado, aunque la dirección diga `http`.** Un certificado para una IP privada haría que todos los navegadores muestren una advertencia, así que el cifrado lo hace la página: ChaCha20-Poly1305 con claves derivadas por HMAC-SHA256. Del lado de la PC lo hace Windows; del lado del teléfono son unas 200 líneas propias, porque los navegadores solo prestan su criptografía a las páginas con HTTPS. Se prueban contra los ejemplos de las normas y entre sí.
+- **Qué protege y qué no.** Quien escucha en la red ve que los equipos se hablan y cuánto, nada más. No puede leer, cambiar ni repetir un pedido. Lo que no se puede evitar sin HTTPS es que alguien que ya controla la red cambie la página misma antes de que llegue al teléfono: el README lo dice, y para eso está Tailscale.
 - **Fuera de casa, con Tailscale.** Une los equipos en una red privada cifrada con WireGuard. wattscope no habla con ese servicio: solo se fija si la PC tiene una dirección de esa red y arma el código con ella. Un servidor propio en el medio habría significado pagarlo, mantenerlo y hacer pasar por ahí los datos de la gente.
 - **El firewall de Windows** bloquea lo que llega a un programa sin permiso. Si sus avisos están apagados, lo hace sin decir nada y el teléfono queda cargando para siempre. wattscope lee las reglas (para eso no hace falta ningún permiso) y, si falta la suya, lo explica y ofrece un botón. Recién ahí Windows pide confirmación y el programa se abre un instante como administrador, solo para agregarla: este ejecutable, este puerto, redes privadas, y desde la misma red o la de Tailscale. En una red pública no se ofrece, porque ahí conviene que esté cerrado.
-- **En la pantalla de inicio** el iPhone trata a la página como una app aparte, sin las cookies del navegador. Por eso su dirección de inicio lleva la clave de ese equipo: cuando se abre, entra sola.
+- **En la pantalla de inicio** el iPhone trata a la página como una app aparte, que no comparte lo que guarda el navegador. Por eso su dirección de inicio lleva la clave de ese equipo: cuando se abre, entra sola. Esa dirección la arma la propia página en el teléfono, así que no viaja.
 - **Código QR propio**, de unas 50 líneas, para no sumar una dependencia. Se comparó cuadro por cuadro con otro generador en las cinco versiones que usa.
+
+**Cómo viaja cada cosa:**
+
+| Paso | Lo que pasa por la red |
+|---|---|
+| `GET /hello` | Un número al azar que cambia con cada arranque de wattscope. Entra en todas las claves, así que lo copiado antes no sirve después |
+| `POST /pair` | Nada, cerrado con la invitación: alcanza para demostrar que se la tiene. La respuesta es el número y la clave de ese equipo, cerrados también |
+| `POST /x` | El número del equipo y, cerrado, un contador, el método, la dirección y lo que manda. Lo que cambia algo se acepta solo si el contador creció: repetir lo copiado no hace nada |
+| `GET /x?…` | El flujo en vivo. Cada mensaje lleva su lugar, así que no se puede sacar uno ni repetirlo |
+
+Cada respuesta se cierra junto con la pregunta, para que no pueda ser la de otra. Una PC le pregunta a otra de la misma forma. Los programas que no pueden cifrar, como Home Assistant, cambian el código por una clave corta que solo abre `now.json`.
 
 ### 4.9 Seguridad
 
@@ -292,7 +282,9 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 - Content-Security-Policy sin recursos externos ni scripts escritos dentro del HTML; los nombres de dispositivos se insertan como texto, nunca como HTML.
 - La IP del enchufe tiene que ser de la red local, y la de otra PC, de la red local o de la de Tailscale.
 - **Lo que contesta otra PC** se trata como texto ajeno: viaja escapado, se acepta solo si es un JSON con watts y nunca se inserta como HTML.
-- **Lo único que sale a internet** es la pregunta por la última versión, si el usuario la activa o toca «Buscar ahora». Se le pide a GitHub la dirección de su página de la última versión y se lee el número de la respuesta, sin seguirla. No se manda nada de la PC ni se descarga nada.
+- **Lo único que sale a internet** es la pregunta por la última versión, si el usuario la activa o toca «Buscar ahora», y la descarga si toca «Actualizar». Para la primera se le pide a GitHub la dirección de su página de la última versión y se lee el número de la respuesta, sin seguirla. No se manda nada de la PC.
+- **Las actualizaciones van firmadas** con ECDSA P-256. La clave está en el almacén de Windows de la PC de quien publica, y GitHub no la tiene: el workflow deja un borrador, y `packaging/sign.ps1` lo firma y lo publica. La firma incluye el número de versión, para que nadie pueda hacer pasar una vieja por nueva. Si la clave se perdiera, habría que hacer otra y descargar una versión a mano, una vez.
+- **Un pedido lento se corta.** La puerta de los celulares atiende a 24 a la vez, y cada pedido tiene que llegar entero en 5 segundos.
 - `nvml.dll` se carga solo desde `System32`, y las demás DLL también, para que un archivo plantado junto al ejecutable no se cargue.
 
 ## 5. Registro de decisiones
@@ -320,7 +312,7 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D19 | Repartir la CPU por ciclos, con `NtQuerySystemInformation` | Una llamada trae todos los procesos sin permisos. Los ciclos están en un campo que Windows no documenta, así que una prueba comprueba en cada compilación que sigan ahí | Preguntarle a cada proceso (cientos de llamadas, y los del sistema no contestan); los contadores de rendimiento (más pesados) |
 | D20 | Avisos con el ícono de la bandeja | Ya está, y Windows los muestra como cualquier notificación | Notificaciones modernas (piden registrar la aplicación); avisos al celular con la página cerrada (hace falta un servicio en internet) |
 | D21 | La prueba da trabajo con Direct3D 11 y cálculo propio | Ya está en cualquier Windows y con cualquier marca, sin sumar un programa de pruebas | Incluir un benchmark de terceros (licencia y peso); CUDA (solo NVIDIA) |
-| D22 | Ventana propia con el navegador que ya está | Cero peso y ninguna dependencia | WebView2 (hay que manejar una ventana y una API más); Tauri |
+| D22 | Ventana propia con el navegador que ya está. **La reemplazó D47** | Cero peso y ninguna dependencia | WebView2 (hay que manejar una ventana y una API más); Tauri |
 | D23 | Apariencia por navegador y no en la configuración | Cada pantalla pide lo suyo, y así un celular no cambia la PC | Guardarla en `config.txt` |
 | D24 | Aviso de versión nueva apagado, leyendo adónde manda `releases/latest` | No hace falta la API ni una clave, y son unos pocos bytes por día | Actualizarse sin preguntar (D44); avisar por defecto (rompería que nada salga a internet) |
 | D25 | Placas AMD con ADL y no con ADLX | Las dos son de AMD y vienen con el driver. ADL son funciones sueltas de C, y ADLX, objetos de C++: sin una placa para probar, un error en su tabla de funciones cerraría el programa | ADLX; solo el porcentaje que informa Windows |
@@ -342,14 +334,18 @@ Cada texto está escrito en los dos idiomas en el mismo lugar: `L(español, ingl
 | D41 | Ante una falla, cerrar y abrir de nuevo (`fault`) | Lo que quedó a medio cambiar no es de fiar, y arrancar de cero sí. Si falla antes del minuto no insiste: lo dice en una ventana | Seguir con lo que quede (cifras que nadie puede asegurar); un segundo programa que vigile (más memoria todo el tiempo para algo que casi nunca pasa) |
 | D42 | Cada día de cerca se lee de `history.csv` cuando se abre, con las mismas filas que las horas | En memoria quedan solo las horas. Un año entero son 8 MB, que se leen en un momento y una vez por día abierto. Como las filas son las mismas, la suma del día y la de sus barras no se pueden contradecir | Tener todas las líneas en memoria (hasta 100.000 por año, para algo que se mira de vez en cuando); otro archivo con más detalle (más disco para lo mismo) |
 | D43 | El ahorro si se durmiera sola sale de cada rato que quedó prendida sin nadie, y descuenta lo que gasta suspendida | Con el total de horas no alcanza: un rato de 12 minutos no se ahorra si espera 15. wattscope lee cuánto espera Windows y abre su configuración, pero no la cambia: es del usuario | Suspenderla wattscope (dos programas decidiendo lo mismo); multiplicar las horas solas por los watts (contaría ratos que no llegan) |
-| D44 | Actualizar solo cuando el usuario toca el botón, y comprobando el SHA-256 publicado al lado del programa | Llega por HTTPS desde el mismo repositorio que el resto. Windows deja cambiarle el nombre a un programa abierto, así que el nuevo ocupa el lugar, cierra al anterior como cuando se abre a mano y, si no arranca en 20 segundos, vuelve el de antes | Un instalador o un segundo programa (más piezas para lo mismo); la API de GitHub para el SHA-256 (60 consultas por hora por conexión, y muchas casas comparten una); instalarla sin preguntar (el programa no está firmado: que lo decida la persona) |
+| D44 | Actualizar solo cuando el usuario toca el botón, y comprobando que sea la que se publicó (desde la 1.0, por su firma: D49) | Llega por HTTPS desde el mismo repositorio que el resto. Windows deja cambiarle el nombre a un programa abierto, así que el nuevo ocupa el lugar, cierra al anterior como cuando se abre a mano y, si no arranca en 20 segundos, vuelve el de antes | Un instalador o un segundo programa (más piezas para lo mismo); la API de GitHub para el SHA-256 (60 consultas por hora por conexión, y muchas casas comparten una); instalarla sin preguntar (el programa no está firmado: que lo decida la persona) |
 | D45 | «¿Y si le pongo esto?» compara lo más alto que se midió con lo que declaran los fabricantes de la parte nueva | Es el peor caso, con todo a fondo a la vez, y no hace falta adivinar nada. Por mes supone que la parte nueva trabaja tan exigida y tanto tiempo como la de ahora | Una tabla de rendimiento por juego (no hay fuente oficial, y envejece en meses); sumar un margen fijo para los picos de milésimas de segundo (nadie lo publica para cada placa: se dice que no se ven) |
 | D46 | Lo que se prueba en cada parte usa leyes simples: C·V²·f, el cubo de la velocidad, V·I | Con una sola fórmula y los watts de ese momento se entiende por qué pasa. Cada una dice qué deja afuera | Simular la parte entera (más código y más supuestos para el mismo mensaje); cambiar el límite de la placa desde wattscope (pide administrador, y wattscope solo mira) |
+| D47 | Ventana propia con WebView2, hablándole por COM sin otra dependencia | La gente espera un programa, y una dirección con números parece otra cosa. Ya viene con Windows 11 y es la misma página | Tauri o `wry` (cientos de dependencias para una ventana); Electron (más de 100 MB); seguir con el navegador |
+| D48 | Cifrar en la página lo que va al celular | Es la única forma de cifrar por wifi sin advertencias ni cuentas. Usa algoritmos de norma, con sus ejemplos como pruebas | HTTPS con un certificado propio (el navegador asusta en cada visita); un dominio y un certificado de verdad (un servicio que mantener, y la red de cada uno a la vista); pedir Tailscale también en casa |
+| D49 | Firmar cada versión con una clave que no está en GitHub | El SHA-256 estaba al lado del programa: quien pudiera cambiar uno, cambiaba los dos | Guardar la clave en los secretos de GitHub (quien entra ahí, firma); un certificado para Windows (pago) |
+| D50 | «Cómo gastar menos» suma solo consejos que salen del historial propio | Un consejo general no dice cuánto. Cada uno trae su cuenta, y si no llega a valer la pena no aparece | Una lista de consejos fija; que wattscope los aplique solo (cambiaría la PC de alguien sin que lo pida) |
 
 ## 6. Cómo se prueba
 
 - **`cargo test`:** las cuentas, los archivos y lo que entiende cada módulo, sin tocar Windows.
-- **`web/history/ledger.test.js`, `web/setup/gear.test.js`, `web/drawing/pc.test.js`, `web/page.test.js`:** las cuentas del historial, lo que otras partes le pedirían a la fuente, la geometría del dibujo y que todo esté en los dos idiomas.
+- **`web/*/*.test.js` y `web/page.test.js`:** las cuentas del historial y del ahorro, lo que otras partes le pedirían a la fuente, la geometría del dibujo, el cifrado contra los ejemplos de la norma y que todo esté en los dos idiomas.
 - **`web/browser.test.js`:** abre la demo en un navegador y mira lo que vería una persona. Cada página en los dos idiomas sin errores ni datos rotos (`undefined`, `NaN`), de 340 a 2400 píxeles sin nada que sobresalga, el contraste AA de todos los textos con las cuatro tintas de día y de noche, lo que un celular no debe ver y que nada sea muy chico para el dedo, cuatro PCs distintas a la de la demo (sin sensores, una notebook a batería, una mini y una con dos placas de video), el dibujo en 3D con cada pintura y con una notebook, y los caminos que más se usan: anotar una marca, buscar un ajuste, armar la PC, abrir cada parte y mover lo que tiene para probar, y contestar la bienvenida.
 
 GitHub Actions corre todo en cada cambio, y además compila.
@@ -357,6 +353,6 @@ GitHub Actions corre todo en cada cambio, y además compila.
 ## 7. Próximos pasos posibles
 
 1. Probar en una placa AMD, y comparar los rangos de notebooks, mini PC y todo en uno con equipos reales.
-2. El ejecutable firmado, y publicarlo en winget.
-3. Que vaya cifrado de punta a punta también en casa, y avisos en el celular con la página cerrada.
-4. Una aplicación propia, sin depender del navegador que haya.
+2. Publicarlo en winget, y un certificado que Windows reconozca.
+3. Avisos en el celular con la página cerrada.
+4. Linux.

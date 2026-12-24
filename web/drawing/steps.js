@@ -575,12 +575,7 @@ const How = (() => {
         ];
         const axes = () => path("M12 12V120H152", "thin");
         zones[0].append(axes(), label(16, 22, "12 V", "small", "start"), waves[0]);
-        zones[1].append(
-          axes(),
-          label(150, 88, `≈ ${nf1.format(1.2)} V`, "small", "end"),
-          waves[8],
-          waves[1],
-        );
+        zones[1].append(axes(), label(150, 88, `≈ ${nf1.format(1.2)} V`, "small", "end"), waves[8], waves[1]);
         zones[2].append(...waves.slice(2, 7));
         zones[3].append(axes(), waves[7]);
         const on = (x) => (wrap(x) < 0.12 ? 1 : 0);
